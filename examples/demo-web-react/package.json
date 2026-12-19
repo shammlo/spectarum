@@ -13,7 +13,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@hono/node-server": "2.1.11",
+    "@hono/node-server": "2.1.13",
     "@spectarum-examples/demo-api": "workspace:*",
     "hono": "4.13.23"
   },

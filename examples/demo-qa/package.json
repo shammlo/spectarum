@@ -21,7 +21,7 @@
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
     "@faker-js/faker": "10.6.0",
-    "@hono/node-server": "2.1.11",
+    "@hono/node-server": "2.1.13",
     "@playwright/test": "1.65.2",
     "@spectarum-examples/demo-api": "workspace:*",
     "@spectarum-examples/demo-web": "workspace:*",

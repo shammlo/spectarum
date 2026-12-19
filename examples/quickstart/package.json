@@ -10,7 +10,7 @@
     "test:e2e": "tsx with-demo-api.ts playwright test"
   },
   "devDependencies": {
-    "@hono/node-server": "2.1.11",
+    "@hono/node-server": "2.1.13",
     "@playwright/test": "1.65.2",
     "@spectarum-examples/demo-api": "workspace:*",
     "@spectarum/core": "workspace:*",
