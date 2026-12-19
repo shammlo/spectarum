@@ -72,6 +72,10 @@ pnpm changeset version    # the new version, and its changelog
 pnpm release              # builds and publishes; npm asks for the 2FA code
 ```
 
+npm confirms 2FA in a browser. Where it can't open one, run `npm_config_browser=false pnpm release`
+and open the link it prints. npm may hold a new version for a few minutes before it shows on the
+registry.
+
 Then commit the version change through a pull request, push the tags (`git push origin --tags`),
 and add the trusted publishers. When the pull request merges, the workflow finds every version on
 npm already and publishes nothing.
