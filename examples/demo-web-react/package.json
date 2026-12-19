@@ -18,12 +18,12 @@
     "hono": "4.13.23"
   },
   "devDependencies": {
-    "@babel/core": "8.1.7",
+    "@babel/core": "8.1.8",
     "@base-ui/react": "1.9.0",
     "@faker-js/faker": "10.6.0",
     "@fontsource-variable/geist": "5.3.1",
-    "@hookform/resolvers": "7.0.20",
-    "@playwright/test": "1.65.2",
+    "@hookform/resolvers": "7.0.21",
+    "@playwright/test": "1.66.0",
     "@rolldown/plugin-babel": "0.3.2",
     "@spectarum/data": "workspace:*",
     "@spectarum/playwright": "workspace:*",
@@ -36,18 +36,18 @@
     "babel-plugin-react-compiler": "1.0.0",
     "class-variance-authority": "0.7.1",
     "cn": "0.5.2",
-    "lucide-react": "1.92.0",
+    "lucide-react": "1.93.0",
     "next-themes": "0.4.6",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-hook-form": "7.93.0",
-    "react-router": "8.5.4",
+    "react-router": "8.5.5",
     "shadcn": "4.24.1",
     "sonner": "2.0.8",
     "tailwindcss": "4.3.5",
-    "tsx": "4.23.15",
+    "tsx": "4.23.16",
     "tw-animate-css": "1.5.0",
-    "vite": "8.4.3",
+    "vite": "8.4.4",
     "zod": "4.6.7"
   }
 }
