@@ -1,0 +1,175 @@
+---
+title: "How do I… forms"
+sidebarTitle: "Forms"
+icon: "file-pen-line"
+description: "Web forms, one question at a time: testing a form, its fields, errors, sign-in and the API."
+---
+
+Short answers about testing forms in the browser, from the first test to the unusual cases. Each
+links to the page with the full story. For tables and detail pages, see
+[Tables and detail pages](/how-to/web-tables).
+
+## Testing a form
+
+### How do I test a form?
+
+Describe its fields and their rules, then register a `formSuite`:
+
+```ts forms/signup.form.ts
+import { email, formSpec, password } from "@spectarum/ui";
+
+export const signupForm = formSpec({
+  url: "/app/signup",
+  fields: {
+    email: email().required(),
+    password: password().required().minLength(8),
+  },
+  submit: { name: "Create account" },
+  success: { url: /\/app\/welcome$/ },
+});
+```
+
+```ts tests/forms.spec.ts
+import { register } from "@spectarum/playwright";
+import { formSuite } from "@spectarum/playwright/forms";
+import { signupForm } from "../forms/signup.form.ts";
+
+register([formSuite(signupForm)]);
+```
+
+```
+signup form › submits a valid form
+signup form › rejects missing email
+signup form › rejects email of "not-an-email"
+signup form › rejects missing password
+signup form › rejects password of 7 characters
+```
+
+Fields are found by their labels: `password` is the field labelled "Password". See
+[Forms](/web/forms).
+
+### A field's label isn't its key in words. How do I find it?
+
+`label`, or `locate` for anything else:
+
+```ts
+firstName: text({ label: "First Name" }),
+phone: text({ locate: { placeholder: "07xx xxx xxxx" } }),
+```
+
+### How do I check the error text my app shows?
+
+Give it as the last argument of a rule, or once for the field:
+
+```ts
+password: password().required("Password is required").minLength(8, "At least 8 characters"),
+name: text({ message: /required|too long/i }).required().maxLength(50),
+```
+
+Errors the browser shows itself are checked by their validity state, never by their text, which is
+in the browser's language.
+
+### How do I turn off the invalid cases for one field?
+
+`cases` on the field, or `except` on the [<Tooltip headline="Suite" tip="Which tests to generate. crudSuite turns a resource into tests of its operations; on the web, formSuite, tableSuite and detailSuite turn a spec into tests.">suite</Tooltip>](/glossary#suite):
+
+```ts
+nickname: text({ cases: false }).maxLength(30),
+formSuite(signupForm, { except: ["nickname"] });
+```
+
+`fields: ["email"]` keeps only those fields' cases, and `generated: false` runs only your own.
+
+### How do I add my own case?
+
+```ts
+formSuite(productForm, {
+  cases: [
+    { title: "rejects a taken SKU", set: { sku: "TAKEN-1" }, error: { field: "sku", message: /taken/ } },
+    { title: "accepts a price of 0", set: { price: 0 } },
+  ],
+});
+```
+
+A case without `error` must be accepted. For anything else, write `{ title, run(form, context) }`.
+
+### The form needs a signed-in user.
+
+`signIn` puts the API's token where the app reads it, before the page loads, so no case meets the
+login page:
+
+```ts
+formSuite(productForm, { signIn: { storage: "sessionStorage", key: "token" } });
+```
+
+To test the login page itself, use `signInSuite`. See
+[Testing the login page itself](/web/signing-in#testing-the-login-page-itself).
+
+### The form saves to my API. How do I clean up what it creates?
+
+Bind the [<Tooltip headline="Spec" tip="A description of one web page, as plain data: a form's fields and rules (formSpec), a data table's columns (tableSpec), or a record's values (detailSpec).">spec</Tooltip>](/glossary#spec) to the [<Tooltip headline="Resource" tip="One kind of record your API manages at one address, such as products at /products, described once with defineResource.">resource</Tooltip>](/glossary#resource) with `resource`. Each case then fills the form with a valid payload,
+creates what it depends on, and deletes every record the form made. See
+[Forms and the API](/web/forms-and-the-api).
+
+### The form opens in a dialog.
+
+`open` names the button that opens it:
+
+```ts
+formSpec({ url: "/app/staff", open: { name: "Add staff" }, fields: { … } });
+```
+
+### How do I fill a form in a test of my own?
+
+```ts
+import { openForm } from "@spectarum/playwright/forms";
+
+const form = await openForm(page, signupForm);
+await form.fill({ email: "alex@example.test" }); // the rest is generated
+await form.submit();
+await form.expectAccepted();
+```
+
+### How do I test what happens when the server fails?
+
+```ts
+formSuite(staffForm, {
+  serverError: true, // the form's request answers 500, and an error must show
+  unsavedChanges: true, // leaving a filled form asks first
+  keyboard: true, // every field reachable with Tab, submitted with Enter
+});
+```
+
+## In any browser test
+
+### How do I check accessibility?
+
+`a11y: true` on a form, table or detail suite adds an axe check. Install
+`@axe-core/playwright` first:
+
+```ts
+tableSuite(staffTable, { signIn, a11y: { impact: "serious", disable: ["color-contrast"] } });
+```
+
+### How do I run the same cases on a phone, or right to left?
+
+```ts
+formSuite(staffForm, { matrix: ["mobile", "rtl"] });
+```
+
+Every case runs once per browser. The presets are `mobile`, `tablet`, `desktop`, `rtl` and
+`dark`.
+
+### How do I fix the time, or fake an API answer?
+
+```ts
+formSuite(staffForm, {
+  clock: { time: "2026-03-01T09:00:00Z" },
+  mock: { "GET /api/roles": { body: [] }, "GET /api/stats": { status: 500 } },
+});
+```
+
+### How do I compare screenshots?
+
+`visual: true` compares the open form with the last accepted screenshot. Take the baselines where
+the suite really runs, usually CI, since screenshots differ between operating systems.

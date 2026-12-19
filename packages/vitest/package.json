@@ -1,0 +1,60 @@
+{
+  "name": "@spectarum/vitest",
+  "version": "0.1.0",
+  "description": "Run Spectarum suites on Vitest: generated tests and fixtures for hand-written ones.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./config": {
+      "types": "./dist/config.d.ts",
+      "default": "./dist/config.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shammlo/spectarum.git",
+    "directory": "packages/vitest"
+  },
+  "homepage": "https://spectarum.shamlo.dev",
+  "bugs": "https://github.com/shammlo/spectarum/issues",
+  "keywords": [
+    "testing",
+    "api-testing",
+    "vitest"
+  ],
+  "peerDependencies": {
+    "@spectarum/core": "workspace:^",
+    "@spectarum/data": "workspace:^",
+    "vitest": ">=5"
+  },
+  "devDependencies": {
+    "@spectarum-examples/demo-api": "workspace:*",
+    "@spectarum/core": "workspace:*",
+    "@spectarum/data": "workspace:*",
+    "vitest": "5.1.2",
+    "zod": "4.6.7"
+  },
+  "peerDependenciesMeta": {
+    "@spectarum/data": {
+      "optional": true
+    }
+  }
+}

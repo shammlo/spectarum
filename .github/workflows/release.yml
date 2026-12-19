@@ -1,0 +1,69 @@
+name: Release
+
+# Publishes the packages to npm from shammlo/spectarum, the repository their package.json
+# `repository` fields name. npm trusts this workflow (trusted publishing): no npm token is stored
+# anywhere, and every version gets a provenance statement tied to the run that built it.
+#
+# On every push to main:
+# - With changesets waiting in .changeset/, changesets/action opens (or updates) a "Version
+#   packages" pull request that bumps the versions and writes the changelogs.
+# - With none left (that pull request was merged), `pnpm release` publishes every package whose
+#   version is not on npm yet, and the release tags are pushed.
+#
+# Needs: a trusted publisher on each package on npmjs.com (GitHub Actions, shammlo/spectarum,
+# release.yml), and "Allow GitHub Actions to create and approve pull requests" in the repository's
+# Actions settings. CONTRIBUTING.md has the steps.
+
+on:
+  push:
+    branches: [main]
+
+# One release at a time; a later push waits instead of cancelling a publish halfway.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write # push the version branch and the release tags
+  pull-requests: write # open the "Version packages" pull request
+  id-token: write # trusted publishing and provenance
+
+jobs:
+  release:
+    name: Version or publish
+    # Never from a copy or a fork of the code.
+    if: github.repository == 'shammlo/spectarum'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+      - run: pnpm install --frozen-lockfile
+      # What CI checks on every push, again on the commit that is published.
+      - run: pnpm lint
+      - run: pnpm build
+      - run: pnpm api:check
+      - run: pnpm typecheck
+      - run: pnpm -r --filter "!@spectarum-examples/demo-qa" --filter "!@spectarum-examples/quickstart" run test
+      - name: The packed packages install and run in a copy of the quickstart
+        run: pnpm pack:check
+      - name: Open the version pull request
+        id: changesets
+        uses: changesets/action@v1
+        with:
+          version: pnpm changeset version
+          title: "chore: version packages"
+          commit: "chore: version packages"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # Trusted publishing needs npm 11.5.1 or later.
+      - name: Publish what npm does not have yet
+        if: steps.changesets.outputs.hasChangesets == 'false'
+        run: |
+          npm install --global npm@^11.5.1
+          pnpm release
+          git push origin --tags

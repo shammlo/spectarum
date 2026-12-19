@@ -1,0 +1,107 @@
+---
+title: "One page, API and web"
+icon: "arrow-left-right"
+description: "The demo's staff page tested twice from one resource: its API tests and its web tests, side by side, and what each catches."
+---
+
+An admin page is two things to test: the **API** behind it and the **page** itself. Spectarum
+tests both from the same resource. This page puts them next to each other, on the staff page of
+the [`examples/demo-qa`](https://github.com/shammlo/spectarum/tree/main/examples/demo-qa)
+project, which CI runs.
+
+## One resource
+
+Both start from the resource: what the API's `/staff` endpoints do, written once.
+
+```ts api/admin/staff/staff.resource.ts
+export const staff = defineResource({
+  platform: "admin",
+  path: "/staff",
+  table: {
+    response: StaffRow,
+    permission: "staff.view",
+    search: ["name", "email"],
+    filters: { status: "choices", roleId: "id" },
+    ordering: ["name", "email", "createdAt"],
+    pagination: true,
+  },
+  retrieve: { response: StaffDetail, permission: "staff.view" },
+  create: { body: StaffCreate, permission: ["staff.add", "roles.view"] },
+  delete: { permission: "staff.delete" },
+});
+```
+
+## Two suites
+
+<Columns cols={2}>
+  <div>
+    **The API**: a `crudSuite` of the resource. No browser.
+
+    ```ts api/admin/staff/staff.suite.ts
+    export default crudSuite(staff, {
+      title: "Staff",
+      actions: [changePassword, assignRole, changeStatus],
+      unauthenticated: true,
+      permissions: true,
+    });
+    ```
+  </div>
+  <div>
+    **The page**: a spec of the table, by what a person sees, and a `tableSuite` of it.
+
+    ```ts web/staff/staff.pages.ts
+    export const staffTable = tableSpec({
+      url: "/app/staff",
+      resource: staff,
+      row: "email",
+      columns: {
+        name: "Name",
+        email: "Email",
+        status: { label: "Status", text: status },
+      },
+      filters: {
+        status: select({ label: "Status" }),
+      },
+      detail: "/app/staff/:id",
+      delete: { success: { text: "Staff member deleted." } },
+      permissions: { "Add staff": "staff.add", Edit: "staff.change", Delete: "staff.delete" },
+    });
+    ```
+  </div>
+</Columns>
+
+## What each tests
+
+The same feature of the resource is checked once through the API and once through the page:
+
+| From the resource                  | The API test                                         | The web test                                          |
+| ---------------------------------- | ---------------------------------------------------- | ----------------------------------------------------- |
+| `search: ["name", "email"]`        | `?search=…` finds the record; every row holds the text | The search box finds its row; every row holds the text |
+| `filters: { status: "choices" }`   | Each status in turn: every row has it                | The Status filter: every row's column shows it        |
+| `ordering: ["name", …]`            | `?ordering=name`, then `-name`: rows in order        | The Name header, clicked twice: the column in order   |
+| `pagination: true`                 | Pages 1 and 2 differ; none is over its size          | Next shows other rows; Previous goes back             |
+| `create.body`                      | One request per rule must be refused                 | The add dialog's [form suite](/web/example#the-add-and-edit-dialogs), one case per rule |
+| `delete`                           | `DELETE /staff/:id` removes it; a missing one is 404 | Delete asks to confirm and the row goes; Cancel keeps it |
+| `permission: "staff.delete"`       | Without it, `DELETE` is refused                      | Without it, the Delete button is hidden               |
+| `table.permission: "staff.view"`   | Without it, `GET /staff` is refused                  | Without it, the page shows it is denied               |
+
+So a bug shows where it is. When the API test passes and the web test fails, the page is wrong:
+it hides a filter the API supports, or shows Delete to a user the API would refuse. When both
+fail, start with the API.
+
+## The numbers
+
+| Suite                                   | Tests | Run it                                                   |
+| --------------------------------------- | ----- | -------------------------------------------------------- |
+| Staff API (`crudSuite`)                 | 83    | `pnpm qa:admin api/admin/staff`                              |
+| Staff page (table, detail, two dialogs) | 39    | `pnpm qa:web web/staff`                                  |
+
+Each test makes its own staff member through the API, and deletes it afterwards, so both run in
+parallel and leave nothing behind.
+
+## Read more
+
+- **The API side**, step by step: [A whole page: staff](/qa-walkthrough/whole-page).
+- **The web side**, complete: [A whole page: staff](/web/example).
+- **Adding the web side to a project that has the API side**:
+  [Joining a project with API tests](/web/existing-project).

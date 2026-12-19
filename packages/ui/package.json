@@ -1,0 +1,60 @@
+{
+  "name": "@spectarum/ui",
+  "version": "0.1.0",
+  "description": "Declarative form specs for Spectarum: fields, constraints, and the cases they imply, for any UI library.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./internal": {
+      "types": "./dist/internal.d.ts",
+      "default": "./dist/internal.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shammlo/spectarum.git",
+    "directory": "packages/ui"
+  },
+  "homepage": "https://spectarum.shamlo.dev",
+  "bugs": "https://github.com/shammlo/spectarum/issues",
+  "keywords": [
+    "testing",
+    "forms",
+    "e2e",
+    "accessibility"
+  ],
+  "peerDependencies": {
+    "@faker-js/faker": ">=9",
+    "@spectarum/core": "workspace:^",
+    "@spectarum/data": "workspace:^"
+  },
+  "peerDependenciesMeta": {
+    "@faker-js/faker": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@faker-js/faker": "10.6.0",
+    "@spectarum/core": "workspace:*",
+    "@spectarum/data": "workspace:*",
+    "zod": "4.6.7"
+  }
+}

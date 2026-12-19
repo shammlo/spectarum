@@ -1,0 +1,321 @@
+---
+title: "Configuration"
+icon: "settings"
+description: "The config file: platforms, values from the environment, secrets, and every platform option, grouped by what it's for."
+---
+
+import { ErrorOutput } from "/snippets/test-output.jsx";
+
+Every project has one config file, `spectarum.config.ts`. It says where your APIs are and how to
+reach them, so that [<Tooltip headline="Resource" tip="One kind of record your API manages at one address, such as products at /products, described once with defineResource.">resources</Tooltip>](/glossary#resource) and tests never repeat it. This page goes through it from the
+required parts to the options most projects never need:
+
+- [Platforms](#platforms): each API, where it is and how to sign in. Every project needs this.
+- [Values from the environment](#values-from-the-environment) and [Secrets](#secrets): reading
+  URLs and passwords from the environment, and keeping them out of every message.
+- [Platform options](#platform-options): retries, timeouts, headers, a proxy, read-only runs.
+- [Everything else](#everything-else): the options most projects never touch.
+
+<Callout icon="list-checks">
+  **In short**
+
+  - One file, `spectarum.config.ts`, with one entry in `platforms` per API: its `baseUrl`, `prefix` and `auth`.
+  - Read addresses with `env.url()` and passwords, tokens and keys with `env.secret()`: the same tests then run anywhere, and secrets never reach a log.
+  - Set `allowedHosts` in any project that can reach data you care about.
+  - Everything else (retries, timeouts, proxies, read-only runs) is optional.
+</Callout>
+
+## Platforms
+
+A **platform** is one API you test, under a name you choose: `admin`, `partner`, `api`. Resources
+name the platform they are on (`platform: "admin"`), and every request to it gets its address,
+headers and sign-in from here. Most projects have one; a project that tests an admin API and a
+partner API has two.
+
+```ts spectarum.config.ts
+import { defineConfig, env } from "@spectarum/core";
+
+const config = defineConfig({
+  platforms: {
+    admin: {
+      baseUrl: env.url("ADMIN_API_URL"),
+      prefix: "/api/v1",
+    },
+    partner: {
+      baseUrl: env.url("PARTNER_API_URL"),
+      headers: { "X-Api-Key": env.secret("PARTNER_API_KEY") },
+      timeoutMs: env.number("PARTNER_TIMEOUT_MS", { default: 10_000 }),
+    },
+  },
+});
+
+export default config;
+
+// Makes names known project-wide: `platform: "admin"` autocompletes, `platform: "admn"` fails
+// to compile.
+declare module "@spectarum/core" {
+  interface Register {
+    config: typeof config;
+    // Optional: permission names, checked in `permission: …` and `as([...])`.
+    permissions: "products.view" | "products.add" | "products.change" | "products.delete";
+  }
+}
+```
+
+- **`baseUrl`**: the API's address. Required.
+- **`prefix`**: a path put before every resource's path. With `/api/v1`, `/products` is sent to
+  `https://api.example.com/api/v1/products`.
+- **`headers`**: headers sent with every request.
+- **`timeoutMs`**: how long one request may take; 30 000 ms by default.
+
+The rest of a platform's options are [below](#platform-options), grouped by what they're for.
+
+## Values from the environment
+
+The same tests run against your machine, staging and CI, so addresses and passwords don't belong in
+the file. `env(…)` reads a value from an environment variable instead. Nothing is read when the file
+loads; values are read when the config is **resolved**, as tests start.
+
+| Write                               | You get                                              |
+| ----------------------------------- | ---------------------------------------------------- |
+| `env("NAME", { default? })`         | a `string`                                           |
+| `env.optional("NAME")`              | a `string`, or `undefined` when it isn't set         |
+| `env.number("NAME", { default? })`  | a `number`                                           |
+| `env.boolean("NAME", { default? })` | a `boolean`: `true/false`, `1/0`, `yes/no`, `on/off` |
+| `env.url("NAME", { default? })`     | an absolute http(s) URL, without a trailing slash    |
+| `env.secret("NAME")`                | a `Secret`: never printed ([below](#secrets))        |
+
+### `.env` files
+
+Instead of exporting variables in every shell, keep them in `.env` files next to the runner's
+config. The Playwright and Vitest runners read them before the tests start, in this order:
+
+```
+.env  →  .env.local  →  .env.<SPECTARUM_ENV>  →  .env.<SPECTARUM_ENV>.local
+```
+
+A later file wins over an earlier one, and real environment variables (CI secrets, shell exports)
+win over all of them. `SPECTARUM_ENV=staging` adds `.env.staging`. Keep `*.local` files out of git.
+`envFiles: false` on the runner skips the files.
+
+### Resolving
+
+The runners resolve the config for you. In a script of your own, read the files and resolve it
+yourself:
+
+```ts
+import { resolveConfig } from "@spectarum/core";
+import { loadEnv } from "@spectarum/core/node";
+
+loadEnv();
+const resolved = resolveConfig(config);
+```
+
+Every problem is reported at once, with its path:
+
+<ErrorOutput>{`ConfigError: Invalid Spectarum config (2 problems):
+\x20\x20- platforms.admin.baseUrl: environment variable ADMIN_API_URL is not set
+\x20\x20- platforms.partner.timeoutMs: environment variable PARTNER_TIMEOUT_MS must be a number: not a number (got "ten")`}</ErrorOutput>
+
+Values inside sign-in settings are checked the same way, so a missing password fails at startup with
+its path (`platforms.admin.auth.credentials.password`), not in the middle of a run.
+
+## Secrets
+
+<Warning>
+  Read passwords, tokens and API keys with `env.secret()`, never `env()` or a literal. Spectarum
+  masks a value it knows is secret everywhere; any other value is masked only when its key is named
+  like a credential.
+</Warning>
+
+`env.secret()` values are `Secret` instances. They print as `[redacted]` everywhere: `String()`,
+template literals, `JSON.stringify`, `console.log`. Only `secret.reveal()` returns the value.
+
+Spectarum masks every secret in the config, and its URL-encoded and base64 forms, in logs, reports,
+cURL commands and errors. It also always masks the values of **sensitive keys**: any header or field
+whose name has a word such as `authorization`, `cookie`, `password`, `secret`, `token`, `otp` or
+`api key` in it. So `new_password`, `currentPassword` and `x-auth-token` are masked too
+(`isSensitiveKey(name)` says which). Values under 4 characters are masked by key only: masking `1`
+or `ok` in every log line would make reports unreadable.
+
+For your own sensitive data, `redact` adds to that. `keys` are field and header names whose values
+are always masked (a string matches a word of the name: `"iban"` covers `customerIban`; a pattern is
+tested against the whole name). `patterns` are masked wherever they appear:
+
+```ts
+defineConfig({
+  redact: { keys: ["iban", /^x-tenant/], patterns: [/\b\d{3}-\d{2}-\d{4}\b/] },
+  platforms: { … },
+});
+```
+
+`resolveConfig` returns a `redactor` loaded with every secret, which does the masking:
+
+```ts
+resolved.redactor.redact("curl -H 'X-Api-Key: pk_live_123456'");
+// → "curl -H 'X-Api-Key: [redacted]'"
+```
+
+## Platform options
+
+A platform can say how it signs in, how its bodies are shaped, how it fails, and how carefully to
+talk to it. Every resource on it follows the same rules.
+
+```ts
+admin: {
+  baseUrl: env.url("ADMIN_API_URL"),
+  prefix: "/api/v1",
+  auth: auth.login({
+    path: "/auth/login",
+    credentials: { email: env("ADMIN_EMAIL"), password: env.secret("ADMIN_PASSWORD") },
+  }),
+  errors: errorAdapters.drf,
+  response: { unwrap: "data", keys: "camel" },
+  requestKeys: "snake",
+},
+```
+
+### Sign-in and errors
+
+- **`auth`**: how requests sign in: `auth.login`, `auth.bearer`, `auth.apiKey`, `auth.basic`,
+  OAuth 2.0, cookies, one-time codes. See [HTTP and sign-in](/guides/http-and-sign-in).
+- **`errors`**: how the API reports errors. The default reads the common formats; see
+  [Error responses](/guides/assertions#error-responses).
+
+### The shape of bodies
+
+- **`response.unwrap`**: where the record is in a successful answer. `"data"` for
+  `{ "data": { … } }`, a dotted path such as `"data.data"` for records wrapped twice, or a function.
+  Error bodies are never unwrapped.
+- **`response.keys`**: re-keys answers, such as `"camel"` to read `image_url` as `imageUrl`.
+- **`requestKeys`**: re-keys what you send, such as `"snake"` to write `imageUrl` and send
+  `image_url`.
+- **`multipart: { notation: "brackets" }`**: names nested multipart fields `address[city]`,
+  `items[0][name]` and `tags[]`, for Rails, Laravel and PHP. The default, `"dot"`, names them
+  `address.city` and `items.0.name`.
+
+### Test data
+
+**`dependencies`** sets how plain [<Tooltip headline="Dependency" tip="A record another one needs first, such as the category of a product, stated with dependsOn.">dependencies</Tooltip>](/glossary#dependency) (`dependsOn: { categoryId: categories }`) are
+provided on this platform: `"create"` a new record per test (the default), `"existing"` pick one the
+API has, or `"existing-or-create"`. See
+[Using records that already exist](/guides/test-data#using-records-that-already-exist).
+
+### Retries
+
+**`retry: { on, times, delayMs }`** sends a request again when the API answers one of `on` (default
+`[429, 503]`), up to `times` more times (default 3). Without `retry`, nothing is retried.
+
+- **Waiting.** It waits what `Retry-After` says, up to 30 s, else `delayMs` (default 1000) doubled
+  each time. A computed wait is spread out (`jitter`, on by default: 50 to 100% of it), so workers
+  rate-limited together don't come back together. `maxElapsedMs` caps the time all retries of one
+  request may take, waits included.
+- **What is resent.** Only `methods` (default GET, HEAD, OPTIONS, PUT and DELETE, which do no harm
+  sent twice), so a POST that ran but answered 503 never makes a second record. Add `"POST"` for an
+  API whose creates are idempotent.
+- **When the API never ran it.** A 429, and a refused connection (an API restarting), mean the
+  request never ran, so any method goes again after them. A rate-limited sign-in is retried.
+- **Network errors.** Other network errors are resent for `methods` only, and a timeout never is.
+  `networkErrors: false` turns off every retry after a network error, refused connections
+  included; answers such as 429 are still retried.
+
+### Load and speed
+
+- **`maxConcurrency: 4`**: at most four requests to the platform at once per worker; the rest wait
+  their turn. For APIs that throttle or fall over under parallel load.
+- **`maxDurationMs`**: the slowest any operation may answer. An operation's own
+  (`retrieve: { maxDurationMs: 300 }`) wins. A slower answer fails the call with a
+  `SlowResponseError`, in whichever test makes it. It judges the request alone (`responseMs` on
+  every response), not the sign-in or retries before it, and never a cleanup.
+
+### Allowed hosts
+
+<Warning>
+  Left out, any host is allowed: a wrong `API_URL` in a shell or a CI secret points the whole run,
+  creates and deletes included, at that server. Set `allowedHosts` before a project can reach
+  shared or production data.
+</Warning>
+
+**`allowedHosts`**, in the config rather than a platform, lists the only hosts a run may reach. Any
+platform's `baseUrl` outside it is a config error, so nothing runs; the Playwright runner checks its
+`baseURL` the same way. Set it in any project that points at a database you care about:
+
+```ts
+defineConfig({
+  allowedHosts: ["localhost", "127.0.0.1", /\.test$/, /^staging\./],
+  platforms: { admin: { baseUrl: env.url("ADMIN_API_URL") } },
+});
+```
+
+- A string is a host name; a pattern is tested against it.
+- A host with a port (`"localhost:3000"`) allows that port only. Names are compared in lower case
+  and without a trailing dot; IPv6 is written in brackets (`"[::1]"`).
+- Every request is checked, not just the `baseUrl`: one aimed elsewhere throws a
+  `HostNotAllowedError` before it is sent.
+
+### Read-only
+
+**`readOnly: true`** refuses every request but GET, HEAD and OPTIONS before it is sent, with a
+`ReadOnlyError`; sign-ins still go out.
+
+<Info>
+  For a smoke run against an environment nothing may change, such as production, set `readOnly`
+  together with `allowedHosts`. Nothing can be written: a case that would create, change or
+  delete a record fails before its request is sent. Keep that run to tests that only read, on
+  records the API already has (`existing()`).
+</Info>
+
+### Redirects
+
+**Redirects** are followed only within the request's own origin (scheme, host and port). A
+redirect anywhere else comes back as the 3xx it is: following it would send the request's
+credentials and body (a password, an API key) to a host nothing checked. `redirect: "none"` on the
+platform, or on one request (`api.get("/old", { redirect: "none" })`), follows none, to test the
+redirects themselves.
+
+### Hooks
+
+**`hooks`** run around every request the platform sends, sign-ins, retries and redirects included.
+`onRequest(request)` returns headers to add or replace, such as an HMAC signature or a correlation
+id; a value under a sensitive name (`x-signature`, `x-api-key`) is masked in logs.
+`onResponse(response, request)` sees each answer, to log or collect it:
+
+```ts
+hooks: {
+  onRequest: ({ method, url, body }) => ({ "x-signature": sign(method, url, body) }),
+  onResponse: ({ status }, { method, url }) => log.push(`${method} ${url} ${status}`),
+},
+```
+
+### Certificates and proxies
+
+**`tls`** reaches an API behind a private certificate authority or mutual TLS: `ca` to trust, a
+client `cert` and `key` (PEM text, such as `env.secret("CLIENT_KEY")` or
+`readFileSync("client.key", "utf8")`), a `passphrase`, and `rejectUnauthorized: false` to accept any
+server certificate (never against production). **`proxy`** sends every request through an HTTP proxy
+(`http://user:pass@proxy:3128`), HTTPS through a `CONNECT` tunnel; its password is masked.
+
+```ts
+admin: {
+  baseUrl: env.url("ADMIN_API_URL"),
+  tls: { ca: env("INTERNAL_CA"), cert: env("CLIENT_CERT"), key: env.secret("CLIENT_KEY") },
+  proxy: env.secret("HTTPS_PROXY"),
+},
+```
+
+Both need a transport that applies them. The Playwright and Vitest runners use `nodeTransport()`
+from `@spectarum/core/node`, which does. Any other transport refuses to send a request without
+them, as does Playwright's `traceRequests`.
+
+## Everything else
+
+The config also holds `access` (how to make users for [permission tests](/guides/permissions)),
+`data` ([generated data](/guides/generated-data)), `assert` (how checks compare values) and
+`cleanup` ([what is deleted](/guides/cleanup)). Every option, with its default, is in
+[Options](/reference/options).
+
+**Reference:** [`defineConfig`](/reference/packages/core-config#defineconfig), [`SpectarumConfig`](/reference/packages/core-config#spectarumconfig), [`PlatformConfig`](/reference/packages/core-config#platformconfig): every option and type, from the code.
+
+<Card title="How do I… run and clean up" icon="circle-question-mark" href="/how-to/run-and-clean-up">
+  Short answers to the questions this page raises.
+</Card>

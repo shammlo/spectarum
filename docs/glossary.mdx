@@ -1,0 +1,132 @@
+---
+title: "Glossary"
+icon: "book-a"
+description: "Every word Spectarum's docs use with a meaning of their own, in one line each, with where to read more."
+---
+
+The words below have a meaning of their own in these docs. Pages link a word here the first time
+they use it. For every option on one page, see the [Cheat sheet](/cheat-sheet).
+
+## API testing
+
+### Platform
+
+One API you test, named in the config's `platforms`: its address, its prefix and how to sign in to
+it. A project with an admin API and a partner API has two. See
+[Configuration](/guides/configuration#platforms).
+
+### Resource
+
+One kind of record your API manages at one address, such as products at `/products`, described
+once with `defineResource`. Tests, test data and generated cases all come from it. See
+[Resources](/guides/resources).
+
+### Operation
+
+One thing the API lets you do with a resource: `create`, `retrieve`, `update`, `patch`, `delete`,
+`table` (the data table) or `list` (a lighter list). A resource has a key for each operation its
+API has. See [Resources](/guides/resources).
+
+### Action
+
+An endpoint beyond the operations, such as publish, pay or refund, described with `defineAction`
+next to its resource, with how to prove it worked. See [Actions](/guides/actions).
+
+### Schema
+
+A description of what a request accepts or a response holds, written with Zod (`zod` from
+`@spectarum/data/zod`) or another library with Standard Schema. Valid data and invalid cases come
+from it. See [Generated data](/guides/generated-data).
+
+### Hint
+
+An option on a schema's field that says how to make its value: `faker`, `unique`, `static`,
+`password`, `phone`, `file`. Without one, a valid value is made from the field's rules. See
+[every hint](/guides/generated-data#every-hint).
+
+### Sample
+
+One valid payload written by hand, for what a schema can't describe. With `@spectarum/data`
+installed, most resources need none. See [Test data](/guides/test-data#payloads).
+
+### Dependency
+
+A record another one needs first, such as the category of a product, stated with `dependsOn`.
+Spectarum creates it before the test and deletes it after. See
+[Test data](/guides/test-data#dependencies-records-a-resource-needs).
+
+### Unique value
+
+A value no other test or worker in the run makes, from the `unique` hint or `unique()`, so tests can
+run in parallel without colliding. A unique field also gets a "rejects duplicate" case. See
+[Test data](/guides/test-data).
+
+### Suite
+
+Which tests to generate. `crudSuite` turns a resource into tests of its operations; on the web,
+`formSuite`, `tableSuite` and `detailSuite` turn a spec into tests. See [Suites](/guides/suites).
+
+### Case
+
+One generated test, such as "rejects name of 151 characters". A suite is a list of cases.
+
+### Invalid case
+
+A request with one thing wrong, which the API must refuse: a missing field, a value too long, a
+duplicate. One is generated for each rule of a body's schema. See
+[Invalid cases](/guides/invalid-cases).
+
+### Permission
+
+What a user needs to call an operation or see a page, stated with `permission` on the operation.
+Suites test that a user with it is allowed and one without it is refused. See
+[Permissions](/guides/permissions).
+
+### Access
+
+The config's `access`: how Spectarum gets a user with exactly the permissions a test needs,
+by creating one or signing in as a persona. Permission tests need it. See
+[Permissions](/guides/permissions).
+
+### Persona
+
+A fixed account, such as `viewer` or `editor`, signed in from the environment, for APIs that can't
+create users (single sign-on). See [Permissions](/guides/permissions#fixed-accounts-instead).
+
+### Seed
+
+The number a run's test data is made from. A failure prints it, and running again with
+`SPECTARUM_SEED` set to it makes the same data. See [Test data](/guides/test-data).
+
+### Session
+
+One worker's sign-in, the records its tests made, and their cleanup. Tests rarely need to know it
+exists. See [Cleanup](/guides/cleanup#underneath-sessions).
+
+### Cleanup
+
+Deleting every record a test created, children before parents, also when the test fails. The run
+then reports what could not be deleted. See [Cleanup](/guides/cleanup).
+
+### Runner
+
+The test runner that runs the cases: [Playwright](/runners/playwright) or
+[Vitest](/runners/vitest). Web tests need Playwright.
+
+## Web testing
+
+### Spec
+
+A description of one web page, as plain data: a form's fields and rules (`formSpec`), a data
+table's columns (`tableSpec`), or a record's values (`detailSpec`). See [Form specs](/web/forms).
+
+### Field
+
+One control of a form, made with a builder such as `text()`, `email()` or `select()`, with its
+rules chained after it: `email().required()`. Each rule is one case. See
+[Form specs](/web/forms#fields).
+
+### signIn
+
+A suite option that signs the browser in through the API before the page opens, by putting a token
+where the app keeps its session. See [Signing in](/web/signing-in).

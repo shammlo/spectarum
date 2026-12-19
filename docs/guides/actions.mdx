@@ -1,0 +1,128 @@
+---
+title: "Actions"
+icon: "zap"
+description: "Endpoints beyond create, read, update and delete: declare each once, with how to prove it worked, and test it."
+---
+
+Most endpoints of a [<Tooltip headline="Resource" tip="One kind of record your API manages at one address, such as products at /products, described once with defineResource.">resource</Tooltip>](/glossary#resource) are create, read, update and delete. The rest do something to a
+record: publish a product, pay an order, change a user's password, assign a role. In Spectarum these
+are **actions**.
+
+An action is declared once, next to its resource, with `defineAction`. The declaration holds
+everything about it: the request, what it accepts and answers, who may call it, and **how to prove
+it worked**. Every test then calls it by name, and a [<Tooltip headline="Suite" tip="Which tests to generate. crudSuite turns a resource into tests of its operations; on the web, formSuite, tableSuite and detailSuite turn a spec into tests.">suite</Tooltip>](/glossary#suite) that lists it runs its tests.
+
+## Declaring an action
+
+```ts resources/staff.actions.ts
+import { defineAction } from "@spectarum/core";
+import { zod } from "@spectarum/data/zod";
+import { staff } from "./staff.ts";
+
+export const changePassword = defineAction(staff, "changePassword", {
+  endpoint: "POST /:id/change-password", // relative to the resource's path
+  body: zod.object({ password: zod.string().min(8) }), // what it accepts
+  response: zod.object({ ok: zod.literal(true) }), // what a success holds
+  permission: "staff.change_password", // who may call it
+  tests: {
+    "only the new password signs in": async ({ send, as, assert, record, createdWith }) => {
+      await send({ body: { password: "N3w-passw0rd!" } }, { expect: 200 });
+      const now = await as({ email: record.email, password: "N3w-passw0rd!" });
+      assert.ok(await now.signsIn(), "the new password signs in");
+      const before = await as({ email: record.email, password: createdWith.password });
+      assert.ok(!(await before.signsIn()), "the old password no longer signs in");
+    },
+  },
+});
+```
+
+`defineAction(resource, name, options)` takes the resource it belongs to, a name for reports, and:
+
+| Option       | What it does                                                                                        |
+| ------------ | --------------------------------------------------------------------------------------------------- |
+| `endpoint`   | The method and path, relative to the resource's. `:id` and the resource's own parameters are filled for you |
+| `body`       | What it accepts, as a schema. Valid bodies are generated from it, and each rule gives an invalid case |
+| `response`   | What a success holds. Checked on every call, and the type `call` returns                           |
+| `permission` | What a user needs, for the suite's permission tests                                                 |
+| `tests`      | How to prove it worked: test functions by title                                                     |
+| `dependsOn`  | What its tests need. `id` is the record they act on: a new one by default, `self.existing()`, or a function |
+| `sample`     | A valid body when one can't be generated: `(context, record) => ({ … })`                            |
+| `negative`   | The invalid cases from `body`: on by default; `false`, or options as for create                     |
+| `invalid`    | Requests it must refuse, besides those                                                              |
+| `expect`     | The status a success answers, for its permission tests. Defaults to any 2xx                         |
+| `multipart`  | Send multipart/form-data even without a file, for upload endpoints                                  |
+
+## Writing its tests
+
+Each entry of `tests` is one test: the key is its title, the function its body. Every test gets a
+**fresh record** to act on (a staff member here), made by the resource's `create`. The function
+receives the usual test context (`as`, `call`, `create`, `assert`…) and four things of its own:
+
+| Name          | What it is                                                                                  |
+| ------------- | ------------------------------------------------------------------------------------------- |
+| `record`      | The record this test acts on                                                                |
+| `createdWith` | The payload that created it: here, the old password                                         |
+| `send(input?, options?)` | Sends this action for `record`: the path filled from it, a valid body unless `input` gives one |
+| `sample()`    | A valid body for this action                                                                |
+
+So the test above changes the password, then proves both halves of "it worked": the new password
+signs in, and the old one doesn't.
+
+## Running them in a suite
+
+List the action in a suite. Its tests run, along with an [<Tooltip headline="Invalid case" tip="A request with one thing wrong, which the API must refuse: a missing field, a value too long, a duplicate.">invalid case</Tooltip>](/glossary#invalid-case) for each rule of its `body`,
+and it joins the suite's permission tests:
+
+```ts suites/staff.suite.ts
+export default crudSuite(staff, { actions: [changePassword], permissions: true });
+```
+
+```
+staff › actions › changePassword › only the new password signs in
+staff › actions › changePassword › rejects missing password
+staff › actions › changePassword › rejects password of 7 characters
+staff › permissions › changePassword allowed with only [staff.change_password]
+staff › permissions › changePassword denied without staff.change_password
+```
+
+## Calling an action anywhere
+
+Outside its own tests, `call(action, { id, body }, options?)` sends an action. It is on the `api`
+client (`api.call(…)`), on a suite case's context, on a user from `as(…)`, as a fixture in your own
+tests, and in `dependsOn` functions. So an order can depend on a published product:
+
+```ts
+dependsOn: async ({ create, call }) => {
+  const product = await create(products);
+  await call(publish, { id: product.id }, { expect: 200 });
+  return { productId: product.id };
+},
+```
+
+The typed client has no method per action: `api.products.publish(…)` doesn't exist. Actions are
+always sent with `call`.
+
+## Flows: several calls on one record
+
+Some behaviour only shows across several calls: an order that is paid can be refunded, but not
+cancelled. `flows` in a suite are tests that each get one record and make whatever calls they need:
+
+```ts
+crudSuite(orders, {
+  flows: {
+    "a paid order can be refunded, not cancelled": async ({ call }, order) => {
+      await call(pay, { id: order.id }, { expect: 200 });
+      await call(cancel, { id: order.id }, { expect: 409 });
+      await call(refund, { id: order.id }, { expect: 200 });
+    },
+  },
+});
+```
+
+A flow gets the context and the record. To give it another record than a new one, write it as an
+object: `{ dependsOn: { id: … }, run: async (context, order) => … }`. To keep flows in a file of
+their own, with types, use `defineFlows(orders, { … })`.
+
+<Card title="How do I… lists, tables and actions" icon="circle-question-mark" href="/how-to/tables-and-actions">
+  Short answers to the questions this page raises.
+</Card>

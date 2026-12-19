@@ -1,0 +1,143 @@
+---
+title: "Playwright"
+icon: "/assets/icons/playwright.svg"
+description: "Run Spectarum suites on Playwright Test, and write your own tests with the same fixtures."
+---
+
+Runs [Spectarum](https://github.com/shammlo/spectarum) [<Tooltip headline="Suite" tip="Which tests to generate. crudSuite turns a resource into tests of its operations; on the web, formSuite, tableSuite and detailSuite turn a spec into tests.">suites</Tooltip>](/glossary#suite) on Playwright Test, and gives
+hand-written tests the same fixtures.
+
+> Early release (0.x). APIs may still change before 1.0.
+
+<CodeGroup>
+```bash pnpm
+pnpm add -D @spectarum/core @spectarum/playwright @playwright/test
+```
+```bash npm
+npm install --save-dev @spectarum/core @spectarum/playwright @playwright/test
+```
+```bash yarn
+yarn add --dev @spectarum/core @spectarum/playwright @playwright/test
+```
+```bash bun
+bun add --dev @spectarum/core @spectarum/playwright @playwright/test
+```
+</CodeGroup>
+
+API tests need no browser: skip `npx playwright install`.
+
+## 1. Add Spectarum to the Playwright config
+
+```ts playwright.config.ts
+import { defineConfig } from "@playwright/test";
+import { spectarum } from "@spectarum/playwright";
+import * as resources from "./resources/index.ts";
+import config from "./spectarum.config.ts";
+
+export default defineConfig(spectarum({ config, resources }), {
+  testDir: "./tests",
+  fullyParallel: true,
+});
+```
+
+`spectarum()` also fixes the run id once, so every worker shares it. Options: `validate` (check
+response bodies against schemas, default `true`), `strictCleanup` (fail a test whose cleanup left
+records behind; by default they are noted on the test), `latency` and `requestLog` (both below).
+
+To type the `api` fixture, register your [<Tooltip headline="Resource" tip="One kind of record your API manages at one address, such as products at /products, described once with defineResource.">resources</Tooltip>](/glossary#resource) next to your config:
+
+```ts spectarum.config.ts
+import type * as resources from "./resources/index.ts";
+
+declare module "@spectarum/core" {
+  interface Register {
+    config: typeof config;
+    resources: typeof resources;
+  }
+}
+```
+
+## 2. Register your suites
+
+```ts tests/api.spec.ts
+import { register } from "@spectarum/playwright";
+import * as suites from "../suites/index.ts";
+
+register(suites);
+```
+
+Each suite becomes a `test.describe`, each case a `test`, each step a `test.step`:
+
+```
+products › create › creates a record
+products › create › rejects missing name
+products › permissions › create denied without products.add
+```
+
+- **Tags** become Playwright tags: `tags: ["smoke"]` runs with `npx playwright test --grep @smoke`.
+- **`skip` and `only`** work as in Playwright; a `skip` reason shows on the test.
+- **Run one resource** with `-g "products"`.
+
+## 3. Write your own tests with the same fixtures
+
+```ts tests/orders-flow.spec.ts
+import { expect, test } from "@spectarum/playwright";
+import { pay, publish } from "../resources/actions.ts";
+import { products } from "../resources/index.ts";
+
+test("paying reserves stock", async ({ api, create, call }) => {
+  const product = await create(products, { stock: 5 }); // its category is created too
+  await call(publish, { id: product.id }, { expect: 200 });
+  const order = await api.orders.create({ items: [{ productId: product.id, quantity: 2 }] });
+  await call(pay, { id: order.body.id }, { expect: 200 });
+  expect((await api.products.retrieve(product.id)).body.stock).toBe(3);
+});
+```
+
+`api` has one typed client per resource, with the operations it declares (`create`, `retrieve`,
+`update`, `patch`, `delete`, `list`, `table`). Endpoints beyond those are
+[actions](/guides/actions), sent with `call`. Everything the test creates, here a product, its
+category and an order, is deleted when it ends.
+
+| Fixture    | Scope  | What it is                                                                                |
+| ---------- | ------ | ----------------------------------------------------------------------------------------- |
+| `api`      | test   | Typed clients, one per resource. What they create is deleted after the test.              |
+| `create`   | test   | Creates a record and its dependencies, all deleted after the test.                        |
+| `build`    | test   | The payload `create` would send, dependencies created.                                    |
+| `existing` | test   | A random existing record (seeded, never one a test created).                              |
+| `as`       | test   | Acts as another user: `as(["products.view"])`, `as("viewer")`, `as({ email, password })`. |
+| `call`     | test   | Calls an action: `call(publish, { id }, { expect: 200 })`.                                |
+| `scope`    | test   | Everything else: `scope.client(…)`, `scope.cleanup(…)`, `scope.allPermissions()`.         |
+| `session`  | worker | The worker's session: shared records and provisioned users.                               |
+
+## What you get in reports
+
+- **Requests, masked.** A failed test gets a `spectarum: requests` attachment: every request it
+  sent, cleanup included, with its answer, and tokens, API keys and passwords masked (by value,
+  and by field name: `authorization`, `new_password`, `access_token`…). With `trace: "on"`,
+  every test gets one. `requestLog: { maxBody: 10_000 }` shows more of each body (2000
+  characters by default), and `requestLog: { har: true }` adds the same requests as a
+  `spectarum: requests.har` file for a HAR viewer, masked the same way and without cookies.
+- **Response times.** With `latency: true`, the run ends with p50, p95 and the slowest response
+  time per operation, across every worker:
+
+  ```text
+  Spectarum latency per operation (412 requests):
+  operation          count  p50 ms  p95 ms  max ms
+  products.create       42      88     240     310
+  products.table        40      61     190     205
+  ```
+
+  Workers save only operation names and times, in the run's private folder.
+- **Traces.** Spectarum's own requests are kept out of Playwright traces, because a trace records
+  each request whole, credentials included, and traces end up in CI artifacts. They are sent with
+  Node's `fetch` instead, so its TLS and proxy settings apply (`NODE_EXTRA_CA_CERTS` for a private
+  certificate authority). To see them in the trace viewer while debugging on your own machine, set
+  `spectarum({ config, resources, traceRequests: true })`; do not upload those traces. A trace
+  still records what your pages send: a page signed in with `signIn` sends its session with
+  every request, as in any Playwright trace of a signed-in app.
+- **Replay.** When a test that generated data or picked existing records fails, a
+  `spectarum: replay` annotation names them and the [<Tooltip headline="Seed" tip="The number a run's test data is made from. A failure prints it, and running again with SPECTARUM_SEED set to it makes the same data.">seed</Tooltip>](/glossary#seed) to replay them with (`SPECTARUM_SEED`).
+- **Cleanup.** Records a test could not delete are listed in a `spectarum: cleanup` annotation.
+- **Ids.** Generated tests carry their stable id (`products/create/rejects-missing-name`) in a
+  `spectarum: id` annotation.

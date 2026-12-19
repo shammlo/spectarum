@@ -1,0 +1,180 @@
+---
+title: "How do I… sign in and test permissions"
+sidebarTitle: "Sign-in and permissions"
+icon: "key-round"
+description: "Logging in to your API, testing who may do what, and requests without credentials."
+---
+
+Credentials always come from the environment, never from a file you commit. Spectarum masks them
+in every log, report and error.
+
+## Signing in
+
+### How do I log in with an email and password?
+
+`auth.login` on the [<Tooltip headline="Platform" tip="One API you test, named in the config's platforms: its address, its prefix and how to sign in to it.">platform</Tooltip>](/glossary#platform). It logs in on first use, keeps the token for the worker, and logs in
+again when the API answers 401:
+
+```ts
+import { auth, defineConfig, env } from "@spectarum/core";
+
+defineConfig({
+  platforms: {
+    admin: {
+      baseUrl: env.url("ADMIN_API_URL"),
+      auth: auth.login({
+        path: "/auth/login",
+        credentials: { email: env("ADMIN_EMAIL"), password: env.secret("ADMIN_PASSWORD") },
+      }),
+    },
+  },
+});
+```
+
+It finds the token in common places (`access_token`, `token`, `data.token`…). Point `token` at
+another one.
+
+### My API uses a fixed token or API key. What do I use?
+
+```ts
+auth: auth.bearer(env.secret("API_TOKEN")),
+auth: auth.apiKey("X-Api-Key", env.secret("API_KEY")),
+auth: auth.apiKey({ query: "api_key" }, env.secret("API_KEY")), // in the URL instead
+auth: auth.basic(env("API_USER"), env.secret("API_PASSWORD")),
+```
+
+### How do I sign in with OAuth 2.0 client credentials?
+
+```ts
+auth: auth.oauth2ClientCredentials({
+  tokenUrl: env.url("TOKEN_URL"),
+  clientId: env("CLIENT_ID"),
+  clientSecret: env.secret("CLIENT_SECRET"),
+  scope: ["orders.read", "orders.write"],
+}),
+```
+
+It fetches a new token before the old one expires.
+
+### My API uses a session cookie and a CSRF token.
+
+```ts
+auth: auth.cookieSession({
+  path: "/auth/login/",
+  credentials: { username: env("ADMIN_USER"), password: env.secret("ADMIN_PASSWORD") },
+  csrf: { from: "/auth/csrf/", cookie: "csrftoken", header: "X-CSRFToken" },
+}),
+```
+
+### My API sends a one-time code.
+
+`auth.otp` asks for a code, reads it, and trades it for a token. `code` is a fixed code your API
+accepts for test accounts, or a function that reads it from a test inbox:
+
+```ts
+auth: auth.otp({
+  send: { path: "/auth/otp/send", body: { phone: env("CUSTOMER_PHONE") } },
+  code: env.secret("OTP_CODE"),
+  verify: { path: "/auth/otp/verify", body: { phone: env("CUSTOMER_PHONE") } },
+}),
+```
+
+### Logins are slow or rate-limited. Can the whole run share one?
+
+`share: "run"`: the first worker logs in and the others reuse its token.
+
+```ts
+auth: auth.login({ path: "/auth/login", credentials: { … }, share: "run" }),
+```
+
+All of these are on [HTTP and sign-in](/guides/http-and-sign-in).
+
+### Where do the values come from?
+
+From environment variables, or `.env` files next to the runner's config, which the runners read
+for you: `.env`, `.env.local`, then `.env.<name>` when `SPECTARUM_ENV=<name>` is set. Real
+environment variables win. `env.secret()` values print as
+`[redacted]` everywhere. See [Configuration](/guides/configuration).
+
+## Requests without credentials
+
+### How do I check that every operation refuses anonymous requests?
+
+```ts
+crudSuite(products, { unauthenticated: true });
+```
+
+Each operation is sent without credentials and must answer 401. If yours answers 403, or only some
+operations need sign-in:
+
+```ts
+crudSuite(products, { unauthenticated: { operations: ["list", "create"], status: [401, 403] } });
+```
+
+### How do I send one request without credentials myself?
+
+`{ auth: false }` on the call:
+
+```ts
+await api.products.create(body, { auth: false, expect: 401 });
+```
+
+## Permissions
+
+### How do I test who may do what?
+
+Three steps. Say what each operation needs:
+
+```ts
+defineResource({
+  table: { permission: "products.view" },
+  create: { body: ProductCreate, permission: "products.add" },
+  delete: { permission: "products.delete" },
+});
+```
+
+Tell Spectarum how to make a user with exactly some permissions, with `access` in the config (see
+[Access in the config](/guides/permissions#2-tell-spectarum-how-to-make-users)). Then turn the tests on:
+
+```ts
+crudSuite(products, { permissions: true });
+```
+
+```
+products › permissions › create allowed with only [products.add]
+products › permissions › create denied without products.add
+```
+
+### My API answers 404, not 403, when a permission is missing.
+
+```ts
+crudSuite(products, { permissions: { denied: [403, 404] } });
+```
+
+### I can't create users through the API. Can I use fixed accounts?
+
+Yes. List them as `personas` in `access`, then say what each may do:
+
+```ts
+crudSuite(products, {
+  personas: { viewer: { list: 200, retrieve: 200, create: 403, delete: 403 } },
+});
+```
+
+### How do I act as another user in my own test?
+
+`as` gives a user with exactly those permissions, a [<Tooltip headline="Persona" tip="A fixed account, such as viewer or editor, signed in from the environment, for APIs that can't create users (single sign-on).">persona</Tooltip>](/glossary#persona), or a user whose credentials you have:
+
+```ts
+const viewer = await as(["products.view"]);
+await viewer.client(products).create(body, { expect: 403 });
+
+const member = await as({ email, password });
+assert.ok(await member.signsIn());
+```
+
+### How do I send extra headers, like a tenant id?
+
+On the platform, for every request: `headers: { "x-tenant-id": env("TENANT_ID") }`. For one test,
+from then on: `scope.headers({ "x-tenant-id": tenant.id })` (in a [<Tooltip headline="Suite" tip="Which tests to generate. crudSuite turns a resource into tests of its operations; on the web, formSuite, tableSuite and detailSuite turn a spec into tests.">suite</Tooltip>](/glossary#suite) case,
+`context.headers(…)`).

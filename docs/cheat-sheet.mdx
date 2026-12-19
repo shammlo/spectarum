@@ -1,0 +1,217 @@
+---
+title: "Cheat sheet"
+icon: "scroll-text"
+description: "Every option on one page, for when you know the basics and want the right key fast."
+---
+
+This page assumes you have read [Getting started](/getting-started) and
+[How Spectarum works](/overview). It packs the whole framework into tables, each linking to its
+full explanation. New to Spectarum? Start with those two pages; the words used here are defined
+there.
+
+## The three things you write
+
+| You write                      | It says                                              | You get                                                      |
+| ------------------------------ | ---------------------------------------------------- | ------------------------------------------------------------ |
+| `defineResource` (a resource)  | What one API resource does: one key per operation    | A typed client (`api.products`) and everything a suite needs |
+| `crudSuite(resource, options)` | Which of its operations to test, and anything to add | The tests: happy paths, invalid cases, permissions           |
+| `formSpec` (a form)            | A web form's fields and their rules                  | The form's tests, with `formSuite` on Playwright             |
+
+Truth lives in the resource. A suite only picks and adds; it never repeats what the resource says.
+
+## Operations
+
+| Key                         | What it is                                                                                                  |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `list`                      | The **lighter list** a dropdown loads: a few fields. Usually no search or pages; states them if it has them |
+| `table`                     | The **data table**: rows you can search, filter, sort and page. Each feature gets its own tests             |
+| `retrieve`                  | One record, the detail page                                                                                 |
+| `create`                    | Its `body` schema gives valid payloads and one invalid case per rule                                        |
+| `update`, `patch`, `delete` | Change or remove a record a test made                                                                       |
+| `defineAction`              | Anything else: publish, pay, change password. Defined once, next to its resource                            |
+
+An operation you leave out does not exist: no client method, no tests.
+[More](/guides/resources)
+
+An API that names things its own way says so on the resource, not in each test:
+
+- **List queries in other shapes**, in `table.params`: `direction: "order"` sends
+  `?sortBy=createdAt&order=desc`; `filter: "filter[{field}][{op}]"` builds filter parameters from a
+  template. [More](/guides/suites#lists-and-data-tables)
+- **What a table can do**, read from any endpoint: `meta: { endpoint: "OPTIONS /", read }`.
+- **Error bodies**, in the platform's `errors`: `errorAdapters.drf`, `.problem`, `.classValidator`
+  (NestJS), `.generic`, or `.auto` (the default) that tries each.
+  [More](/guides/assertions#error-responses)
+
+## Where a test's data comes from
+
+Every test makes its own records and deletes them afterwards, dependencies too, so tests run in
+parallel without seeing each other. `cleanup: false` in the config keeps them all, to look at
+after a run; on a resource, it keeps only that resource's records (an API that cannot remove them). A payload is built in layers; a later layer wins field by field:
+
+1. **Generated** from `create.body`, when `@spectarum/data` is installed (`data: false` turns it off).
+2. **`sample`**: fields the schema cannot say, such as `status: "draft"`.
+3. **`dependsOn`**: fields that point at other records.
+4. **Overrides** you pass: `create(products, { price: 10 })`.
+
+`unique()` (or `zod.string({ unique: true })` in the schema) makes values no other test produces. It
+also marks the records tests make, so nothing else ever picks them.
+[More](/guides/test-data)
+
+A field's rules that a type cannot say are hints in its constructor, with `zod` from
+`@spectarum/data/zod`. Each gives valid data and its own invalid cases:
+
+| Rule                             | Write                                                                                  |
+| -------------------------------- | -------------------------------------------------------------------------------------- |
+| Unique                           | `zod.string({ unique: true })`; digit-only patterns (`^\d{10}$`) get unique digits     |
+| Unique within a parent           | `zod.string({ unique: { scope: "warehouseId" } })`                                     |
+| Sent together with another field | `zod.number({ requiredWith: "longitude" })`                                            |
+| A password's rules               | `zod.string({ password: password().length(12, 64).uppercase().digits(2).symbols() })`  |
+| A phone number's shape           | `zod.string({ phone: phone().prefix("7").length(10).unique() })`                       |
+
+With plain Zod, write the same in `.meta({ … })`. `password()` and `phone()` come from
+`@spectarum/data`. Each method sets the fewest characters of its kind;
+rules that need more characters than the maximum length are an error, not a weaker password.
+A body that is a union on a field like `kind` is tested branch by branch.
+[More](/guides/invalid-cases)
+
+## `dependsOn`: which to use
+
+| You need                                         | Write                                             |
+| ------------------------------------------------ | ------------------------------------------------- |
+| A new record for each test (the default, safest) | `{ categoryId: categories }`                      |
+| One record shared by a worker's tests, only read | `{ categoryId: categories.shared() }`             |
+| A record the API already has (no fixed ids)      | `{ roleId: roles.existing() }`                    |
+| …narrowed                                        | `roles.existing({ where: { name: "Viewer" } })`   |
+| …or created when there is none                   | `roles.existing({ orCreate: true })`              |
+| A rule a map cannot say                          | a function: `async ({ create, call }) => ({ … })` |
+| The record an update, delete or action works on  | the key `id`: `{ id: self.existing() }`           |
+
+- **`self`** is the resource being defined, which can't name itself yet: `self`,
+  `self.existing()`. Import it from `@spectarum/core`.
+- **`find(resource, where)`** returns the first row matching `where`, made by a test or not;
+  `existing()` never returns a record a test made. It is on the context a `dependsOn` function
+  receives, with `create` and `call`: `async ({ create, find }) => …`.
+- **Layers.** `dependsOn` on the resource is for every operation; on an operation, a suite or a
+  case it adds to that, key by key (`false` drops a key).
+- **Deleting what no test made** needs `allowDelete: true`: a test never deletes the API's own
+  records by accident.
+
+[More](/guides/test-data#using-records-that-already-exist)
+
+## What a suite adds
+
+A suite's lists **add** to what the resource generates; an entry with the title of a generated
+case replaces it.
+
+| You want                                   | Write                                                   |
+| ------------------------------------------ | ------------------------------------------------------- |
+| One more invalid case                      | `create: { invalid: [{ title, data, expect }] }`        |
+| Only your cases, none generated            | `create: { invalid: { only: [...] } }`                  |
+| No invalid cases                           | `create: { invalid: false }`                            |
+| Another answer for every duplicate case    | `negative: { duplicates: { expect: { status: 409 } } }` |
+| A case that needs a record of its own kind | `data: async ({ create, self }) => …`                   |
+| Other fixed values for update or patch     | the operation's own `sample`                            |
+
+[More](/guides/invalid-cases)
+
+## Inside a test
+
+| Name          | What it is                                                                     |
+| ------------- | ------------------------------------------------------------------------------ |
+| `api`         | The typed client: `api.products.retrieve(id)`, `api.products.table({ query })` |
+| `create`      | Makes a record with its dependencies, deleted after the test                   |
+| `build`       | The payload, dependencies created, without sending it                          |
+| `call`        | Runs an action: `call(publish, { id })`                                        |
+| `record`      | In an action, flow or update test: the record it works on                      |
+| `createdWith` | The payload that created `record`, e.g. its password                           |
+| `as`          | Acts as another user: `as(["products.view"])` or `as("viewer")`                |
+
+## Users and permissions
+
+Pick one, in the config's `access`:
+
+- **`provision`**: Spectarum creates a user with exactly the permissions a test needs, and deletes
+  it afterwards. Permission tests come from each operation's `permission`. Use it when the API can
+  create users.
+- **`personas`**: fixed accounts signed in from the environment (`viewer`, `editor`), when users
+  cannot be created (single sign-on). The suite says what each may do:
+  `personas: { viewer: { table: 200, create: 403 } }`.
+
+An operation's `permission` is one name, a list (all needed), or `{ anyOf: [...] }` (any one
+is enough).
+[More](/guides/permissions)
+
+## Pages and forms
+
+| Word           | What it is                                                                                        |
+| -------------- | ------------------------------------------------------------------------------------------------- |
+| field          | `text()`, `email()`, `select()`… or `field.text()`; rules chain: `.required()`                    |
+| `locate`       | How to find a field when its label is not enough: a role, CSS, a test id                          |
+| `message`      | The text your app shows for an error; the browser's own messages are checked by state, not text   |
+| `success`      | How a submission shows it worked: text, an element, a URL, a response                             |
+| `resource`     | Binds the form to an API resource: rules from its schema, real data, cleanup                      |
+| `open`         | A form behind a button, as in a dialog; with `row`, an edit form opened from a table row          |
+| `tableSpec`    | A data table page: columns by header; search, filters, sort and pages from the resource's `table` |
+| `rowMenu`      | Row actions behind a menu: `tableSpec({ rowMenu: "Actions" })` opens it first                     |
+| `filterDialog` | One dialog that builds every filter: field, operator, value, Apply                                |
+| `detailSpec`   | A record's detail page: each value under its label, or where `locate` finds it (a heading)        |
+| custom `fill`  | `fill(control, value, { values, api, page })`: one control that sets several fields               |
+
+A number input that drops a minus or letters as they are typed passes its "rejects … of -1" case,
+and says what it holds.
+
+[More](/web/forms)
+
+## Recipes
+
+Common tasks, each with what to write. The [QA walkthrough](/qa-walkthrough) shows them in a
+whole project.
+
+| I want to…                                    | Write                                                                           |
+| --------------------------------------------- | ------------------------------------------------------------------------------- |
+| Test every operation of a resource            | `crudSuite(products)`; `patch: false` leaves one out                            |
+| Check every request without a token gets 401  | `unauthenticated: true` in the suite                                            |
+| Check each permission is enforced             | `permission` on the operations, `permissions: true` in the suite                |
+| Test search, filters, sorting, paging         | `table: { search, filters, ordering, pagination }` on the resource              |
+| Give table rows and the detail page schemas   | `table: { response: Row }`, `retrieve: { response: Detail }`                    |
+| Give update a body of its own                 | `update: { body: Profile }`                                                     |
+| Make one nested field wrong                   | `data: { "shippingAddress.city": "" }`, `without: ["items.0.quantity"]`         |
+| Check names of permissions as you type        | `permissions: YourPermission` in `Register`                                     |
+| Clean up through an action                    | `cleanup: async ({ id, call }) => call("refund", { id })`                       |
+| Test an endpoint like publish or refund       | `defineAction(...)` with `tests`, then `actions: [publish]` in the suite        |
+| Test a resource with no create (a price list) | `dependsOn: { id: async ({ create, find }) => find(self, { productId }) }`      |
+| Give one operation its own dependency         | `update: { dependsOn: { roleId: roles.existing() } }`                           |
+| A page inside another (a profile's table)     | `path: "/profiles/:profileId/details"`, `dependsOn: { profileId: profiles }`    |
+| Sign in as a specific user                    | `await as({ email, password })`, then `await actor.signsIn()`                   |
+| Run a quick smoke pass                        | `npx playwright test --grep @happy`                                             |
+| Compare exactly                               | `assert: { lenient: false }` in the config                                      |
+| Use your test-case ids                        | `id: "PROD-IV-01"` on a case                                                    |
+| Park a known bug                              | `skip: "BUG-231"` on the case or operation                                      |
+| Test a web form against the API's rules       | `formSpec({ resource: products, … })` and `formSuite(...)`                      |
+
+## Sign-in, safety and CI
+
+Each of these is an option you add when your API or pipeline needs it; the page says how.
+
+| You need                                                        | Where                                                                      |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| A login, a bearer token, an API key (header or query), Basic, OAuth2, cookie sessions, OTP | [HTTP and sign-in](/guides/http-and-sign-in)             |
+| One login shared by every worker of a run                       | `share: "run"`: [HTTP and sign-in](/guides/http-and-sign-in)               |
+| Never call a host you did not name                              | [Allowed hosts](/guides/configuration#allowed-hosts)                       |
+| Retries, timeouts, TLS, a proxy, redirects, headers on every request | [Platform options](/guides/configuration#platform-options)            |
+| A read-only run against an environment you must not change      | `readOnly`: [Platform options](/guides/configuration#platform-options)     |
+| A time limit for each operation, a cap on parallel requests    | [Platform options](/guides/configuration#platform-options)                 |
+| Checks of CORS, headers, idempotency, soft delete, strict bodies | [Everything else in a suite](/guides/test-plans#everything-else-in-a-suite) |
+| Remove what a crashed run left                                  | [Sweeping](/guides/cleanup#sweeping-what-earlier-runs-left)                |
+| How long each operation took (p50, p95)                         | `latencySummary`: [Reference](/reference/api#sessions-and-cleanup)         |
+| A form or page in several browsers, a fixed clock, mocked requests | [Browsers, clocks and mocks](/web/browsers) |
+| Server errors, unsaved changes, keyboard and visual cases       | [More cases](/web/forms-on-playwright#more-cases)                          |
+| Accessibility checks                                            | `expectAccessible`: [Data tables and detail pages](/web/tables-and-detail-pages) |
+| Sign-in through the app's own login page                        | [Testing the login page](/web/signing-in#testing-the-login-page-itself) |
+
+## When something fails
+
+Every failure says what was sent and received, and how to run it again with the same data:
+`Replay with SPECTARUM_SEED=81723`. Errors in your own setup (a typo in an option, a field that
+does not exist) name the mistake and, where they can, the fix.

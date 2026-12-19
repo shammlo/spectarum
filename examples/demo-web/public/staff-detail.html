@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Staff member · Spectarum Store</title>
+    <link rel="stylesheet" href="/app/assets/app.css" />
+    <script type="module" src="/app/assets/staff-detail.js"></script>
+  </head>
+  <body>
+    <main>
+      <p><a href="/app/staff">All staff</a></p>
+      <h1 id="title">Staff member</h1>
+      <p id="denied" role="alert" hidden></p>
+      <!-- Each value under its term: dt and dd. -->
+      <dl id="member" hidden>
+        <dt>Name</dt>
+        <dd data-value="name"></dd>
+        <dt>Email</dt>
+        <dd data-value="email"></dd>
+        <dt>Role</dt>
+        <dd data-value="role"></dd>
+        <dt>Status</dt>
+        <dd data-value="status"></dd>
+        <dt>Created</dt>
+        <dd data-value="created"></dd>
+      </dl>
+    </main>
+  </body>
+</html>

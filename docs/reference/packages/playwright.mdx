@@ -1,0 +1,582 @@
+---
+title: "@spectarum/playwright"
+sidebarTitle: "playwright"
+icon: "package"
+description: "Every export of @spectarum/playwright and @spectarum/playwright/forms, from their doc comments."
+---
+
+{/* Written by scripts/api-docs.mjs from the doc comments in the code. Do not edit: run `pnpm api`. */}
+
+<Info>
+  Generated from the code's doc comments: every export, with its signature and types. To find an option and its default, start with [Web options](/web/options).
+</Info>
+
+The Playwright runner, and the form, table and detail suites with their helpers. See [Playwright](/runners/playwright) and [Form suites](/web/forms-on-playwright).
+
+## `@spectarum/playwright`
+
+### Functions
+
+#### annotate
+
+```ts
+function annotate(testInfo: TestInfo, type: string, description: string): void;
+```
+
+Adds a note to the test's report.
+
+#### register
+
+```ts
+function register(suites: Suites): void;
+```
+
+Declares every case of `suites` as a Playwright test: each suite becomes a `test.describe`, each case a `test`, each step a `test.step`. Tags become Playwright tags (`--grep @smoke`), `skip` and `only` work as in Playwright. A case that `needs: ["page"]` (a form suite's) gets the test's page and a screenshot when it fails, and runs even when Spectarum is not configured, as long as it does not call the API. Call it at the top level of a spec file.
+
+**Example**
+
+```ts tests/api.spec.ts
+import { register } from "@spectarum/playwright";
+import * as suites from "../suites/index.js";
+
+register(suites);
+```
+
+#### spectarum
+
+```ts
+function spectarum(options: SpectarumOptions): PlaywrightTestConfig<object, Pick<SpectarumWorkerFixtures, "spectarum">>;
+```
+
+Adds Spectarum to a Playwright config. It also fixes the run id in the main process, so every worker shares it.
+
+**Example**
+
+```ts playwright.config.ts
+import { defineConfig } from "@playwright/test";
+import { spectarum } from "@spectarum/playwright";
+import config from "./spectarum.config";
+import * as resources from "./resources";
+
+export default defineConfig(spectarum({ config, resources }), {
+ testDir: "./tests",
+ fullyParallel: true,
+});
+```
+
+### Classes
+
+#### SwitchingTransport
+
+A transport that sends through whichever transport is current: the running test's, or the worker's own between tests (worker setup and teardown), and records what each test sends. A worker runs one test at a time, so one slot is enough.
+
+Implements [`Transport`](/reference/packages/core-http#transport).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `new (fallback)` |  | Constructs a new instance of the `SwitchingTransport` class |
+| `send(request)` | `Promise<TransportResponse>` | Sends `request` through the running test's transport, or the worker's, and records it for the test. |
+| `use(test)` | `() => void` | Sends and records as `test` says until the returned function is called. |
+
+### Constants
+
+#### test
+
+```ts
+const test: import("@playwright/test").TestType<import("@playwright/test").PlaywrightTestArgs & import("@playwright/test").PlaywrightTestOptions & SpectarumTestFixtures, import("@playwright/test").PlaywrightWorkerArgs & import("@playwright/test").PlaywrightWorkerOptions & SpectarumWorkerFixtures>
+```
+
+Playwright's `test` with Spectarum's fixtures: `api`, `create`, `build`, `existing`, `as`, `call`, `scope` and the worker's `session`.
+
+**Example**
+
+```ts
+test("an order reserves stock", async ({ api, create }) => {
+  const product = await create(products, { stock: 5 });
+  await api.orders.create({ productId: product.id, quantity: 2 }, { expect: 201 });
+});
+```
+
+### Interfaces
+
+#### RequestLogOptions
+
+What `requestLog` in the Spectarum options takes.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `har?` | `boolean` | Also attach the log as a HAR file (`spectarum: requests.har`), for a HAR viewer or the browser's network panel. Built from the same masked requests: secrets never reach it. Defaults to `false`. |
+| `maxBody?` | `number` | How many characters of each body to show. Defaults to 2000. |
+
+#### SpectarumOptions
+
+What `spectarum()` puts in the Playwright config's `use`.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `config` | [`SpectarumConfig`](/reference/packages/core-config#spectarumconfig) | Your `spectarum.config.ts` default export. Resolved once per worker. |
+| `envFiles?` | `boolean \| LoadEnvOptions` | Loads `.env` files into the environment before the config is read: `.env`, `.env.local`, then `.env.<SPECTARUM_ENV>` and `.env.<SPECTARUM_ENV>.local`, from the working directory. Variables already set (CI secrets, shell exports) win. `false` loads none; an object passes options to `loadEnv`, e.g. `{ cwd: "./config" }`. Defaults to `true`. |
+| `latency?` | `boolean` | Print p50, p95 and the slowest response time per operation (`products.create`) when the run ends. Workers save only operation names and milliseconds, in the run's private folder. Defaults to `false`. |
+| `requestLog?` | [`RequestLogOptions`](/reference/packages/playwright#requestlogoptions) | The `spectarum: requests` attachment: `maxBody` sets how many characters of each body it shows (2000 by default), and `har: true` attaches the same masked requests as a HAR file too. |
+| `resources` | `Resources` | Every resource, keyed by the name `api` uses: `import * as resources from "./resources"`. |
+| `strictCleanup?` | `boolean` | Fail a test whose cleanup left records behind. Defaults to `false`: it is annotated. |
+| `traceRequests?` | `boolean` | Record Spectarum's API calls in Playwright traces. Defaults to `false`: a trace keeps every request whole, so it would hold the tokens, API keys and passwords they carry, and traces end up in CI artifacts. Instead, calls are sent with Node's `fetch` (its TLS and proxy settings apply, e.g. `NODE_EXTRA_CA_CERTS`, and a platform's own `tls` and `proxy`), and a failed test, or every test with `trace: "on"`, gets a `spectarum: requests` attachment listing them with secrets masked. Set `true` to see them in the trace viewer while debugging on your own machine. |
+| `validate?` | `boolean` | Validate response bodies against resource schemas. Defaults to `true`. |
+
+#### SpectarumTestFixtures
+
+The test-scoped fixtures `test` adds: the typed client and the helpers that make and clean up records.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `api` | `TestScope<RegisteredResources>["api"]` | Typed clients, one per resource: `api.products.list()`. |
+| `as` | `TestScope<RegisteredResources>["as"]` | Acts as another user, as an action's tests do: `as(["products.view"])` for exactly those permissions, `as("viewer")` for a persona, `as({ email, password })` to sign in. |
+| `build` | `TestScope<RegisteredResources>["build"]` | The payload `create` would send, with dependencies created. |
+| `call` | `TestScope<RegisteredResources>["call"]` | Calls an action: `call(publish, { id: product.id }, { expect: 200 })`. |
+| `create` | `TestScope<RegisteredResources>["create"]` | Creates a record and its dependencies, all deleted when the test ends. |
+| `existing` | `TestScope<RegisteredResources>["existing"]` | Picks a random existing record (seeded; never one a test created). |
+| `scope` | `TestScope<RegisteredResources>` | This test's scope: everything it creates is deleted when the test ends. |
+
+#### SpectarumWorkerFixtures
+
+The worker-scoped fixtures `test` adds: the Spectarum options and the worker's session.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `session` | `Session<RegisteredResources>` | One per worker: its run context, shared records and provisioned users. |
+| `spectarum` | `SpectarumOptions \| undefined` | Set by `spectarum()` in the Playwright config. |
+
+## `@spectarum/playwright/forms`
+
+### Functions
+
+#### detailSuite
+
+```ts
+function detailSuite(spec: DetailSpec, options: PageSuiteOptions): TestSuite;
+```
+
+A detail page's cases, on a record each case creates through the API: **shows a record's values**, each under its label, and **refuses a user without** `retrieve`'s permission.
+
+#### expectAccessible
+
+```ts
+function expectAccessible(page: Page, options: A11yOptions, what: string): Promise<void>;
+```
+
+Runs axe on the page as it is and fails with every violation at or above `impact`, each with its rule, help link and an element it found. Needs `@axe-core/playwright` installed.
+
+#### expectToast
+
+```ts
+function expectToast(page: Page, text: string | RegExp, options?: {
+    readonly timeout?: number;
+}): Promise<Locator>;
+```
+
+Waits for a toast (or any live message): an element with `role="status"`, `role="alert"` or `aria-live` that shows the text.
+
+#### formSuite
+
+```ts
+function formSuite(spec: FormSpec, options?: FormSuiteOptions): TestSuite;
+```
+
+Every case of a form as a suite, one test per case, each on its own page: the valid submission, one invalid case per constraint on its fields, then the cases written by hand. Register it like any suite; the cases need a browser, so they run on Playwright.
+
+An invalid case passes when the field it is about shows its error, read from that field only. It fails if the error does not show, or if the form accepts the value: the request `success.response` describes succeeds, or a sign of success shows.
+
+With a `resource` on the spec, each case builds a payload through the API first (creating its dependencies, such as the category a product needs) and fills the form with it; a dependency's option is picked by the field's `optionLabel`. Records the form creates are deleted when the case ends, also when it should not have created them. A spec whose `url` has a `:id` is an edit form: each case first creates the record through the API and opens it.
+
+**Example**
+
+```ts tests/forms.spec.ts
+import { register } from "@spectarum/playwright";
+import { formSuite } from "@spectarum/playwright/forms";
+import { signupForm } from "../forms/signup.form.ts";
+
+register([formSuite(signupForm)]);
+// signup form › submits a valid form
+// signup form › rejects missing email
+// signup form › rejects password of 7 characters …
+```
+
+#### mockRoutes
+
+```ts
+function mockRoutes(page: Page, mocks: Mocks): Promise<void>;
+```
+
+Answers the page's requests that match `mocks` without the server. Call it before the page loads; requests that match no mock go to the server as usual.
+
+**Example**
+
+```ts
+await mockRoutes(page, { "GET /api/items": { status: 200, body: [] } }); // the empty state
+```
+
+#### openForm
+
+```ts
+function openForm(page: Page, spec: FormSpec, options?: FormOptions): Promise<FormDriver>;
+```
+
+Opens a form from its spec and returns a driver to fill, submit and check it.
+
+**Example**
+
+```ts
+const form = await openForm(page, signupForm, { seed: 1 });
+await form.fill({ plan: "Team" });
+await form.submit();
+await form.expectAccepted();
+```
+
+#### signIn
+
+```ts
+function signIn(page: Page, http: HttpClient, session: BrowserSession): Promise<void>;
+```
+
+Signs the browser in without the login page: the platform's auth strategy signs in through the API (once per worker), and the token is put where the app looks for it before any of its scripts run. Pages opened after this start signed in.
+
+**Example**
+
+```ts
+test("edits a product", async ({ page, api }) => {
+  await signIn(page, api.platform("admin"), { storage: "sessionStorage", key: "token" });
+  await page.goto("/app/products/new");
+});
+```
+
+#### signInSuite
+
+```ts
+function signInSuite(spec: FormSpec, options: SignInSuiteOptions): TestSuite;
+```
+
+Signs in through the app's real login page, as a user does, with credentials from the environment: **signs in through the login page** (the spec's `success` shows), and with `wrongPassword`, **refuses a wrong password**.
+
+Built to hold real credentials: secret values are set without Playwright showing them in the report's steps, and failures mask them. A trace or video would still keep what the page is given, so the cases refuse to run while the project records either: run the suite in a project of its own with `trace: "off"` and `video: "off"`.
+
+**Example**
+
+```ts
+register([
+  signInSuite(loginForm, {
+    credentials: { email: env("ADMIN_EMAIL"), password: env.secret("ADMIN_PASSWORD") },
+    wrongPassword: { field: "password", error: /invalid credentials/i },
+  }),
+]);
+```
+
+#### tableSuite
+
+```ts
+function tableSuite(spec: TableSpec, options: PageSuiteOptions): TestSuite;
+```
+
+Every case a data table page implies, one test per case, on records each case creates through the API (and deletes afterwards):
+
+- **shows a record in its row**, each column with the record's value; - **searches by** each search field of the resource's `table`: the record is found, and every  row matches; - **filters by** each filter given: the record shows, and every row has its value; - **filters by `key` range** for each of the spec's `ranges`: both bounds get the record's own  value (a date control its day), and the record shows; - **sorts by** each ordering field that is a column, both ways; - **moves between pages** (on more than a page of its own records); - **opens a record's detail page**, **deletes a record after confirming**, **keeps it when  deleting is cancelled**; - with the spec's `columnToggle`, `export`, `bulk`, `summary` and `keepsState`: **hides and  shows a column**, **exports the rows as CSV**, **deletes selected records in bulk**, **counts  the rows it shows** and **keeps its search after a reload**; - per permission: **shows `label` with `p`** and **hides `label` without `p`**, and the page  **refuses a user without** the table's own permission.
+
+### Classes
+
+#### FormAcceptedError
+
+An invalid value was accepted: the form created a record or showed success.
+
+Extends [`FormError`](/reference/packages/playwright#formerror).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `name` | `string` | Always `"FormAcceptedError"`. |
+
+#### FormDriver
+
+An opened form: fills its fields, submits it, and checks the errors and success it shows. `openForm` makes one.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `new (page, spec, options?)` |  | Constructs a new instance of the `FormDriver` class |
+| `acceptedResponse` | `Response \| undefined` | The response that showed success, when the spec's `success` has a `response`: read the created record from it, e.g. to clean it up. |
+| `errorOf(key)` | `Promise<FieldErrorReport>` | Reads a field's error now, by every rule, without waiting. |
+| `expectAccepted()` | `Promise<void>` | Waits for the spec's signs of success: all of them, or one with `logic: "or"`. |
+| `expectError(key, message?, timeout?, constraint?)` | `Promise<FieldErrorReport>` | Waits for a field to show an error, read only from that field. With `message`, the error must contain it (a string) or match it (a RegExp). Without one, the error the spec expects for the value filled: the message the broken constraint gives, else the field's `message`. A browser's own error is matched by its validity state (`tooShort` for `minLength`), never by its text, which is in the browser's language. |
+| `expectRejected(key, message?, timeout?, constraint?)` | `Promise<FieldErrorReport>` | After submitting an invalid value: waits for the field's error, as `expectError` does, and fails with a `FormAcceptedError` if the form accepted the value instead: the request `success.response` describes succeeded, or a sign of success showed that was not there before submitting. |
+| `field(key)` | `Promise<Locator>` | The control of the field `key`, found by the spec's rules; fails with every way it searched when none matches. |
+| `fill(set?)` | `Promise<readonly FilledField[]>` | Fills every field in order with a valid value, or the value `set` gives. A field whose `when` condition does not hold in the page is left alone. |
+| `heldValue(key)` | `Promise<string \| undefined>` | What a text-like field holds now, or `undefined` for a control that is not an input: to see whether it took the value typed into it. |
+| `page` | `Page` | The page the form is on. |
+| `responses` | `readonly Response[]` | Every response to the request `success.response` describes since the last `submit()`, whatever its status: a form can create a record and still fail afterwards. |
+| `root` | [`Root`](/reference/packages/ui#root) | Where the form's fields are: the page, or the form `scope` names. |
+| `spec` | [`FormSpec`](/reference/packages/ui#formspec) | The spec the form follows. |
+| `submit(how?)` | `Promise<void>` | Submits the form: clicks its submit control, or presses the spec's key in the last field. With `keyboard: true`, moves to the submit control with Tab and presses Enter instead. |
+| `success` | [`SuccessDef`](/reference/packages/ui#successdef) | How the form shows it accepted a submission: the spec's `success`, with `response` added. |
+| `values` | `readonly FilledField[]` | The fields as filled so far, with the value each was given. |
+
+#### FormError
+
+A form step failed; the message says which field, what was tried and what was found.
+
+Extends `Error`.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `name` | `string` | Always `"FormError"`. |
+
+### Interfaces
+
+#### A11yOptions
+
+How a suite's accessibility case checks its page, with axe.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `disable?` | `readonly string[]` | Rule ids to leave out, e.g. a known issue: `["color-contrast"]`. |
+| `exclude?` | `readonly string[]` | CSS selectors to leave out, e.g. a third-party map. |
+| `impact?` | [`Impact`](/reference/packages/playwright#impact) | The least impact that fails the case. Defaults to `"serious"`: serious and critical. |
+| `include?` | `readonly string[]` | CSS selectors to check only within, e.g. the form and not the app's shell. |
+| `tags?` | `readonly string[]` | The axe rule tags to run. Defaults to WCAG 2.0 and 2.1, levels A and AA. |
+
+#### ClockOptions
+
+The browser's clock, for pages that show dates or count down: `page.clock` underneath.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `time` | `string \| number` | What time the page starts at: `"2026-03-01T09:00:00Z"`, or epoch milliseconds. |
+
+#### ErrorReading
+
+What one error rule found.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `found` | `boolean` | Whether it shows an error. |
+| `rule` | `string` | The rule: `aria`, `native`, or the locate it used. |
+| `text` | `string` | The error's text, when it has one. |
+| `validity?` | `readonly string[]` | The native rule only: the control's broken validity states (`tooShort`, `valueMissing`, …), and whether the page set its own message with `setCustomValidity` (`customError`). |
+
+#### FieldErrorReport
+
+A field's error, with what each rule found.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `field` | `string` | The field's key. |
+| `found` | `boolean` | Whether any place showed an error. |
+| `readings` | `readonly ErrorReading[]` | What each place an error was looked for held. |
+| `text` | `string` | The error's text, empty when none was found. |
+
+#### FilledField
+
+What filling did, field by field: reported with a failure.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `field` | `string` | The field's key. |
+| `filled` | `boolean` | `false` when its `when` condition did not hold, so it was left alone. |
+| `value` | [`FieldValue`](/reference/packages/ui#fieldvalue) | What was filled, or meant to be. |
+
+#### FormCaseContext
+
+A case's context, with the test's page; `api` is typed by the resources you register.
+
+Extends `CaseContext<RegisteredResources>`.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `page` | `Page` | The test's page. |
+
+#### FormOptions
+
+What `openForm` takes: the values to fill, timeouts, and the context value functions get.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `afterLoad?(page)` | `unknown` | Runs once the page has loaded, before the form opens: close a tour, accept a banner. |
+| `api?` | [`FormApi`](/reference/packages/playwright#formapi) | The typed API client, for `value` and `options` functions that read from the API: `options: async ({ api }) => …`. `formSuite` passes the case's. |
+| `faker?` | `FakerLike \| false` | The faker for fields with a `faker` generator. Defaults to `@faker-js/faker` when it is installed; `false` never loads it. |
+| `navigate?` | `boolean` | Go to the spec's `url` first. Defaults to `true` when it has one. |
+| `params?` | `Readonly<Record<string, string \| number>>` | Values for the `:name` parts of the spec's `url` and of `success.response.path`: `{ id: 42 }` opens `/app/products/:id/edit` as `/app/products/42/edit`. |
+| `record?` | `Readonly<Record<string, unknown>>` | For a spec with `open.row`: the record being edited, whose `open.row` value finds its row in the page's table. |
+| `response?` | [`ResponseSpec`](/reference/packages/ui#responsespec) | The request the form sends, when the spec's `success` names none: watched, and a success of its own when the spec has no `success`. `formSuite` derives it from the spec's `resource`. |
+| `seed?` | `string \| number` | The same seed fills the same values. Defaults to `"spectarum"`. |
+| `timeout?` | `number` | Milliseconds to wait for each field, unless the spec or the field says otherwise. Defaults to 5000. |
+| `unique?` | `(label?: string) => string` | Makes run-unique values; pass `run.unique` in a test. |
+| `values?` | `Readonly<Record<string, FieldValue>>` | Values `fill()` uses for these fields instead of generating them; `set` still wins. |
+
+#### FormSuiteOptions
+
+What `formSuite` takes: which cases to run, your own cases, sign-in, hooks and extra checks.
+
+Extends [`PageSetupOptions`](/reference/packages/playwright#pagesetupoptions).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `a11y?` | `boolean \| A11yOptions` | Adds a case that runs axe on the open form: `true`, or which rules and impacts count. Needs `@axe-core/playwright` installed. |
+| `afterAccepted?(form, context)` | `unknown` | Runs after the form accepted a submission, even one it should have rejected: read the record from `form.acceptedResponse` and delete it. |
+| `afterLoad?(page, context)` | `unknown` | Runs once the form's page has loaded (and is `ready`): close a tour, accept a banner. |
+| `beforeOpen?(page, context)` | `unknown` | Runs before the form opens, on the test's page: sign in, set a cookie, mock a request. |
+| `cases?` | `readonly (CustomCase \| ScriptedCase)[]` | Cases written by hand, after the derived ones: values and the expected error, or code. |
+| `errorTimeout?` | `number` | Milliseconds to wait for an invalid case's error. Defaults to 5000. |
+| `except?` | `readonly string[]` | No invalid cases for these fields. |
+| `faker?` | `FakerLike \| false` | The faker for fields with a `faker` generator. Defaults to `@faker-js/faker` when it is installed; `false` never loads it. |
+| `fields?` | `readonly string[]` | Invalid cases only for these fields. |
+| `generated?` | `false` | `false` runs only the cases written by hand: no valid submission, no invalid cases. |
+| `keyboard?` | `boolean` | Adds "fills and submits with the keyboard": each field is reached with Tab, in order, text fields are typed, and the form is submitted with Enter on its submit button. |
+| `serial?` | `boolean` | Run its cases one after another, never side by side. |
+| `serverError?` | `boolean \| ServerErrorOptions` | Adds "shows an error when the server fails": the form's request (the spec's `success.response`, or `request`) answers 500, and the page must show an error, not success. |
+| `signIn?` | [`SuiteSignIn`](/reference/packages/playwright#suitesignin) | Signs the browser in through the API before the form opens, so no case meets the login page: `{ storage: "sessionStorage", key: "token" }`, or `{ cookie: "session" }`. Needs Spectarum's config. |
+| `skip?` | `Readonly<Record<string, string>>` | Cases to skip, by title or id, each with the reason: a known bug, or a rule the form does not have yet. The case still shows in the report, as skipped. |
+| `tags?` | `readonly string[]` | Tags for every case: `["forms"]` lets `--grep @forms` pick them. |
+| `timeout?` | `number` | Milliseconds to wait for each field, unless the spec or the field says otherwise. |
+| `title?` | `string` | The suite's title. Defaults to the spec's name: "product form". |
+| `unsavedChanges?` | `boolean \| UnsavedChangesOptions` | Adds "warns before leaving with unsaved changes": `true` closes the filled page and expects the browser's "Leave site?"; `{ leave, text }` clicks away and expects the app's own dialog. |
+| `valid?` | `boolean` | Include the valid submission. Defaults to `true`. |
+| `visual?` | `boolean \| VisualOptions` | Adds "looks as it did": a screenshot of the open form, compared with the one accepted before (Playwright's `toHaveScreenshot`; `--update-snapshots` accepts a new look). |
+
+#### MockAnswer
+
+What a mocked request answers. `body` is sent as JSON unless it is a string; `delayMs` holds the answer back (a slow API); `abort: true` fails the request as a network error would.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `abort?` | `boolean` | Fails the request as a network error would, instead of answering. |
+| `body?` | `unknown` | The answer's body: JSON unless it is a string. |
+| `delayMs?` | `number` | Holds the answer back this many milliseconds, as a slow API would. |
+| `headers?` | `Readonly<Record<string, string>>` | The answer's headers. |
+| `status?` | `number` | Defaults to 200. |
+
+#### PageSetupOptions
+
+What the page suites share for the browser their cases run in.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `browser?` | [`BrowserOptions`](/reference/packages/core-suites#browseroptions) | The browser every case runs in: `{ locale: "ar", timezone: "Asia/Baghdad" }`. Playwright only. |
+| `clock?` | [`ClockOptions`](/reference/packages/playwright#clockoptions) | Starts the page's clock at a fixed time, so dates and timers show the same on every run. |
+| `matrix?` | [`BrowserMatrix`](/reference/packages/core-suites#browsermatrix) | Runs every case once per browser, each a suite named after it: `["mobile", "rtl"]`, or `{ "small phone": { viewport: { width: 320, height: 568 } } }`. Playwright only. |
+| `mock?` | [`Mocks`](/reference/packages/playwright#mocks) | Answers these requests without the server: error, empty and slow states. Set after `beforeOpen`, so they win over routes it adds. |
+
+#### PageSuiteOptions
+
+What `tableSuite` and `detailSuite` take: sign-in, hooks and extra checks.
+
+Extends [`PageSetupOptions`](/reference/packages/playwright#pagesetupoptions).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `a11y?` | `boolean \| A11yOptions` | Adds a case that runs axe on the page, with a record of the case's own on it: `true`, or which rules and impacts count. Needs `@axe-core/playwright` installed. |
+| `afterLoad?(page, context)` | `unknown` | Runs once the page has loaded (and is `ready`): close a tour, accept a banner. |
+| `beforeOpen?(page, context)` | `unknown` | Runs before the page opens, on the test's page: set a cookie, mock a request. |
+| `serial?` | `boolean` | Run its cases one after another, never side by side. |
+| `signIn` | [`SuiteSignIn`](/reference/packages/playwright#suitesignin) | Signs the browser in through the API, as the form suites do: `{ storage: "sessionStorage", key: "token" }`. Permission cases sign in as users with chosen permissions (needs `access` in the config). |
+| `skip?` | `Readonly<Record<string, string>>` | Cases to skip, by title or id, each with the reason. |
+| `tags?` | `readonly string[]` | Tags for every case. |
+| `title?` | `string` | The suite's title. Defaults to the spec's name: "staff table". |
+
+#### ScriptedCase
+
+A case written as code: it gets the opened form and does the rest.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `run(form, context)` | `unknown` | Does the case with the opened form; throwing fails it. |
+| `tags?` | `readonly string[]` | Tags for this case. |
+| `title` | `string` | The case's title. |
+
+#### SignInSuiteOptions
+
+What `signInSuite` takes: the credentials to type, and what a wrong password shows.
+
+Extends [`PageSetupOptions`](/reference/packages/playwright#pagesetupoptions).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `beforeOpen?(page, context)` | `unknown` | Runs before the login page opens: clear storage, accept a consent banner. |
+| `credentials` | `Readonly<Record<string, Credential>>` | What to type in each field, by the spec's field names: `{ email: env("ADMIN_EMAIL"), password: env.secret("ADMIN_PASSWORD") }`. Secrets, and fields named like secrets, are filled without showing in the report, and masked in failures. |
+| `serial?` | `boolean` | Run its cases one after another, never side by side. |
+| `skip?` | `Readonly<Record<string, string>>` | Cases to skip, by title, each with the reason. |
+| `tags?` | `readonly string[]` | Tags for every case. |
+| `title?` | `string` | The suite's title. Defaults to the spec's name: "login form". |
+| `wrongPassword?` | `{ readonly field: string; readonly error?: string \| RegExp; }` | Adds "refuses a wrong password": the same credentials with `field` changed, which must show an error and not sign in. `error` is what the page says; any alert by default. |
+
+### Types
+
+#### BrowserSession
+
+```ts
+type BrowserSession = {
+    readonly storage: "sessionStorage" | "localStorage";
+    readonly key: string;
+    readonly value?: (headers: Readonly<Record<string, string>>) => string;
+    readonly origin?: string | readonly string[];
+} | {
+    readonly cookie: string;
+    readonly url?: string;
+    readonly value?: (headers: Readonly<Record<string, string>>) => string;
+};
+```
+
+How the app keeps its session in the browser: a token in web storage, or a cookie. The token is the platform's: what its auth strategy sends, without the scheme (`Bearer`).
+
+#### Credential
+
+```ts
+type Credential = string | Secret | EnvRef<string> | EnvRef<Secret>;
+```
+
+A credential: as is, a `Secret`, or read from the environment when the case runs.
+
+#### FormApi
+
+```ts
+type FormApi = CaseContext<RegisteredResources>["api"];
+```
+
+The typed API client a case has, as `value` and `options` functions get it.
+
+#### Impact
+
+```ts
+type Impact = "minor" | "moderate" | "serious" | "critical";
+```
+
+How serious axe rates a violation, from least to most.
+
+#### Mocks
+
+```ts
+type Mocks = Readonly<Record<string, MockAnswer>>;
+```
+
+Requests the page sends, answered without the server: `"GET /api/items"` (any origin; `*` matches within a path segment, `**` across them; `*` as the method matches any).
+
+#### Root
+
+```ts
+type Root = Page | FrameLocator | Locator;
+```
+
+Where locators start: the page, a frame, or the form inside them.
+
+#### Shape
+
+```ts
+type Shape = "textbox" | "date" | "color" | "file" | "checkbox" | "radio-group" | "checkbox-group" | "native-select" | "combobox" | "listbox" | "other";
+```
+
+What the page says a control is, read from the element: decision 2 of the phase 4 plan.
+
+#### SuiteSignIn
+
+```ts
+type SuiteSignIn = BrowserSession & {
+    readonly platform?: string;
+    readonly as?: string | readonly string[];
+};
+```
+
+How `formSuite` signs the browser in through the API.

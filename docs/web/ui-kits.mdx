@@ -1,0 +1,168 @@
+---
+title: "Choice fields in UI kits"
+icon: "component"
+description: "How Spectarum fills selects, comboboxes and listboxes, how to tell what your kit renders, and what to give a kit that doesn't follow ARIA."
+---
+
+A plain `<select>` is one element. A UI kit's select is several: a button that opens a popup,
+the popup, and the options inside it, often added to the end of the page. Spectarum fills both
+kinds with the same `select()`, `multiselect()` or `radio()` in the spec. This page explains how,
+so you can tell in a minute whether your kit needs anything more.
+
+## How a choice field is filled
+
+Spectarum finds the field by its label, then reads what the element is (its tag and its `role`)
+and fills it the way that kind of element needs:
+
+| The element                                     | How it is filled                                                                                   |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `<select>`, `<select multiple>`                 | The option is chosen directly, by its text, value or index                                         |
+| `role="combobox"` (a button or an input)        | Clicked to open, unless `aria-expanded="true"`; the options are read from the popup it names in `aria-controls` (or `aria-owns`), else from the last visible `role="listbox"` |
+| `role="listbox"`                                | The options are read from inside it: no popup                                                      |
+| Radios in a `role="radiogroup"` or `<fieldset>` | The radio whose label matches is checked                                                           |
+| Checkboxes in a `role="group"` or `<fieldset>`  | For `multiselect()`: the boxes of the options named are ticked, the others cleared                 |
+
+The options are the popup's `role="option"` elements. A nested choice (`{ path: [...] }`) looks
+level by level for `group`, `treeitem`, `menuitem` and `option`. Options loaded from an API are
+waited for, up to the field's timeout. A disabled option (`aria-disabled="true"`) is never picked
+at random.
+
+A combobox you type into that shows no options until you type (it searches, often on the
+server), or still shows an earlier search's results, gets the option's label typed into it; the
+results are then read again. Name the option by its label there: `"Grace Kim"`. An option named
+another way, such as `{ index: 0 }`, fails with a message that says so.
+
+An option is matched by its whole text first, ignoring case. When none matches, the one option
+whose text starts with the label is picked, for options that show more after it (a customer's
+email after the name). When several start with it, none is.
+
+When a label names both a control and the element around it (a slider labelled on its root and
+on its thumb's input), the control is the one filled.
+
+So a kit that follows the [ARIA combobox and listbox patterns](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/)
+needs nothing beyond `select()` in the spec.
+
+## Is my kit one of those?
+
+<Steps>
+  <Step title="Open the page and inspect the field">
+    In the browser's developer tools, inspect the element the field's label belongs to: the one
+    you click to open the list.
+  </Step>
+  <Step title="Look at its role">
+    `role="combobox"` (or a `<select>`) is the good case. A plain `<div>` or `<input>` with no
+    role means the kit doesn't follow the pattern: go to [the next section](#kits-without-aria).
+  </Step>
+  <Step title="Open it, and inspect an option">
+    Each option should have `role="option"`, inside an element with `role="listbox"`. If the
+    options are plain `<div>`s or `<li>`s, give `option` as below.
+  </Step>
+</Steps>
+
+<Check>
+  A combobox with `aria-controls` pointing at a listbox of `role="option"` items needs no options
+  in the spec. Run the form suite: a field that does not fill fails with a message that names
+  what it found.
+</Check>
+
+## Kits without ARIA
+
+Three options on the field say where things are, and replace only the step they name:
+
+```ts
+country: select({
+  label: "Country",
+  open: ".country-picker .trigger",   // what to click to open it (default: the field itself)
+  listbox: ".dropdown-menu.is-open",   // the popup that holds the options
+  option: ".dropdown-item",            // one option inside it, as a CSS selector
+}),
+```
+
+`open` and `listbox` take a CSS selector, a [`locate`](/web/finding-fields#field-options) object
+or a list of them; `option` takes a CSS selector. They work on `multiselect()` too.
+
+When even that can't describe the control (a colour wheel, a map, a range of two handles), give
+the field a custom `fill`, which receives the control and the value to set:
+
+```ts
+period: select({
+  fill: async (control, value, { page }) => {
+    await control.click();
+    await page.getByRole("button", { name: String(value) }).click();
+  },
+}),
+```
+
+## Kit by kit
+
+What to check in each kit. shadcn/ui on Base UI is run against the real kit in this repository's
+CI: [`examples/demo-web-react`](https://github.com/shammlo/spectarum/tree/main/examples/demo-web-react)
+runs the same specs as the plain HTML demo, and [The React example](/web/react-example) tests
+every page of it. The others are not yet; their defaults are tested on
+pages that follow the ARIA pattern. Class names change between versions, so check the selectors
+below against the version you use.
+
+<AccordionGroup>
+  <Accordion title="Native <select>">
+    Works as is, including `<optgroup>` (pick by `{ path: ["Group", "Option"] }`) and
+    `multiple`. A first option with an empty value (a "Choose…" placeholder) is never picked.
+  </Accordion>
+  <Accordion title="shadcn/ui on Base UI">
+    The defaults apply, with nothing in the spec. Tested in CI. What Spectarum does with each part:
+
+    - **Select.** The trigger is a `<button role="combobox">` named by its `<FieldLabel htmlFor>`.
+      Its options carry no value, only their text, so `{ value: "active" }` picks the option
+      labelled "Active" (ignoring case). For a value that isn't the label, such as an id, give
+      the field `optionLabel`.
+    - **Multiple select.** The list stays open after a choice. Spectarum presses Escape when it
+      is done, as a user would, so the list's overlay doesn't cover the next field.
+    - **Checkbox, Switch and RadioGroup.** Each is a `role="checkbox"`, `role="switch"` or
+      `role="radio"` element, with a hidden native input beside it (`aria-hidden="true"`) that
+      holds the name, value and `required`. Spectarum clicks the role element and skips the
+      hidden input. A browser error (an unchecked required box) is read from the hidden input.
+    - **FieldError.** The message is a `role="alert"` beside the control, and nothing links the
+      two: the control only gets `aria-invalid`. When an invalid control has no linked message,
+      Spectarum reads the alert inside the field. A control without `aria-invalid` shows no
+      error to Spectarum (or to a screen reader), so set it on every field that can be invalid.
+    - **Combobox.** An input you type into. With chips (`multiple`), `multiselect()` picks each
+      option and closes the list. One that searches the API as you type gets the label typed.
+    - **CheckboxGroup.** A `role="group"` of checkboxes, named by `aria-labelledby` on its
+      legend: `multiselect({ label: "Sales channels" })`.
+    - **Slider.** Its thumb holds an `<input type="range">`, filled with `number()`. It cannot
+      hold a value outside its range or between its steps, so give the field `noCases()`.
+    - **NumberField.** An input, filled with `number()`. It clamps to its `min` and `max` as it
+      loses focus.
+  </Accordion>
+  <Accordion title="Radix UI, and shadcn/ui on Radix">
+    The `Select` trigger is a `<button role="combobox">` with `aria-controls`, and its items are
+    `role="option"`: the defaults apply. shadcn/ui's `<Label htmlFor>` names the trigger, so the
+    field is found by its label. The kit also renders a hidden native `<select>` for form
+    submission; it is not visible, so it is not the one filled.
+  </Accordion>
+  <Accordion title="Headless UI">
+    `Listbox` and `Combobox` follow the ARIA patterns: the defaults apply.
+  </Accordion>
+  <Accordion title="MUI">
+    Recent versions of `Select` render `role="combobox"` with a `role="listbox"` popup, and
+    `Autocomplete`'s input is a combobox: the defaults apply. Older versions use
+    `role="button"` with `aria-haspopup="listbox"`; give `listbox: '[role="listbox"]'` for those.
+  </Accordion>
+  <Accordion title="Vuetify">
+    The menu of `v-select` and `v-autocomplete` is moved to the end of the page, and its roles
+    vary by version. If the defaults find no options, start from
+    `listbox: ".v-overlay--active .v-list"` and `option: ".v-list-item"`.
+  </Accordion>
+  <Accordion title="Ant Design">
+    The input has `role="combobox"`, but the options you see are not `role="option"`: they sit in
+    a virtual list beside hidden accessible ones. Start from
+    `listbox: ".ant-select-dropdown:not(.ant-select-dropdown-hidden)"` and
+    `option: ".ant-select-item-option"`.
+  </Accordion>
+</AccordionGroup>
+
+## When it still fails
+
+[Troubleshooting](/web/troubleshooting#a-select-or-combobox-does-not-fill) lists the messages a
+choice field gives, such as `no option "Viewer" (options: "Admin", "Editor")`, with their fixes.
+The options themselves (fixed, any, loaded from the API, nested) are in
+[Selects, files and dialogs](/web/selects-files-dialogs#selects-radios-and-multiselects).

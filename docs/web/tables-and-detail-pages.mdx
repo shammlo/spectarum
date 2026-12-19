@@ -1,0 +1,303 @@
+---
+title: "Data tables and detail pages"
+sidebarTitle: "Tables and detail pages"
+icon: "table-2"
+description: "Test a data table page and a record's detail page from specs: search, filters, sorting, pages, row actions, values, and who may use them."
+---
+
+Most admin apps are built around data tables: a list of staff you can search, filter, sort and page,
+with Edit and Delete in each row. Spectarum tests a table page from a **table [<Tooltip headline="Spec" tip="A description of one web page, as plain data: a form's fields and rules (formSpec), a data table's columns (tableSpec), or a record's values (detailSpec).">spec</Tooltip>](/glossary#spec)**
+(`tableSpec`), as it does forms. The page of one record has a **detail spec**: see
+[Detail pages](#detail-pages), below.
+
+A table or detail spec is always tied to an API [resource](/guides/resources): the resource's `table` says
+what the table can do, so the page is held to the API's promises. Every test creates the records it
+needs through the API and deletes them afterwards, so a search always has something known to find,
+whatever else the database holds. This needs Spectarum's config in Playwright's; see
+[Playwright for the browser](/web/playwright-setup#forms-that-use-your-api).
+
+**A page built on the list.** Some pages show the resource's lighter `list` rather than its
+`table`. Say so with `from: "list"`: the spec then takes the search fields, filters, ordering,
+pages and permission from the `list`. A resource with only a list uses it without being told.
+
+```ts
+tableSpec({ url: "/app/categories", resource: categories, from: "list", columns: { name: "Name" } });
+```
+
+<Callout icon="list-checks">
+  **In short**
+
+  - A `tableSpec` names its columns by header; what the table can search, filter, sort and page comes from the resource's `table`.
+  - Every case makes its records through the API and deletes them, so it always has something known to find.
+  - Permission cases sign in as users with exact permissions: they need `access` in the config.
+</Callout>
+
+## The specs
+
+A data table page is described by its columns; what it can search, filter, sort and page comes from
+the resource's `table`:
+
+```ts
+import { select, tableSpec } from "@spectarum/ui";
+import { roles, staff } from "../resources/index.ts"; // the API resources
+
+export const staffTable = tableSpec({
+  url: "/app/staff",
+  resource: staff, // its table: search ["name", "email"], filters, ordering, pagination
+  row: "email", // the field whose value finds a record's row
+  columns: {
+    name: "Name", // by header; the cell shows the record's value
+    email: "Email",
+    status: { label: "Status", text: (row) => (row.status === "active" ? "Active" : "Suspended") },
+    roleId: {
+      label: "Role",
+      text: async (row, { retrieve }) => (await retrieve(roles, row.roleId)).name,
+    },
+  },
+  filters: {
+    status: select({ label: "Status" }),
+    roleId: select({ label: "Role", optionLabel: (r) => r.name }),
+  },
+  detail: "/app/staff/:id", // a row's link opens it
+  delete: { success: { text: "Staff member deleted." } }, // Delete in a row, then a confirm dialog
+  // rowMenu: "Actions", // when row actions sit in a menu: opened first, its items found anywhere
+  // empty: "No results", // what shows when no row matches: a case searches for what no record has
+  // One "Filters" dialog for every filter: pick the field (and operator), give the value, apply.
+  // Each of `filters` is then the value's control in the dialog.
+  // filterDialog: { open: "Filters", field: select({ label: "Field" }),
+  //   operator: { field: select({ label: "Operator" }), option: "equals" } },
+  permissions: { "Add staff": "staff.add", Edit: "staff.change", Delete: "staff.delete" },
+  denied: { text: /do not have permission/ }, // what a user without the table's permission sees
+});
+```
+
+Key by key: `url` is the page; `resource` is the API resource whose `table` says what the page can
+search, filter, sort and page; `row` is the field whose value finds a record's row on the page;
+`columns` maps each field to its column header (and, with `text`, how its value is shown);
+`filters` describes each filter's control; `detail` is the page a row's link opens; `delete`
+expects a Delete button in each row and a confirm dialog; `permissions` names which permission
+shows each button; `denied` is what a user without the table's permission sees.
+
+Where things are found, unless you say otherwise:
+
+| Option       | Default                                                                                                         |
+| ------------ | --------------------------------------------------------------------------------------------------------------- |
+| `locate`     | The page's table: `role="table"`, then `role="grid"`                                                            |
+| `search`     | The page's `role="searchbox"`; `false` when it has none                                                         |
+| `sort`       | Every ordering field of the resource's `table` that is a column; its header (or the button in it) is clicked    |
+| `pagination` | Buttons named "Next" and "Previous", when the `table` has pages                                                 |
+| `delete`     | A "Delete" button in the row, then an alert dialog with "Delete" and "Cancel"; `confirm: false` deletes at once |
+| `denied`     | An element with `role="alert"`; or `text`, `element`, `url`                                                     |
+
+A table can state more of what it does, and each adds a case:
+
+```ts
+tableSpec({
+  // …
+  columnToggle: "Columns", // the button that opens the menu of columns to show
+  export: "Export", // the button that downloads the rows as CSV
+  bulk: { action: "Delete selected" }, // rows' checkboxes, then one button (and a confirm dialog)
+  summary: /(\d+) results?/, // the text that counts the rows, the number in a group
+  keepsState: true, // the search survives a reload (kept in the URL or storage)
+});
+```
+
+`bulk` takes `select` (a row's checkbox, by default the checkbox in the row) and `confirm` (as
+`delete` does; `false` when the button deletes at once). A spec that cannot hold one of these,
+such as `keepsState` without a search box, is an error that says why.
+
+A range filter of the resource's `table` (a `range` or `date-range` filter) has two controls, a
+lower and an upper bound. `ranges` names them:
+
+```ts
+tableSpec({
+  // …
+  ranges: { createdAt: { from: date({ label: "From" }), to: date({ label: "To" }) } },
+});
+```
+
+- The key is the filter's key in the resource's `table`.
+- `from` and `to` are fields, as in `filters`.
+- It adds "filters by createdAt range": both bounds get the record's own value (a date control
+  gets its day), and its row must show. When a column shows that day, every row must show it.
+
+**Finding a record's row.** A record's row is the one that holds its `row` value. When `row` is a
+column with its own `text`, the row is the one whose cell says exactly that text: an order's
+`#12`, not every row with a 12 in its date. On a page with no search box, a record made after the
+page opened is looked for again once the page is reloaded.
+
+`tableSuite` turns the spec into tests: [below](#the-suites).
+
+## The suites
+
+`tableSuite` turns a [table spec](#the-specs) into tests. Every case creates the records it needs through the API and deletes them afterwards, so
+a search or a filter always has something known to find, whatever else the database holds.
+
+```ts
+import { register } from "@spectarum/playwright";
+import { type SuiteSignIn, tableSuite } from "@spectarum/playwright/forms";
+import { staffTable } from "../pages/staff.table.ts";
+
+const signIn: SuiteSignIn = { storage: "sessionStorage", key: "token" };
+
+register([tableSuite(staffTable, { signIn })]);
+```
+
+```
+staff table › shows a record in its row
+staff table › searches by name
+staff table › searches by email
+staff table › filters by status
+staff table › filters by roleId
+staff table › sorts by name
+staff table › sorts by createdAt
+staff table › moves between pages
+staff table › opens a record's detail page
+staff table › deletes a record after confirming
+staff table › keeps a record when deleting is cancelled
+staff table › shows Delete with staff.delete
+staff table › hides Delete without staff.delete
+staff table › refuses a user without staff.view
+```
+
+- **Search and filters** wait for the table to update, then check the record is there and every
+  row matches: each row holds the search term; each row's column has the filter's value.
+- **Sorting** clicks the column's header (or the button in it) and checks the column is in order,
+  then clicks again for the other way.
+- **Pages:** the case creates more than a page of its own records, so there is a second page
+  whatever other tests do meanwhile; Next shows other rows, Previous
+  goes back.
+- **Permissions:** each case signs in as a user with exactly the permissions it names (the page's
+  own, plus or minus the one checked), so `access` must be in the config. A button inside rows is
+  checked on a row the case created.
+- **Empty state:** with `empty` on the spec, a case searches for a value no record has and expects
+  that text.
+- **Columns, export, bulk actions, counts and state**, each when the spec states it:
+  `columnToggle` hides the last column through its menu and shows it again; `export` downloads a
+  `.csv` whose header names the columns and which holds the case's record; `bulk` selects two
+  records' rows and deletes them with one button (and its confirm dialog); `summary` searches for
+  one record and expects the count to say 1; `keepsState` searches, reloads, and expects the same
+  search and rows.
+- **Bulk delete** puts both records' rows on the page together: as the page shows them, or with
+  one search for the start their values share. It checks both boxes are still ticked before it
+  acts, since many tables clear their selection when they reload.
+- **Keeping the search** waits until every row matches the search before it reloads, so a search
+  box that writes the URL a moment after typing stops has written it.
+- **Sorting** reads a cell's number through its currency or percent sign: `$1,250.00`, `12 €`,
+  `15%`.
+
+  ```
+  staff table › hides and shows a column
+  staff table › exports the rows as CSV
+  staff table › deletes selected records in bulk
+  staff table › counts the rows it shows
+  staff table › keeps its search after a reload
+  ```
+
+`tableSuite` takes `signIn`, `skip`, `tags`, `serial` (cases one at a time), the
+[browser options](/web/browsers) `browser`, `matrix`, `clock` and `mock`, and two hooks on the test's page: `beforeOpen(page, context)` before the page opens (a cookie, a mocked
+request) and `afterLoad(page, context)` once it has loaded and is `ready` (close a tour, accept a
+banner).
+
+`expectToast(page, text)` waits for a toast: an element with `role="status"`, `role="alert"` or
+`aria-live` that shows the text.
+
+A table [<Tooltip headline="Suite" tip="Which tests to generate. crudSuite turns a resource into tests of its operations; on the web, formSuite, tableSuite and detailSuite turn a spec into tests.">suite</Tooltip>](/glossary#suite) also takes `a11y`, an accessibility check of the page with a record in it: see
+[Accessibility and visual checks](/web/accessibility-and-visual).
+
+## Detail pages
+
+A **detail page** shows one record: a staff member's name, email and role, at `/app/staff/7`. The
+test is simple to state and tedious to write by hand: make a record, open its page, and check every
+value is the one the API holds. A **detail spec** (`detailSpec`) says which values the page shows,
+and `detailSuite` does the rest.
+
+Like a table, each test creates its record through the API, opens its page, reads it back with
+`retrieve`, and deletes it afterwards.
+
+### The spec
+
+```ts
+import { detailSpec } from "@spectarum/ui";
+import { staff } from "../resources/index.ts"; // the API resources
+
+export const staffDetail = detailSpec({
+  url: "/app/staff/:id",
+  resource: staff,
+  values: {
+    name: "Name",
+    email: "Email",
+    role: { label: "Role", text: (member) => member.role.name },
+  },
+});
+```
+
+Key by key:
+
+- **`url`**: the page of one record, with `:id` where the record's id goes.
+- **`resource`**: the API resource the record is created through, and read back from.
+- **`values`**: the values to check, by the record's field. A string is the label the page shows
+  the value under: `name: "Name"`.
+- **`text`**: when the page shows the value differently from the record, such as a role's name
+  instead of its id, a function gives the text to expect.
+
+### How a value is found
+
+A value is looked for under its label, in the shapes detail pages use:
+
+- a `dt` and the `dd` after it;
+- a `th` and its `td`;
+- an element marked `data-spectarum-value="<field>"`.
+
+A value shown without a label, such as the name as the page's heading, says where it is with
+`locate`:
+
+```ts
+values: { name: { locate: { role: "heading" } }, email: "Email" },
+```
+
+### The tests
+
+```ts
+import { register } from "@spectarum/playwright";
+import { detailSuite, type SuiteSignIn } from "@spectarum/playwright/forms";
+import { staffDetail } from "../pages/staff.detail.ts";
+
+const signIn: SuiteSignIn = { storage: "sessionStorage", key: "token" };
+
+register([detailSuite(staffDetail, { signIn })]);
+```
+
+```
+staff detail page › shows a record's values
+staff detail page › refuses a user without staff.view
+```
+
+- **"Shows a record's values"** creates a record, opens its page, and checks each value against the
+  record as the API returns it.
+- **"Refuses a user without …"** runs when the resource's `retrieve` has a `permission`. It signs in
+  as a user with no permissions and expects the page to refuse: by default an element with
+  `role="alert"`; `denied` on the spec says otherwise (`{ text: /do not have permission/ }`, an
+  `element`, or a `url` it redirects to). It needs `access` in the config; see
+  [Permissions](/guides/permissions).
+
+### Options
+
+| Option          | On      | What it does                                                                                   |
+| --------------- | ------- | ---------------------------------------------------------------------------------------------- |
+| `name`          | spec    | The page's name in test titles. Defaults to the resource's: "staff detail page"                |
+| `denied`        | spec    | How the page refuses a user without permission. Defaults to `role="alert"`                     |
+| `ready`         | spec    | What shows once the page has loaded, for pages that render late. See [Finding fields](/web/finding-fields#pages-that-load-late) |
+| `readyResponse` | spec    | A request the page sends as it loads, waited for                                               |
+| `timeout`       | spec    | How long to wait for each value, in milliseconds                                               |
+| `signIn`        | suite   | Signs the browser in through the API. See [Signing in](/web/signing-in)                         |
+| `a11y`          | suite   | Adds an accessibility check. See [Accessibility and visual checks](/web/accessibility-and-visual) |
+| `browser`, `matrix`, `clock`, `mock` | suite | See [Browsers, clocks and mocks](/web/browsers)                          |
+| `beforeOpen`, `afterLoad` | suite | Run on the page before it opens, and once it has loaded                            |
+| `skip`, `tags`, `serial` | suite | As on every suite                                                                   |
+
+**Reference:** [`tableSpec`](/reference/packages/ui#tablespec), [`detailSpec`](/reference/packages/ui#detailspec), [`tableSuite`](/reference/packages/playwright#tablesuite), [`detailSuite`](/reference/packages/playwright#detailsuite): every option and type, from the code.
+
+<Card title="How do I… tables" icon="circle-question-mark" href="/how-to/web-tables">
+  Short answers to the questions this page raises.
+</Card>

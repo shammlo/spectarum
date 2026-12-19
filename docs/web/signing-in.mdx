@@ -1,0 +1,124 @@
+---
+title: "Signing in"
+icon: "log-in"
+description: "Start each test signed in, without going through the login page, and test the login page itself."
+---
+
+Most pages worth testing are behind a login. Going through the login page in every test is slow,
+and makes every test fail when the login page breaks. Spectarum signs the browser in **through the
+API** instead, before the page opens, so each test starts signed in. The login page gets tests of
+its own.
+
+## Signing in through the API: `signIn`
+
+Your app keeps its session somewhere in the browser: a token in `sessionStorage` or
+`localStorage`, or a cookie. `signIn` on a [<Tooltip headline="Suite" tip="Which tests to generate. crudSuite turns a resource into tests of its operations; on the web, formSuite, tableSuite and detailSuite turn a spec into tests.">suite</Tooltip>](/glossary#suite) gets a token from the API, with the [<Tooltip headline="Platform" tip="One API you test, named in the config's platforms: its address, its prefix and how to sign in to it.">platform</Tooltip>](/glossary#platform)'s
+`auth` from your config, and puts it there before the app's scripts run.
+
+<Frame caption="Signing in without the login page">
+  <img className="diagram block dark:hidden" src="/assets/diagrams/sign-in.svg" alt="The suite signs in through the API, puts the token in the browser, and opens the page signed in" />
+  <img className="diagram hidden dark:block" src="/assets/diagrams/sign-in-dark.svg" alt="The suite signs in through the API, puts the token in the browser, and opens the page signed in" />
+</Frame>
+
+In a suite:
+
+```ts
+import { register } from "@spectarum/playwright";
+import { formSuite, type SuiteSignIn, tableSuite } from "@spectarum/playwright/forms";
+
+/** Where the app keeps its token. */
+const signIn: SuiteSignIn = { storage: "sessionStorage", key: "token" };
+
+register([formSuite(productForm, { signIn }), tableSuite(staffTable, { signIn })]);
+```
+
+To find where your app keeps its session, sign in by hand and look in the browser's developer
+tools, under Application (Storage).
+
+| Option     | What it does                                                                                     |
+| ---------- | ------------------------------------------------------------------------------------------------ |
+| `storage`, `key` | The token goes in `sessionStorage` or `localStorage`, under `key`                           |
+| `cookie`, `url`  | The token goes in a cookie of that name instead, for the app at `url`                      |
+| `value`    | When the app stores something other than the bare token: `(headers) => JSON.stringify({ … })`    |
+| `platform` | Which platform signs in, when the spec has no resource to tell                                   |
+| `as`       | Sign in as a persona, `as: "viewer"`, or as a user with exactly some permissions, `as: ["staff.view"]` |
+| `origin`   | The app's origins, the only pages that get the token, when the app is served from another origin than the API and `baseURL` |
+
+The token is what the platform's sign-in sends, without `Bearer`. The API signs in once per worker,
+so this costs nothing per test.
+
+**The token stays with your app.** It goes only to the app's own pages: the origin of the
+platform's base URL and of Playwright's `baseURL`. Another site the page opens or frames never
+gets it. An app served from another origin than both names it:
+`{ storage: "sessionStorage", key: "token", origin: "https://app.example.com" }`.
+
+`signIn` needs Spectarum's config, since it uses the API. See
+[Playwright for the browser](/web/playwright-setup#forms-that-use-your-api).
+
+### In a test of your own
+
+```ts
+import { test } from "@spectarum/playwright";
+import { signIn } from "@spectarum/playwright/forms";
+
+test("edits a product", async ({ page, api }) => {
+  await signIn(page, api.platform("admin"), { storage: "sessionStorage", key: "token" });
+  await page.goto("/app/products/new");
+});
+```
+
+### Without Spectarum's config
+
+When the form doesn't use your API, sign in yourself in `beforeOpen`, which runs on the page before
+it opens:
+
+```ts
+import type { Page } from "@playwright/test";
+
+async function signIn(page: Page): Promise<void> {
+  const token = await login(page.request); // your own login call
+  await page.addInitScript((value) => sessionStorage.setItem("token", value), token);
+}
+
+register([formSuite(productForm, { beforeOpen: signIn })]);
+```
+
+## Testing the login page itself
+
+The suites above never meet the login page. `signInSuite` tests
+the login page itself, with real credentials from the environment:
+
+```ts
+import { env } from "@spectarum/core";
+import { register } from "@spectarum/playwright";
+import { signInSuite } from "@spectarum/playwright/forms";
+import { loginForm } from "../forms/login.form.ts"; // a form spec of the login page
+
+register([
+  signInSuite(loginForm, {
+    credentials: { email: env("ADMIN_EMAIL"), password: env.secret("ADMIN_PASSWORD") },
+    wrongPassword: { field: "password", error: /invalid email or password/i },
+  }),
+]);
+```
+
+```
+login form › signs in through the login page
+login form › refuses a wrong password
+```
+
+The first case fills the credentials, submits, and waits for the [<Tooltip headline="Spec" tip="A description of one web page, as plain data: a form's fields and rules (formSpec), a data table's columns (tableSpec), or a record's values (detailSpec).">spec</Tooltip>](/glossary#spec)'s `success` (a URL, say). With
+`wrongPassword`, the second changes that field and expects an error, and no success. Credentials
+are read when the case runs; a missing variable fails it and names the variable.
+
+Built for real credentials: a `Secret`, or a field that is a password or named like a credential,
+is set without Playwright showing the value in the report's steps, and every failure masks them.
+A trace or a video would still keep what the page is given, so the cases refuse to run while the
+test records either. Run the suite in a project of its own, or a spec file with
+`test.use({ trace: "off", video: "off" })`.
+
+**Reference:** [`signIn`](/reference/packages/playwright#signin), [`signInSuite`](/reference/packages/playwright#signinsuite), [`SuiteSignIn`](/reference/packages/playwright#suitesignin): every option and type, from the code.
+
+<Card title="How do I… forms" icon="circle-question-mark" href="/how-to/web">
+  Short answers to the questions this page raises.
+</Card>

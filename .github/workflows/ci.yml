@@ -1,0 +1,139 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Lint, typecheck, test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm build
+      - name: Public API matches packages/*/api (run `pnpm api` and commit when a change is meant)
+        run: pnpm api:check
+      - run: pnpm typecheck
+      - name: Unit tests (the examples run in their own jobs)
+        run: pnpm -r --filter "!@spectarum-examples/demo-qa" --filter "!@spectarum-examples/quickstart" run test
+
+  examples:
+    name: ${{ matrix.example }} on ${{ matrix.runner }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        example: [quickstart, demo-qa]
+        runner: [playwright, vitest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Install Chromium (demo-qa's form suites)
+        if: matrix.example == 'demo-qa' && matrix.runner == 'playwright'
+        run: pnpm --filter @spectarum-examples/demo-qa exec playwright install --with-deps chromium
+      - name: Run the suites
+        run: pnpm --filter @spectarum-examples/${{ matrix.example }} run ${{ matrix.runner == 'playwright' && 'test:e2e' || 'test' }}
+
+  pack:
+    name: Packed packages install and run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Pack, install into a copy of the quickstart, typecheck, run on both runners
+        run: pnpm pack:check
+
+  demo-web:
+    name: Forms in Chromium
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm --filter @spectarum-examples/demo-web exec playwright install --with-deps chromium
+      - name: The form executor on fixture pages
+        run: pnpm --filter @spectarum/playwright run test:e2e
+      - name: demo-web's forms, by hand and from specs
+        run: pnpm --filter @spectarum-examples/demo-web run test:e2e
+
+  demo-web-react:
+    name: Forms in Chromium (shadcn)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm --filter @spectarum-examples/demo-web-react exec playwright install --with-deps chromium
+      - name: demo-web's signup suite on the React app
+        run: pnpm --filter @spectarum-examples/demo-web-react run test:e2e
+      - name: demo-qa's web specs, unchanged, on the React app
+        run: pnpm --filter @spectarum-examples/demo-qa run qa:web:react
+
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # The CLI scans the full history. (The gitleaks action fails on a repository's
+      # first push because it scans from the root commit's nonexistent parent.)
+      - name: Install gitleaks
+        run: |
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz \
+            | tar xz -C "$RUNNER_TEMP" gitleaks
+        env:
+          GITLEAKS_VERSION: 8.24.3
+      - name: Scan history for secrets
+        run: '"$RUNNER_TEMP/gitleaks" git --redact --verbose --exit-code 1 .'
+
+  docs:
+    name: Docs site builds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Mintlify builds the site strictly, and no link is broken
+        working-directory: docs
+        run: |
+          npx --yes mint@4.3.156 validate
+          npx --yes mint@4.3.156 broken-links

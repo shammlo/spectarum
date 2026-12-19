@@ -1,0 +1,305 @@
+---
+title: "QA walkthrough: a whole page"
+sidebarTitle: "A whole page"
+icon: "file-text"
+description: "Part 3: a whole admin page, staff, with its table, list, detail page and buttons; a page with no create; a page inside another."
+---
+
+import { WalkthroughNext, WalkthroughParts } from "/snippets/walkthrough.jsx";
+
+<WalkthroughParts part={3} />
+
+The code is the
+[`examples/demo-qa`](https://github.com/shammlo/spectarum/tree/main/examples/demo-qa) project; every
+snippet that names its file is an excerpt of that file, checked by `pnpm lint`.
+
+## 6. A whole page: staff
+
+A staff page is the usual shape of an admin module: a data table, a detail page, a dropdown list of
+people elsewhere in the app, a create form, an edit form, a delete button, and three buttons of
+their own: change password, assign role and change status. Here is all of it, in three files.
+
+**What is true of staff.** The table's rows and the detail page answer different JSON, so each has
+its schema. Create takes a password; edit does not, so `update` states its own body:
+
+```ts api/admin/staff/staff.resource.ts
+import { defineResource } from "@spectarum/core";
+import { zod } from "@spectarum/data/zod";
+import { roles } from "../access/access.resource.ts";
+
+/** An item of the plain list, `GET /staff/all`: what a dropdown of members needs. */
+export const StaffOption = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  email: zod.string(),
+});
+
+/** A row of the staff table: what `GET /staff` returns for each member. */
+export const StaffRow = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  email: zod.string(),
+  roleId: zod.number(),
+  status: zod.enum(["active", "suspended"]),
+  createdAt: zod.string(),
+});
+
+/** The detail page: a row, with the role's name and when it last changed. */
+export const StaffDetail = StaffRow.extend({
+  role: zod.object({ id: zod.number(), name: zod.string() }).nullable(),
+  updatedAt: zod.string(),
+});
+
+/** What the profile form sends, on create and on update. */
+const StaffProfile = zod.object({
+  name: zod.string({ faker: "person.fullName" }).min(1).max(100),
+  email: zod.email({ unique: true }).max(254),
+  roleId: zod.int(),
+});
+
+/** Create also takes a password; changing it later is an action of its own. */
+const StaffCreate = StaffProfile.extend({ password: zod.string().min(8) });
+
+export const staff = defineResource({
+  platform: "admin",
+  path: "/staff",
+  // Each member gets one of the roles the API already has; nothing is created for it.
+  dependsOn: { roleId: roles.existing() },
+  // The plain list other pages use (a "member" dropdown): every member, three fields, no pages.
+  list: { endpoint: "GET /all", response: StaffOption, permission: "staff.view" },
+  // The data table: rows, with search, filters, sort headers and pages.
+  table: {
+    response: StaffRow,
+    permission: "staff.view",
+    search: ["name", "email"],
+    filters: { status: "choices", roleId: "id" },
+    ordering: ["name", "email", "createdAt"],
+    defaultOrdering: "id",
+    pagination: true,
+    rejects: true,
+  },
+  // The detail page.
+  retrieve: { response: StaffDetail, permission: "staff.view" },
+  // The requests it must reject come from the body: one per rule, "rejects duplicate email"
+  // (it is unique) and "rejects unknown roleId" (dependsOn fills it).
+  create: { body: StaffCreate, permission: ["staff.add", "roles.view"] },
+  // Update sends the profile without a password; having its own body, it gets its own cases.
+  // It moves the member to the Viewer role: its own `roleId`, over the resource's.
+  update: {
+    body: StaffProfile,
+    permission: ["staff.change", "roles.view"],
+    dependsOn: { roleId: roles.existing({ where: { name: "Viewer" } }) },
+  },
+  delete: { permission: "staff.delete" },
+});
+```
+
+No [<Tooltip headline="Invalid case" tip="A request with one thing wrong, which the API must refuse: a missing field, a value too long, a duplicate.">invalid case</Tooltip>](/glossary#invalid-case) is written by hand, yet each write gets what the old hand-written lists had:
+
+| Generated case                     | From                                |
+| ---------------------------------- | ----------------------------------- |
+| `rejects missing name`             | `name` is required                  |
+| `rejects blank name`               | `.min(1)`                           |
+| `rejects name of 101 characters`   | `.max(100)`                         |
+| `rejects email of "not-an-email"`  | `zod.email()`                         |
+| `rejects duplicate email`          | `zod.email({ unique: true })`       |
+| `rejects unknown roleId`           | `dependsOn: { roleId: … }`          |
+| `rejects password of 7 characters` | `.min(8)` (create only)             |
+| `answers 404 for a missing record` | retrieve, update and delete, always |
+
+To expect an exact message or status for one of them, write a case with the same title in
+`invalid`: it replaces the generated one. To add a rule no schema states, add a case there too.
+
+**The table and the list are two things.** `table` is the data table: ten columns, search,
+filters, sort headers and pages. `list` is the plain list other pages call, a "member" dropdown on
+an order, say: every member, three fields, no pages. Each has its own endpoint and response, and
+each is tested: the list gets `includes the record`, the table that plus everything it can do. A
+list that has its own search or pages states them like a table (`list: { search: ["name"] }`)
+and gets the same checks.
+`existing()` picks from the list, so a [<Tooltip headline="Resource" tip="One kind of record your API manages at one address, such as products at /products, described once with defineResource.">resource</Tooltip>](/glossary#resource) that depends on staff never pages through the
+table to find one; give `from: "table"` to match on a field only the table has.
+
+**The three buttons**, each with its permission and how to prove it worked. `changePassword` is in
+[section 4](/qa-walkthrough/actions-and-suites#4-actions-endpoints-beyond-create-read-update-and-delete); the other two:
+
+```ts api/admin/staff/staff.actions.ts
+/** Gives a member another role, and with it that role's permissions. */
+export const assignRole = defineAction(staff, "assignRole", {
+  endpoint: "POST /:id/assign-role",
+  body: zod.object({ roleId: zod.int() }),
+  response: StaffDetail,
+  permission: ["staff.assign_role", "roles.view"],
+  // A valid body needs a role that exists, with only products.view: made for each test.
+  sample: async ({ create, run }) => {
+    const role = await create(roles, { name: run.unique("role"), permissions: ["products.view"] });
+    return { roleId: role.id };
+  },
+  invalid: [unknownReference("roleId")],
+  tests: {
+    "the member gets the role's permissions": async ({
+      send,
+      sample,
+      as,
+      assert,
+      record,
+      createdWith,
+    }) => {
+      const body = await sample();
+      const assigned = await send({ body }, { expect: 200 });
+      assert.equal(assigned.body.role?.id, body.roleId);
+      const signedIn = await as({ email: record.email, password: createdWith.password });
+      await signedIn.http().get("/products", { expect: 200 });
+      await signedIn.http().get("/orders", { expect: 403 });
+    },
+  },
+});
+
+/** Suspends a member, who is signed out and cannot sign in, or makes one active again. */
+export const changeStatus = defineAction(staff, "changeStatus", {
+  endpoint: "POST /:id/change-status",
+  body: zod.object({ status: zod.enum(["active", "suspended"]) }),
+  response: StaffDetail,
+  permission: "staff.change_status",
+  // A new member is active, so the valid change is to suspend them.
+  sample: () => ({ status: "suspended" as const }),
+  tests: {
+    "a suspended member cannot sign in": async ({ send, as, assert, record, createdWith }) => {
+      const suspended = await send({}, { expect: 200 }); // the sample: suspend
+      assert.equal(suspended.body.status, "suspended");
+      const signIn = await as({ email: record.email, password: createdWith.password });
+      assert.ok(!(await signIn.signsIn()), "a suspended member cannot sign in");
+    },
+    "a member made active again signs in": async ({ send, as, assert, record, createdWith }) => {
+      await send({ body: { status: "suspended" } }, { expect: 200 });
+      await send({ body: { status: "active" } }, { expect: 200 });
+      const signIn = await as({ email: record.email, password: createdWith.password });
+      assert.ok(await signIn.signsIn(), "an active member signs in");
+    },
+    "cannot suspend a suspended member": async ({ send }) => {
+      await send({ body: { status: "suspended" } }, { expect: 200 });
+      await send({ body: { status: "suspended" } }, { expect: 409 });
+    },
+  },
+});
+```
+
+**What to test:**
+
+```ts api/admin/staff/staff.suite.ts
+import { crudSuite } from "@spectarum/core";
+import { assignRole, changePassword, changeStatus } from "./staff.actions.ts";
+import { staff } from "./staff.resource.ts";
+
+export default crudSuite(staff, {
+  title: "Staff",
+  actions: [changePassword, assignRole, changeStatus],
+  unauthenticated: true,
+  permissions: true,
+});
+```
+
+That is 83 tests: 12 for create, 2 for the detail page, 1 for the plain list, 14 for the data
+table, 11 for update, 2 for delete, 11 for the actions (their own tests and the invalid bodies),
+9 unauthenticated and 21 permission tests, one "allowed" and one "denied" per permission each operation and action needs.
+`assignRole` needs two permissions, so it gets "denied without staff.assign_role" and "denied
+without roles.view".
+
+### A page with no create: the price list
+
+Some resources are never created through their own endpoint. The price list has a row for every
+product: the API adds one when a product is created and removes it with the product. You can only
+change a price. To test that update, a test first needs a product of its own.
+
+Every key of `dependsOn` is a blank to fill, and `id` is the blank for "which record". Here it is
+a function: create a product, then find its row.
+
+```ts api/admin/price-list/price-list.resource.ts
+import { defineResource, self } from "@spectarum/core";
+
+export const priceList = defineResource({
+  platform: "admin",
+  path: "/price-list",
+  dependsOn: {
+    id: async ({ create, find }) => {
+      const product = await create(products); // with its category
+      return find(self, { productId: product.id }); // the row that is the product's
+    },
+  },
+  list: { response: PriceRow, permission: "price_list.view" },
+  retrieve: { response: PriceRow, permission: "price_list.view" },
+  update: { body: zod.object({ price: zod.number().min(0) }), permission: "price_list.change" },
+});
+```
+
+`self` is the resource being defined, which cannot name itself yet. Every test that needs a row
+(retrieve, update, "includes the record", the permission tests) creates a product, finds its row
+and works on it. The product and its category are deleted when the test ends, and the row goes
+with them. The update's valid payload and its invalid cases (`rejects missing price`,
+`rejects price of -1`) come from the update's `body`, since there is no create body.
+
+| `id`                                    | The record tests work on                              |
+| --------------------------------------- | ----------------------------------------------------- |
+| (nothing)                               | A new one, made by `create`                           |
+| `self.existing()`                       | One the API already has, at random, that no test made |
+| `self.existing({ orCreate: true })`     | One already there, or a new one if there is none      |
+| `products`                              | A new product; the row's id is the product's id       |
+| `async ({ create, find, call }) => row` | Whatever your API needs; a bare id is read back       |
+
+Without an `id`, a resource with no `create` still reads records that are already there, but its
+update, patch, delete and action tests stop with an error that says to add one. They never change
+or delete data no test made, and `self.existing()` on `delete` needs `allowDelete: true`.
+
+### A page inside another: pricing profiles
+
+A pricing profile (retail, wholesale) has a price for every product. Open one and you get its own
+table: `/pricing-profiles/:profileId/details`. Like the price list, it has no create: but now
+every operation also needs a profile, the table included.
+
+A key of `dependsOn` that is in the path fills the path. On the resource, it is for every
+operation; on an operation, it adds to the resource's and wins for the same key:
+
+```ts api/admin/pricing/pricing.resource.ts
+export const pricingDetails = defineResource({
+  platform: "admin",
+  path: "/pricing-profiles/:profileId/details",
+  dependsOn: {
+    // The profile in the path, for every operation: one the API has, or a new one if none.
+    profileId: pricingProfiles.existing({ orCreate: true }),
+    // The row to work on: one of that profile's rows, picked at random.
+    id: self.existing(),
+  },
+  list: { response: PricingDetail, permission: "pricing_profiles.view" },
+  retrieve: { response: PricingDetail, permission: "pricing_profiles.view" },
+  update: {
+    body: zod.object({ price: zod.number().min(0) }),
+    permission: "pricing_profiles.change",
+    // Changing prices: on a profile made for the test and deleted after it.
+    dependsOn: { profileId: pricingProfiles },
+  },
+});
+```
+
+The table, retrieve and the 404s read a profile that is already there. `self.existing()` picks one
+of _that_ profile's rows: the path is filled first, then the list under it is read. The update
+makes a profile of its own, so no real price ever changes. A key is filled only for the operations
+that use it, and `false` drops one for an operation: `delete: { dependsOn: { profileId: false } }`.
+
+Staff uses the same rule: every operation gets an existing role, and the update moves the member
+to the Viewer role:
+
+```ts
+dependsOn: { roleId: roles.existing() },
+update: {
+  body: StaffProfile,
+  dependsOn: { roleId: roles.existing({ where: { name: "Viewer" } }) },
+},
+```
+
+| Where                                     | Applies to                                |
+| ----------------------------------------- | ----------------------------------------- |
+| `dependsOn` on the resource               | Every operation                           |
+| `update: { dependsOn }`                   | That operation, over the resource's       |
+| `crudSuite(x, { update: { dependsOn } })` | That suite's update tests, over both      |
+| An action's or a flow's `dependsOn`       | Its tests; `id` is the record they act on |
+
+<WalkthroughNext part={3} />

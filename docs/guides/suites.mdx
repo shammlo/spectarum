@@ -1,0 +1,344 @@
+---
+title: "CRUD suites"
+icon: "list-checks"
+description: "What crudSuite generates for each operation, how to choose what runs, and how to test search, filters, sorting and pages."
+---
+
+A **suite** turns a [<Tooltip headline="Resource" tip="One kind of record your API manages at one address, such as products at /products, described once with defineResource.">resource</Tooltip>](/glossary#resource) into tests. The resource says what the API has; the suite says what to
+test. `crudSuite` is the suite for the operations every resource shares: create, retrieve, update,
+patch, delete, and its table and list. CRUD stands for create, read, update, delete.
+
+**On this page**
+
+- [Your first suite](#your-first-suite) and [what each operation gets](#what-each-operation-gets):
+  the tests you get without options.
+- [Choosing what runs](#choosing-what-runs): leave operations out, tag them, skip one.
+- [Changing what a test does](#changing-what-a-test-does): another body, status or check per
+  operation.
+- [Lists and data tables](#lists-and-data-tables): search, filters, sorting and pages.
+- [More](#more): everything else a suite can add.
+
+<Callout icon="list-checks">
+  **In short**
+
+  - `crudSuite(resource)` alone tests every operation the resource has; set one to `false` to leave it out.
+  - Each operation gets its happy path, its invalid cases, and a 404 for a missing record.
+  - The resource's `table` (search, filters, ordering, pagination) becomes one test per feature.
+  - A suite only picks and adds: it never repeats what the resource says.
+</Callout>
+
+## Your first suite
+
+`crudSuite(resource, options)` takes the resource you defined with `defineResource`, and options.
+With no options, every operation the resource has gets its tests:
+
+```ts suites/products.suite.ts
+import { crudSuite } from "@spectarum/core";
+import { products } from "../resources/products.ts";
+
+export default crudSuite(products);
+```
+
+You register the suite with your runner once (see [Playwright](/runners/playwright) or
+[Vitest](/runners/vitest)), and it runs like any test file.
+
+## What each operation gets
+
+For each operation, the suite generates three kinds of test.
+
+**The happy path**: the operation works. Each runs on a fresh record, with the resource's payload
+(generated data, `sample` and `dependsOn`):
+
+| Operation  | Test                  | It checks                                                               |
+| ---------- | --------------------- | ----------------------------------------------------------------------- |
+| `create`   | `creates a record`    | The API answers 200 or 201, the fields sent come back, and are stored    |
+| `retrieve` | `returns the record`  | `GET` answers 200 with the same id                                      |
+| `list`     | `includes the record` | A record it made is in the list, then what the list says it can do      |
+| `table`    | `includes the record` | A record it made is on page 1, then what the table says it can do       |
+| `update`   | `replaces the record` | 200 or 202, the fields sent come back, and are stored                   |
+| `patch`    | `changes the record`  | The same as update                                                      |
+| `delete`   | `removes the record`  | 200, 202 or 204, then `GET` answers 404 or 410                          |
+
+"Stored" means the record is read back with `retrieve` and compared too.
+
+**The [<Tooltip headline="Invalid case" tip="A request with one thing wrong, which the API must refuse: a missing field, a value too long, a duplicate.">invalid cases</Tooltip>](/glossary#invalid-case)**, for writes: requests the API must refuse, one per rule of the body. They
+have a page of their own: [Invalid cases](/guides/invalid-cases).
+
+**"Answers 404 for a missing record"**, for retrieve, update, patch and delete: the request sent
+with an id no record has, and a valid body. The id is a large number, or a UUID when the `retrieve`
+response says the id is one (`id: zod.uuid()`), so the API answers "not found" rather than "invalid
+id".
+
+## Choosing what runs
+
+Each option is named after an operation. `false` leaves that operation out:
+
+```ts
+export const quick = crudSuite(products, { patch: false, list: false });
+```
+
+`true` keeps it as it is, and an object changes its tests (below). Naming an operation the resource
+doesn't have is an error that lists the ones it has, so a typo can't skip tests silently.
+
+Tags, `skip` and `only` work on the whole suite and on each operation:
+
+```ts
+crudSuite(products, { tags: ["smoke"], update: { skip: "API bug 123" } });
+```
+
+## Changing what a test does
+
+Each operation takes an object. These are its options, from the most used.
+
+### More happy paths: `valid`
+
+`create.valid` adds create tests that change some fields (`data`) or [<Tooltip headline="Dependency" tip="A record another one needs first, such as the category of a product, stated with dependsOn.">dependencies</Tooltip>](/glossary#dependency) (`dependsOn`).
+The default "creates a record" still runs:
+
+```ts
+crudSuite(products, {
+  create: {
+    valid: [
+      { title: "creates a free product", data: { price: 0 } },
+      {
+        title: "creates in an existing category",
+        dependsOn: { categoryId: categories.existing() },
+      },
+    ],
+  },
+});
+```
+
+`valid: false` on any operation leaves its happy path out.
+
+### What an update sends: `change`
+
+An update sends a freshly built payload by default, so every field changes. `change` sends what you
+give, or what a function returns for the record:
+
+```ts
+crudSuite(products, {
+  update: { change: { price: 59.9 } },
+  patch: { change: (context, record) => ({ name: `${record.name} (renamed)` }) },
+});
+```
+
+### Which record to work on: `dependsOn`
+
+By default, each test works on a record it made. `dependsOn` changes that for this suite, with the
+key `id` naming the record:
+
+```ts
+import { self } from "@spectarum/core";
+
+crudSuite(products, {
+  retrieve: { dependsOn: { id: self.existing() } }, // one the API already has
+  delete: {
+    // a record only your business rules can prepare
+    dependsOn: {
+      id: async ({ create, http }) => {
+        const product = await create(products);
+        await http("admin").post(`/products/${product.id}/archive`, undefined, { expect: 200 });
+        return product;
+      },
+    },
+  },
+});
+```
+
+A suite's `dependsOn` is for this suite only. When a resource's records always come from somewhere
+else, say so on the resource or the operation, and every suite uses it: see
+[The record each operation works on](/guides/test-data#the-record-each-operation-works-on).
+
+### Comparing what was stored: `ignore` and `check`
+
+After a create, update or patch, the fields that were sent are compared with the response, and with
+the record read back. Numbers and dates may differ in notation (`10.5` and `"10.50"`); the config's
+`assert.lenient` changes that. Write-only fields, such as passwords, and ids the API expands into
+objects are skipped.
+
+For a field the API changes on purpose, `ignore` leaves it out. `check` runs your own checks, with
+the stored record and the payload sent:
+
+```ts
+crudSuite(users, {
+  create: {
+    ignore: ["email"], // stored in lower case
+    check: ({ assert }, user, sent) => assert.equal(user.email, String(sent.email).toLowerCase()),
+  },
+  update: { ignore: ["email"] },
+});
+```
+
+### The 404 test: `notFound`
+
+The test expects 404 by default. `notFound: false` leaves it out. An object gives another id, or
+the status your API answers:
+
+```ts
+crudSuite(products, {
+  retrieve: { notFound: { id: "does-not-exist" } },
+  delete: { notFound: { status: [404, 410] } },
+});
+```
+
+The test's title follows `status`: "answers 404 for a missing record" by default, and "answers 404
+or 410 for a missing record" with `status: [404, 410]`.
+
+### Deleting a record no test made: `allowDelete`
+
+A delete test that works on an existing record (`id: self.existing()`) is refused unless the suite,
+or the resource, says `delete: { allowDelete: true }`. `gone` sets what reading a deleted record
+answers; the default is 404 or 410.
+
+## Lists and data tables
+
+A resource's `table` is its main data table, and `list` the lighter list other pages load. Each
+states what it can do: search, filter, sort, page. The suite tests each one it states. Every test
+makes fresh records of its own, so it never depends on what else is in the database.
+
+```ts
+export const products = defineResource({
+  // …
+  table: {
+    search: ["name", "sku"],
+    filters: {
+      status: "choices",
+      categoryId: "id",
+      price: { kind: "range", min: "price_min", max: "price_max" },
+    },
+    ordering: ["price", "createdAt"],
+    defaultOrdering: "-createdAt",
+    pagination: true,
+  },
+});
+```
+
+### Search
+
+`search` lists the fields the search box looks in. For each, a test makes a record and searches for
+it by that field: "searches by name", "searches by sku". It must be in the results, and every row
+must hold the search text in one of the search fields.
+
+### Filters
+
+`filters` names each query parameter, and what kind of filter it is. The kind says how the test
+checks it:
+
+| Kind         | The test filters by                                                           | and every row |
+| ------------ | ----------------------------------------------------------------------------- | ------------- |
+| `exact`      | its record's value                                                            | has that value |
+| `choices`    | each value of the field's enum (or `values`), in turn                         | has that value |
+| `boolean`    | `true`, then `false`                                                          | has that value |
+| `id`         | the id its record points at, such as its category                             | points at it  |
+| `range`      | its record's value as the minimum and the maximum, then as the minimum alone   | falls between |
+| `date-range` | the same, with its record's date                                              | falls between |
+| `contains`   | part of its record's text                                                     | contains it   |
+
+A range filter names its two parameters: `{ kind: "range", min: "price_min", max: "price_max" }`.
+A `date-range` filter whose parameters take a day, not a timestamp, says `day: true`: the
+record's own value is sent as its day, `2026-01-31`.
+When the field has another name than the parameter, `field` says which: `{ kind: "id", field:
+"roleId" }`.
+
+### Sorting
+
+`ordering` lists the fields it can be sorted by. Each is checked both ways: `?ordering=price`, then
+`?ordering=-price`. `defaultOrdering` is the order without the parameter, such as `"-createdAt"`.
+
+### Pages
+
+`pagination: true` pages by number: `?page=2&page_size=20`. The test checks that pages 1 and 2
+differ, and that a page holds no more than its size. Other APIs page by offset or by cursor, and
+many say where the next page is:
+
+```ts
+pagination: "offset", // ?offset=20&limit=20
+pagination: { style: "cursor", next: "meta.next_cursor" }, // ?cursor=…&limit=20
+pagination: { next: "links.next", prev: "links.prev", total: "meta.total" },
+```
+
+- **`next`** is a cursor, a page number or offset, or a link whose query is sent as is. Empty or
+  `null` marks the last page. A cursor without `next` is looked for in `next_cursor`,
+  `nextCursor`, `meta.next_cursor`, `links.next` and `next`.
+- With **`next`** or **`prev`**, the test also checks them: a first page with more after it has a
+  `next` and no `prev`, and a second page has a `prev`.
+- With **`total`**, a "counts its rows in its total" test reads every page of a search for fresh
+  records, and compares the rows it found with the total.
+
+`sweep` and `existing()` walk pages the same way, so an API that pages by cursor is read to the end.
+
+### When the API names things differently
+
+Write filter and ordering names as your tests see the fields (`categoryId`, `-createdAt`). On a
+[<Tooltip headline="Platform" tip="One API you test, named in the config's platforms: its address, its prefix and how to sign in to it.">platform</Tooltip>](/glossary#platform) with `requestKeys: "snake"`, they are sent as `category_id` and `-created_at`, like bodies
+are. Rows match in any casing.
+
+When the query parameters themselves have other names, `params` maps them:
+
+```ts
+table: {
+  params: {
+    search: "q",
+    page: "p",
+    pageSize: "limit",
+    ordering: "sortBy",
+    direction: "order", // ?sortBy=createdAt&order=desc instead of ?ordering=-createdAt
+    directions: ["ASC", "DESC"], // when the values aren't asc and desc
+    filter: "filter[{field}][{op}]", // ?filter[status][eq]=active
+    operators: { contains: "like" }, // eq, ilike, gte and lte unless named here
+  },
+},
+```
+
+### When the API describes its own table
+
+Some APIs publish which fields can be searched, filtered and sorted. `meta` reads that document and
+checks each field it describes, as if it were written here:
+
+```ts
+table: { meta: "/meta" }, // GET /products/meta
+// another method or shape: map it to { search, ordering, filters }
+table: {
+  meta: {
+    endpoint: "OPTIONS /",
+    read: (body) => ({ ordering: body.sortFields, filters: body.filters }),
+  },
+},
+```
+
+### Refusing what it can't do
+
+`rejects: true` adds a test that the table refuses an unknown sort field, a wrong filter value and
+a page past the end. It is off by default, since many APIs ignore those instead.
+
+### Choosing table tests in a suite
+
+```ts
+crudSuite(products, { table: { except: ["pagination"] } }); // all but pages
+crudSuite(products, { table: { checks: ["search", "filters"] } }); // only these
+// how to bring a fresh record onto page 1 (default: search for it)
+crudSuite(products, { table: { query: (record) => ({ search: record.name }) } });
+```
+
+`query` matters for a table without search: `(record) => ({ sku: record.sku })`.
+
+## More
+
+- **Permissions**: `permissions: true` and `unauthenticated: true` in a suite. See
+  [Permissions](/guides/permissions).
+- **Actions and flows**: `actions: [publish]` and `flows: { … }`. See [Actions](/guides/actions).
+- **Your own tests in a suite**, CORS, idempotency keys, soft deletes, response headers and strict
+  schemas: see [Everything else in a suite](/guides/test-plans#everything-else-in-a-suite).
+- **Every option** in one table: [Options](/reference/options#suite-crudsuite).
+
+**Reference:** [`crudSuite`](/reference/packages/core-suites#crudsuite), [`CrudSuiteOptions`](/reference/packages/core-suites#crudsuiteoptions): every option and type, from the code.
+
+<Columns cols={2}>
+  <Card title="How do I… write tests" icon="circle-question-mark" href="/how-to/write-tests">
+    Short answers to the questions this page raises.
+  </Card>
+  <Card title="How do I… lists, tables and actions" icon="circle-question-mark" href="/how-to/tables-and-actions">
+    Short answers to the questions this page raises.
+  </Card>
+</Columns>

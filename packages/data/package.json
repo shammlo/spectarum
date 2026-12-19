@@ -1,0 +1,68 @@
+{
+  "name": "@spectarum/data",
+  "version": "0.1.0",
+  "description": "Valid, seeded test data from your schemas, for Spectarum resources.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./zod": {
+      "types": "./dist/zod/index.d.ts",
+      "default": "./dist/zod/index.js"
+    },
+    "./internal": {
+      "types": "./dist/internal.d.ts",
+      "default": "./dist/internal.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "faker:paths": "node scripts/faker-paths.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shammlo/spectarum.git",
+    "directory": "packages/data"
+  },
+  "homepage": "https://spectarum.shamlo.dev",
+  "bugs": "https://github.com/shammlo/spectarum/issues",
+  "keywords": [
+    "testing",
+    "test-data",
+    "json-schema",
+    "faker"
+  ],
+  "peerDependencies": {
+    "@faker-js/faker": ">=10",
+    "@spectarum/core": "workspace:^",
+    "zod": "^4.6.0"
+  },
+  "peerDependenciesMeta": {
+    "@faker-js/faker": {
+      "optional": true
+    },
+    "zod": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@faker-js/faker": "10.6.0",
+    "@spectarum-examples/demo-api": "workspace:*",
+    "@spectarum/core": "workspace:*",
+    "zod": "4.6.7"
+  }
+}

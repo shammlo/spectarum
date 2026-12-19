@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sign in · Spectarum Store</title>
+    <link rel="stylesheet" href="/app/assets/app.css" />
+    <script type="module" src="/app/assets/login.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>Sign in</h1>
+      <form id="login" novalidate>
+        <label for="login-email">Email</label>
+        <input id="login-email" name="email" type="email" autocomplete="username" />
+        <label for="login-password">Password</label>
+        <input id="login-password" name="password" type="password" autocomplete="current-password" />
+        <p class="alert" role="alert" hidden></p>
+        <button type="submit">Sign in</button>
+      </form>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,204 @@
+---
+title: "Cleanup"
+icon: "trash-2"
+description: "Every record a test makes is deleted afterwards. How it works, how to adjust it, and how to remove what a crashed run left."
+---
+
+Tests that create records and never delete them fill the database with junk, and sooner or later
+one test trips over another's leftovers. Spectarum deletes every record a test makes when the test
+ends, whether it passed or failed. This page explains how, what to do when the API won't delete
+something, and how to clean up after a run that crashed.
+
+<Callout icon="list-checks">
+  **In short**
+
+  - Every record a test makes is deleted when the test ends, newest first, whether it passed or not.
+  - What could not be deleted is reported, with the reason.
+  - When the API removes records another way (archive, refund), say how on the resource with `cleanup`.
+  - A crashed run's leftovers carry a marker in their values, so they can be swept later.
+</Callout>
+
+## How it works
+
+Each test has a **scope** that remembers every record it creates: through `create`, through the
+`api` client, and every [<Tooltip headline="Dependency" tip="A record another one needs first, such as the category of a product, stated with dependsOn.">dependency</Tooltip>](/glossary#dependency) made for it. When the test ends, the scope deletes them.
+
+<Frame caption="Records are deleted newest first, whether the test passed or failed">
+  <img className="diagram block dark:hidden" src="/assets/diagrams/cleanup.svg" alt="A test creates a category, then a product; when it ends the product is deleted, then the category" />
+  <img className="diagram hidden dark:block" src="/assets/diagrams/cleanup-dark.svg" alt="A test creates a category, then a product; when it ends the product is deleted, then the category" />
+</Frame>
+
+- **Newest first.** Records are deleted in the reverse order they were made, so children go before
+  their parents: a category is never refused for still having products.
+- **Then once more.** What was refused is tried again once the rest is gone. An update that moved a
+  product to a new category leaves that category deletable only after the product is deleted.
+- **Already deleted?** A successful `delete` made by the test itself takes the record off the list.
+- **How a delete is judged.** A 2xx answer is `deleted`; 404 and 410 are `already-gone`; anything
+  else (403, 409, 422, a 5xx, a network error) is `left-behind`, with the reason.
+
+Each worker also has a **session**, for what lives longer than one test: shared records
+(`shared()`) and provisioned users. The session deletes those when the worker ends, along with
+anything a crashed test never cleaned up.
+
+## Seeing what was left
+
+Leftovers are always reported, on the test:
+
+```text
+Cleanup: 1 deleted, 1 left behind
+  - orders 7: DELETE http://store.test/api/v1/orders/7 → 409 Conflict: Paid orders cannot be deleted; refund them instead.
+```
+
+By default a leftover is noted, and the test keeps its result. `strictCleanup: true` on the runner
+fails a test that leaves records behind. In a script, `report.ok` is `false` when anything was left,
+and `report.assertClean()` throws a `CleanupError`.
+
+## When `DELETE` isn't how the API removes things
+
+Give the [<Tooltip headline="Resource" tip="One kind of record your API manages at one address, such as products at /products, described once with defineResource.">resource</Tooltip>](/glossary#resource) its own `cleanup`. It gets the record's `id`, the [<Tooltip headline="Platform" tip="One API you test, named in the config's platforms: its address, its prefix and how to sign in to it.">platform</Tooltip>](/glossary#platform)'s `http` client, and
+`call` for actions:
+
+```ts
+// Records are archived, not deleted
+defineResource({ cleanup: ({ id, http }) => http.post(`/products/${id}/archive`) });
+
+// A paid order has to be refunded first
+defineResource({
+  cleanup: async ({ id, call, http }) => {
+    await call("refund", { id });
+    return http.delete(`/orders/${id}`);
+  },
+});
+```
+
+Return the response to have its status judged like a delete's. `call` returns the response whatever
+its status, so a step that doesn't apply (refunding an order that was never paid) doesn't stop the
+cleanup.
+
+When records can't be removed at all, and that's fine, say so: `cleanup: false` on the resource
+reports them as `kept`, not left behind. The other records are still deleted, and a parent the kept
+record holds on to is then reported as left behind.
+
+## Records that weren't made through the client
+
+- **Made another way**, such as by a form in a browser: adopt it, and it is deleted like the
+  client's own: `scope.api.products.adopt(id, body)`.
+- **Anything else** the test changed, such as a feature flag: register how to undo it:
+  `scope.cleanup({ label: "feature flag", remove: () => flags.reset() })`. Return a response to have
+  its status judged; otherwise only a thrown error counts as a failure.
+- **No id, or no way to delete.** A record whose response has no id, or whose resource has no
+  `delete` and no `cleanup`, is reported as `left-behind`, never silently kept.
+
+## Options
+
+In the config:
+
+```ts
+defineConfig({
+  cleanup: { onlyMarked: true, concurrency: 4 },
+  platforms: { … },
+});
+```
+
+| Option       | What it does                                                                                    | Default |
+| ------------ | ----------------------------------------------------------------------------------------------- | ------- |
+| `false`      | Keep everything tests create, dependencies too, to look at after the run. Each is reported as `kept` | delete everything |
+| `onlyMarked` | Delete a created record only when it holds a `unique()` value. One the API answered with instead, such as an upsert returning an existing record, is kept | `false` |
+| `concurrency`| How many records to delete at once, still newest first. Refused ones are retried one by one afterwards | `1` |
+
+## Sweeping what earlier runs left
+
+A run stopped before its cleanup (a crash, Ctrl-C, a cancelled CI job) leaves its records behind.
+Every value Spectarum makes carries a marker (`sp-…`), so those records can be found later. `sweep`
+reads each resource's table (else its list), a page at a time, takes every record holding such a
+value, and removes it the way its resource does: by `delete`, or its own `cleanup`.
+
+Try it with `dryRun: true` first, which only lists what it would remove:
+
+```ts
+import { resolveConfig, sweep } from "@spectarum/core";
+
+const report = await sweep(resolveConfig(config), resources, {
+  dryRun: true, // list them, remove nothing
+  olderThan: 3_600_000, // only runs that started over an hour ago
+  // already deactivated by an earlier cleanup: leave them
+  skip: (resource, row) => resource === "users" && row.status === "inactive",
+});
+console.log(report.found, report.skipped);
+```
+
+| Option      | What it does                                                                         |
+| ----------- | ------------------------------------------------------------------------------------ |
+| `dryRun`    | List the records, remove nothing                                                     |
+| `olderThan` | Only records from runs older than this many milliseconds, so a run in progress keeps its records |
+| `runId`     | Only one run's records                                                               |
+| `skip`      | Leave rows this function returns `true` for                                          |
+| `maxPages`  | The most pages read per resource (default 50)                                        |
+
+What it reports:
+
+- **`found`**: the records it found (and removed, without `dryRun`).
+- **`skipped`**: resources it couldn't sweep, and why: no list, no way to remove a record,
+  `cleanup: false`, or a path with parameters.
+- **`unread`**: pages that failed, or where `maxPages` stopped it. `report.ok` is then `false`.
+
+Pages are read until one comes back empty or the same as the last, so an API that caps the page
+size is still read to the end.
+
+## Two more tools
+
+### Waiting for the API: `eventually`
+
+Some things an API finishes later: a background job, an email, a search index. `eventually` runs a
+check until it passes, and returns its value:
+
+```ts
+import { eventually } from "@spectarum/core";
+
+const job = await eventually(
+  async () => {
+    const { body } = await api.exports.retrieve(id, { expect: 200 });
+    assert.equal(body.status, "done");
+    return body;
+  },
+  { timeoutMs: 30_000, what: "the export to finish" },
+);
+```
+
+A check passes when it neither throws nor returns `false`. Past `timeoutMs` (10 s by default) it
+throws an `EventuallyError` carrying the last try's error.
+
+### Headers for one test
+
+`scope.headers({ "x-tenant-id": tenant.id, "accept-language": "ar" })` sends these headers with
+every request the test makes from then on: its users' and its cleanup's too, after the platform's
+own. `undefined` removes one. In a [<Tooltip headline="Suite" tip="Which tests to generate. crudSuite turns a resource into tests of its operations; on the web, formSuite, tableSuite and detailSuite turn a spec into tests.">suite</Tooltip>](/glossary#suite) case, it's `context.headers(…)`.
+
+### Response times
+
+`session.latency.summary()` gives the p50, p95 and slowest time per operation (`products.create`)
+from what a session's tests sent, cleanup not counted; `formatLatency(rows)` prints it as a table.
+The runners print it for the whole run with `latency: true`.
+
+## Underneath: sessions
+
+The runners create sessions for you. In a script of your own, this is what they do:
+
+```ts
+import { createSession, resolveConfig } from "@spectarum/core";
+
+const session = createSession(resolveConfig(config), { categories, products }); // one per worker
+
+const test = session.test(); // one per test
+const category = await test.api.categories.create({ name: test.run.unique("cat") }, { expect: 201 });
+await test.api.products.create({ categoryId: category.body.id, ...product }, { expect: 201 });
+const report = await test.close(); // deletes the product, then the category
+
+await session.close(); // the worker's records, and anything a crashed test never closed
+```
+
+`session.test({ headers })` sets a test's headers from the start.
+
+<Card title="How do I… run and clean up" icon="circle-question-mark" href="/how-to/run-and-clean-up">
+  Short answers to the questions this page raises.
+</Card>

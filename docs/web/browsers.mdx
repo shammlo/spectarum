@@ -1,0 +1,41 @@
+---
+title: "Browsers, clocks and mocks"
+icon: "globe"
+description: "Run the same cases on a phone, right to left or in another time zone, with a fixed clock and mocked requests."
+---
+
+Every form, table and detail [<Tooltip headline="Suite" tip="Which tests to generate. crudSuite turns a resource into tests of its operations; on the web, formSuite, tableSuite and detailSuite turn a spec into tests.">suite</Tooltip>](/glossary#suite) takes the same options for the browser its cases run in: its
+size, language and time zone; several browsers at once; a fixed clock; and requests answered
+without your server.
+
+## The options
+
+```ts
+formSuite(staffForm, {
+  browser: { timezone: "Asia/Baghdad" }, // also viewport, locale, colorScheme, mobile
+  matrix: ["mobile", "rtl"], // every case once per browser, each a suite of its own
+  clock: { time: "2026-03-01T09:00:00Z" }, // the page's clock starts here
+  mock: {
+    "GET /api/roles": { body: [] }, // the empty state
+    "GET /api/stats": { status: 500 }, // an error state
+    "GET /api/reports/*": { body: { rows: [] }, delayMs: 3000 }, // a slow answer
+  },
+});
+```
+
+```
+staff form › mobile › submits a valid form
+staff form › rtl › submits a valid form
+```
+
+- **`browser`** and **`matrix`** are applied by `register()` with `test.use`, so each case gets a
+  context with those settings. Presets: `mobile` (390×844, touch), `tablet`, `desktop`, `rtl`
+  (locale `ar`) and `dark`. Name your own: `matrix: { "small phone": { viewport: { width: 320,
+  height: 568 } } }`.
+- **`clock`** installs Playwright's clock before the page loads, so dates, countdowns and "x minutes
+  ago" show the same on every run.
+- **`mock`** answers matching requests without the server: `"METHOD /path"`, with `*` within a
+  path segment, `**` across them, and `*` for any method. An answer takes `status` (200), `body`
+  (JSON unless a string), `headers`, `delayMs` and `abort: true` (a network error). Mocks are added
+  after `beforeOpen`, so they win over routes it adds. `mockRoutes(page, mocks)` does the same in a
+  test of your own.

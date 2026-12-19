@@ -1,0 +1,223 @@
+---
+title: "QA walkthrough: actions and suites"
+sidebarTitle: "Actions and suites"
+icon: "zap"
+description: "Part 2: endpoints beyond create, read, update and delete, and saying what to test."
+---
+
+import { WalkthroughNext, WalkthroughParts } from "/snippets/walkthrough.jsx";
+
+<WalkthroughParts part={2} />
+
+The code is the
+[`examples/demo-qa`](https://github.com/shammlo/spectarum/tree/main/examples/demo-qa) project; every
+snippet that names its file is an excerpt of that file, checked by `pnpm lint`.
+
+## 4. Actions: endpoints beyond create, read, update and delete
+
+Publish a product, pay an order, change a password: each is defined **once**, in a `.actions.ts` file
+next to its [<Tooltip headline="Resource" tip="One kind of record your API manages at one address, such as products at /products, described once with defineResource.">resource</Tooltip>](/glossary#resource). One definition holds both the call and how to prove it worked:
+
+```ts api/admin/products/products.actions.ts
+import { defineAction, self } from "@spectarum/core";
+import { Product, products } from "./products.resource.ts";
+
+/** A draft goes on sale. */
+export const publish = defineAction(products, "publish", {
+  endpoint: "POST /:id/publish", // relative to /products; :id is filled for you
+  response: Product, // checked on every call
+  permission: "products.change",
+  tests: {
+    // Each test gets a fresh product (`record`), created with its category, deleted afterwards.
+    "publishes a draft": async ({ send, client, assert, record: product }) => {
+      const published = await send({}, { expect: 200 });
+      assert.equal(published.body.status, "published");
+      // Prove it was stored, not just echoed back.
+      const stored = await client(products).retrieve(product.id, { expect: 200 });
+      assert.equal(stored.body.status, "published");
+    },
+    "cannot publish twice": async ({ send }) => {
+      await send({}, { expect: 200 });
+      await send({}, { expect: 409 });
+    },
+  },
+});
+
+/** A published product leaves the shop. */
+export const archive = defineAction(products, "archive", {
+  endpoint: "POST /:id/archive",
+  response: Product,
+  permission: "products.change",
+  // Only a published product can be archived: say how to get one. `id` is the record.
+  dependsOn: {
+    id: async ({ create, call }) => {
+      const product = await create(products);
+      return (await call(publish, { id: product.id }, { expect: 200 })).body;
+    },
+  },
+  tests: {
+    "archives a published product": async ({ send, assert }) => {
+      const archived = await send({}, { expect: 200 });
+      assert.equal(archived.body.status, "archived");
+    },
+    "cannot archive a draft": {
+      dependsOn: { id: self }, // this one needs a plain draft: a new one
+      run: async ({ send }) => {
+        await send({}, { expect: 409 });
+      },
+    },
+  },
+});
+```
+
+What each option is for:
+
+| Option       | Use it for                                                                      |
+| ------------ | ------------------------------------------------------------------------------- |
+| `endpoint`   | Method and path. `:id` and the resource's own params are filled from the record |
+| `body`       | What it accepts. Bodies are generated from it, with one invalid case per rule   |
+| `response`   | What a success returns. Checked every time anyone calls the action              |
+| `permission` | What a user needs. Used when the suite checks permissions                       |
+| `dependsOn`  | What its tests need; `id` is the record they start from (default: a new one)    |
+| `sample`     | A valid body when one cannot be generated, e.g. a role that must exist          |
+| `invalid`    | Requests it must reject besides the ones from `body`                            |
+| `tests`      | How to prove it worked, by title                                                |
+
+A test gets one object. Take what it needs from it:
+
+- **`record`** is the record the test acts on.
+- **`createdWith`** is the payload that created it, so a write-only field such as a password is
+  known.
+- **`send(input?, options?)`** calls this action on the record. The body defaults to a valid one,
+  so give only what the test is about: `send({ body: { password: "short" } }, { expect: 422 })`.
+- **`sample()`** returns that valid body, to send it and check what it did.
+- **`call(otherAction, { id })`** calls any other action, e.g. pay before refund.
+- **`as(...)`** acts as another user: `as(["products.view"])`, or `as({ email, password })` to sign
+  in as one, and `signsIn()` says whether that works.
+
+An action with a body works the same way. Here is the staff password change:
+
+```ts api/admin/staff/staff.actions.ts
+export const changePassword = defineAction(staff, "changePassword", {
+  endpoint: "POST /:id/change-password",
+  body: zod.object({ password: zod.string().min(8) }), // → "rejects password of 7 characters"
+  response: StaffDetail,
+  permission: "staff.change_password",
+  tests: {
+    // `createdWith` is what created the member, so its first password is known.
+    "only the new password signs in": async ({ send, as, assert, record, createdWith }) => {
+      await send({ body: { password: "N3w-passw0rd!" } }, { expect: 200 });
+      const now = await as({ email: record.email, password: "N3w-passw0rd!" });
+      assert.ok(await now.signsIn(), "the new password signs in");
+      const before = await as({ email: record.email, password: createdWith.password });
+      assert.ok(!(await before.signsIn()), "the old password no longer signs in");
+    },
+  },
+});
+```
+
+## 5. Say what to test
+
+```ts api/admin/products/products.suite.ts
+import { crudSuite } from "@spectarum/core";
+import { archive, publish } from "./products.actions.ts";
+import { products } from "./products.resource.ts";
+
+export default crudSuite(products, {
+  title: "Products",
+  actions: [publish, archive],
+  unauthenticated: true,
+  permissions: { operations: ["create", "delete", "publish"] },
+});
+```
+
+Every operation the resource has is tested; set one to `false` to leave it out (`patch: false`), or
+to an object to change how it is tested (`update: { change: { name: "Renamed" } }`). Those six lines
+give 55 tests. The tag after each says what kind of test it is (see [Run it](/qa-walkthrough/runs-and-failures#7-run-it)):
+
+```
+Products › create › creates a record                          @happy
+Products › create › rejects missing name                      @validation
+Products › create › rejects blank name                        @validation
+Products › create › rejects name of 151 characters            @validation
+Products › create › rejects missing sku                       @validation
+Products › create › rejects sku of "!!!"                      @validation
+Products › create › rejects duplicate sku                     @validation
+Products › create › rejects missing price                     @validation
+Products › create › rejects price of -1                       @validation
+Products › create › rejects stock of -1                       @validation
+Products › create › rejects missing categoryId                @validation
+Products › create › rejects unknown categoryId                @validation
+Products › create › rejects an empty body [PROD-IV-01]        @validation
+Products › retrieve › returns the record                      @happy
+Products › retrieve › answers 404 for a missing record        @validation
+Products › table › includes the record                         @happy
+Products › table › searches by name                            @list
+Products › table › searches by sku                             @list
+Products › table › filters by status                           @list
+Products › table › filters by categoryId                       @list
+Products › table › orders by price, both ways                  @list
+Products › table › orders by name, both ways                   @list
+Products › table › orders by createdAt, both ways              @list
+Products › table › is ordered by id without an ordering        @list
+Products › table › pages through results                       @list
+Products › table › rejects ordering by an unknown field        @validation
+Products › table › rejects a page past the end                 @validation
+Products › table › rejects a filter value of the wrong type    @validation
+Products › table › combines search, filters and ordering       @list
+Products › update › replaces the record                       @happy
+Products › update › rejects unknown categoryId                @validation
+Products › update › answers 404 for a missing record          @validation
+Products › patch › changes the record                         @happy
+Products › patch › answers 404 for a missing record           @validation
+Products › delete › removes the record                        @happy
+Products › delete › answers 404 for a missing record          @validation
+Products › actions › publish › publishes a draft              @happy
+Products › actions › publish › cannot publish twice           @happy
+Products › actions › archive › archives a published product   @happy
+Products › actions › archive › cannot archive a draft         @happy
+Products › unauthenticated › rejects create without credentials     @access
+…                                                                   (one per operation and action)
+Products › permissions › create allowed with only [products.add, categories.view]   @access
+Products › permissions › create denied without products.add                        @access
+Products › permissions › create denied without categories.view                     @access
+Products › permissions › delete allowed with only [products.delete]                @access
+Products › permissions › delete denied without products.delete                     @access
+Products › permissions › publish allowed with only [products.change]               @access
+Products › permissions › publish denied without products.change                    @access
+```
+
+What the generated tests check:
+
+- **creates a record:** 200 or 201, the fields sent come back, and a read-back shows they were
+  stored. Numbers and dates may differ in notation (`10.5` and `"10.50"`) unless the config's
+  `assert.lenient` says otherwise.
+- **rejects …:** sends a valid payload with one thing wrong, then checks the status and that the
+  error names that field, by kind (`required`, `too_long`…). The same case passes on Django, Laravel
+  or Express. `rejects duplicate sku` first creates a product with that sku; `rejects unknown
+  categoryId` sends an id no category has.
+- **answers 404 for a missing record:** retrieve, update, patch and delete on an id no record has
+  (with a valid body, so only the id is wrong). For UUID ids give one: `retrieve: { notFound: { id:
+  "00000000-0000-0000-0000-000000000000" } }`; `notFound: false` leaves it out.
+- **list:** each case creates its own records, so other data in the database never breaks it.
+- **permissions:** "allowed with only P" uses a user with exactly P. "Denied without P" uses a user
+  with every permission except P, which catches an endpoint that checks the wrong permission.
+- **Every test** makes its own data and deletes it afterwards, even when tests run in parallel and
+  even when they fail.
+
+Then the module's spec file turns it into Playwright tests: `register` is what `.run()` was in a
+hand-built [<Tooltip headline="Suite" tip="Which tests to generate. crudSuite turns a resource into tests of its operations; on the web, formSuite, tableSuite and detailSuite turn a spec into tests.">suite</Tooltip>](/glossary#suite) builder. Register each suite in one spec only, or its tests run twice.
+
+```ts api/admin/products/products.spec.ts
+import { expect, register, test } from "@spectarum/playwright";
+import productsSuite from "./products.suite.ts";
+
+register({ products: productsSuite });
+// Hand-written product tests go here too: the trash and the CSV import.
+```
+
+On a project with one runner, the suite can be written inline instead of in its own file:
+`register({ products: crudSuite(products, { … }) })`. demo-qa keeps suites in `.suite.ts` files
+only because its `vitest/` folders run the same ones on Vitest.
+
+<WalkthroughNext part={2} />

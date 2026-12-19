@@ -1,0 +1,151 @@
+---
+title: "Running in CI"
+icon: "git-branch"
+description: "A GitHub Actions workflow for Spectarum suites: secrets, quick checks on pull requests, everything nightly, shards and reports."
+---
+
+Spectarum [<Tooltip headline="Suite" tip="Which tests to generate. crudSuite turns a resource into tests of its operations; on the web, formSuite, tableSuite and detailSuite turn a spec into tests.">suites</Tooltip>](/glossary#suite) run in CI like any Playwright or Vitest tests. This page builds a GitHub Actions
+workflow step by step; other CI systems need the same pieces.
+
+## What CI needs
+
+- **The API's address and test accounts**, as secrets. The config reads them with `env(…)`, so
+  nothing secret is in the repository.
+- **An API to test against**: a staging environment, or one the job starts itself.
+- **A browser only for web tests.** API suites need none, so skip `playwright install` for them.
+
+## A first workflow
+
+```yaml .github/workflows/api-tests.yml
+name: API tests
+
+on:
+  pull_request:
+  schedule:
+    - cron: "0 2 * * *" # every night at 02:00 UTC
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    env:
+      API_URL: ${{ vars.STAGING_API_URL }}
+      API_EMAIL: ${{ secrets.QA_EMAIL }}
+      API_PASSWORD: ${{ secrets.QA_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright test
+```
+
+Add `QA_EMAIL` and `QA_PASSWORD` under the repository's **Settings → Secrets and variables →
+Actions**, and `STAGING_API_URL` as a variable. Spectarum masks the password in every log and
+report; GitHub masks secrets in its own logs too.
+
+With Vitest, the last step is `npx vitest run`.
+
+## Quick checks on pull requests, everything at night
+
+Every generated test carries a tag for what it proves: `happy` (an operation works), `validation`
+(a request the API must refuse), `list` (search, filters, sorting, pages) and `access`
+(permissions and sign-in). A pull request can run only the happy paths, which is about one test per
+operation, and the nightly run everything:
+
+```yaml
+      - name: Happy paths on pull requests, everything at night
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            npx playwright test --grep @happy
+          else
+            npx playwright test
+          fi
+```
+
+With Vitest: `npx vitest run --tags-filter happy`.
+
+## Splitting the run across machines
+
+For a large suite, Playwright's `--shard` splits the tests between jobs. Set `SPECTARUM_RUN_ID`
+the same on every shard, so they count as one run: records they make carry the same run id, and a
+`sweep` or a leftover check sees one run, not four.
+
+```yaml
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      API_URL: ${{ vars.STAGING_API_URL }}
+      API_EMAIL: ${{ secrets.QA_EMAIL }}
+      API_PASSWORD: ${{ secrets.QA_PASSWORD }}
+      SPECTARUM_RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright test --shard=${{ matrix.shard }}/4
+```
+
+A run id is letters, digits, `-`, `_` and `.`, starting with a letter or digit.
+
+If logins use `share: "run"` (one login for all workers), the token waits in a private file until
+the run ends. When you set `SPECTARUM_RUN_ID` yourself, end the run yourself in a last step:
+
+```yaml
+      - name: Remove the shared login
+        if: always()
+        run: node -e "import('@spectarum/core/node').then((m) => m.clearSharedTokens())"
+```
+
+## Reports
+
+A failed Playwright test carries a `spectarum: requests` attachment: every request it sent, with
+the answers, secrets masked. Keep the HTML report as an artifact to read it:
+
+```yaml
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report-${{ matrix.shard || 'all' }}
+          path: playwright-report/
+```
+
+Spectarum keeps its own requests out of Playwright traces, since a trace keeps each request whole,
+credentials included, and traces end up in artifacts like this one. Leave `traceRequests` off in CI.
+
+## Web tests
+
+Form, table and detail page suites need a browser. Install only the one you use:
+
+```yaml
+      - run: npx playwright install --with-deps chromium
+```
+
+Starting the app, keeping screenshots and visual baselines are in
+[Web: Running in CI](/web/ci).
+
+## Leftovers after a crash
+
+A cancelled job can stop before its cleanup. A scheduled job can remove what earlier runs left,
+with [`sweep`](/guides/cleanup#sweeping-what-earlier-runs-left): run it once with `dryRun: true`
+to see what it would remove, and keep `olderThan` so it never touches a run still in progress.
+
+## Safety
+
+- Set `allowedHosts` in the config, so a wrong variable can't point the run at production.
+- Against an environment nothing may change, set `readOnly: true` on the [<Tooltip headline="Platform" tip="One API you test, named in the config's platforms: its address, its prefix and how to sign in to it.">platform</Tooltip>](/glossary#platform): only GET, HEAD
+  and OPTIONS are sent.
+- Use test accounts with only the permissions the suites need.
+
+<Card title="How do I… run and clean up" icon="circle-question-mark" href="/how-to/run-and-clean-up">
+  Short answers to the questions this page raises.
+</Card>

@@ -1,0 +1,132 @@
+---
+title: "Finding fields"
+icon: "scan-search"
+description: "How Spectarum finds a field and its error, and what to do when it can't: labels, locate, error places, and pages that load late."
+---
+
+import { ErrorOutput } from "/snippets/test-output.jsx";
+
+Spectarum finds a field the way a person does: by its label. Most forms need nothing more. This
+page is for the rest: a label that differs from the field's key, a UI kit that hides the real
+control, an error shown somewhere unusual, a page that renders late.
+
+## How a field is found
+
+For each field, Spectarum tries these in order, and takes the first that finds exactly one element:
+
+1. **`data-spectarum-field="<key>"`** on the control (or on a radio group).
+2. **Its label**: the key in words (`firstName` → "First name"), or the field's `label`. The match
+   ignores case, extra spaces, and a trailing `*` or "(required)".
+3. **Its role and name**: a textbox, combobox, checkbox… with that accessible name.
+
+<Frame caption="How a field is found">
+  <img className="diagram block dark:hidden" src="/assets/diagrams/find-field.svg" alt="The field is looked for by data-spectarum-field, then by its label, then by its role and name; the first way that finds one element wins" />
+  <img className="diagram hidden dark:block" src="/assets/diagrams/find-field-dark.svg" alt="The field is looked for by data-spectarum-field, then by its label, then by its role and name; the first way that finds one element wins" />
+</Frame>
+
+When several elements match, the one that is visible is taken. When none does, the test fails and
+lists each way it searched, and what each found:
+
+<ErrorOutput>{`FormError: signup form › nickname: not found within 5000 ms. Tried:
+\x20\x20- locator("[data-spectarum-field=\\"nickname\\"]"): nothing
+\x20\x20- getByLabel(/^\\s*Nickname\\s*(?:\\*|\\(required\\))?\\s*$/i): nothing
+\x20\x20- getByRole("textbox", { name: /^\\s*Nickname\\s*(?:\\*|\\(required\\))?\\s*$/i }): nothing`}</ErrorOutput>
+
+Usually the fix is the field's `label`, or `locate` when the page has no usable label.
+
+## How its error is found
+
+After a test breaks a rule, it looks for the field's error in three places, in order:
+
+1. An element marked **`data-spectarum-error="<key>"`**.
+2. **ARIA**: the element the field's `aria-errormessage`, else `aria-describedby`, points to,
+   when the field is `aria-invalid`. When nothing is linked, a `role="alert"` inside the field's
+   wrapper, as shadcn/ui's `FieldError` renders it.
+3. **The browser's own validation** (`required`, `minLength`… on the input), read from the field's
+   validity state: `valueMissing`, `tooShort`. Its text is in the user's language, so only your
+   app's own messages are compared as text.
+
+`error` on a field replaces these, and `container` names the element around a field where its
+error shows.
+
+## Field options
+
+Most fields need nothing more than a builder and its rules. Options are for when the defaults don't
+find the field, or filling it takes something special. Every option is optional; the defaults follow the standards (labels, ARIA), so most fields need
+none.
+
+```ts
+firstName: text({
+  label: "First Name",                                     // its accessible name
+  locate: { role: "textbox", name: "First Name *" },       // how to find it, replacing the rules
+  container: ".v-input",                                   // the element around it and its messages
+  error: ".v-messages__message",                           // where its error shows
+  message: /Field is required!|validation\./i,             // the error text, for every constraint
+  faker: "person.firstName",                               // a seeded faker value
+  input: "type",                                           // press each key (masked inputs)
+  clear: false,                                            // do not clear it first
+  beforeFill: async (field) => { /* … */ },
+  afterFill: async (field) => { await field.press("Tab"); },
+  timeout: 8000,
+  cases: { except: ["maxLength"] },                        // or false, or { only: [...] }
+}).required().maxLength(50),
+```
+
+| Option                      | What it does                                                                                |
+| --------------------------- | ------------------------------------------------------------------------------------------- |
+| `label`                     | Its label text (or a RegExp). Defaults to the key in words: `firstName` → "First name"      |
+| `locate`                    | How to find it: a CSS selector, a locate, a function, or a list tried in order              |
+| `container`                 | The element around the field, where its error is looked for                                 |
+| `error`                     | Where its error shows, like `locate`                                                        |
+| `message`                   | The error text every constraint should show, unless the constraint gives its own            |
+| `value`                     | A fixed value, or a function (sync or async) that makes one                                 |
+| `faker`, `unique`           | Text and number fields: a faker generator (typed, loaded for you), or a run-unique value    |
+| `fill`                      | Fills the control itself, for widgets nothing standard can fill                             |
+| `input`, `clear`            | `"type"` to press each key; `clear: false` to keep what is there                            |
+| `beforeFill`, `afterFill`   | Run around filling, e.g. wait for something or press Tab                                    |
+| `timeout`                   | Milliseconds to wait for this field                                                         |
+| `cases`                     | Which constraints give invalid cases                                                        |
+| `property`                  | The resource property it sets, when its key differs: `category` sets `categoryId`           |
+| `optionLabel`               | Choice fields: the option's text for a record, `(category) => category.name`                |
+| `open`, `listbox`, `option` | Choice fields in kits without ARIA: what to click, the popup, and one option's CSS selector |
+
+A **locate** finds an element the way Playwright does, as data: `{ role, name }`, `{ label }`,
+`{ placeholder }`, `{ testId }`, `{ text }`, `{ title }`, `{ altText }`, `{ selector }` or
+`{ attribute, value }`, each with `nth`, `exact` and `within`. A function gets the form (a
+Playwright locator) and returns the element: `(form) => form.locator(".v-select").nth(1)`.
+
+## Pages that load late
+
+Spectarum waits for each thing it acts on, up to its `timeout`. For a page that renders late (an app's
+first load, a table filled after a request), say what shows once it has loaded: `ready`, on a form,
+table or detail [<Tooltip headline="Spec" tip="A description of one web page, as plain data: a form's fields and rules (formSpec), a data table's columns (tableSpec), or a record's values (detailSpec).">spec</Tooltip>](/glossary#spec). It is waited for after the page opens and before anything else. On a table or
+detail page, a refused user's refusal counts as ready too.
+
+`readyResponse` waits for a request the page sends as it loads instead, or as well: its path
+(`"/users"`) or `{ method, path }`, any status. It is watched from before the page opens, so a
+request sent at once is not missed.
+
+```ts
+tableSpec({ url: "/users", resource: users, ready: "table tbody tr" /* … */ });
+formSpec({ url: "/users/new", ready: { role: "heading", name: "Add user" } /* … */ });
+```
+
+## Marking a page for tests
+
+Pages need no special markup, but a few attributes make tests independent of labels:
+
+| Attribute                     | On                                     |
+| ----------------------------- | -------------------------------------- |
+| `data-spectarum-field="name"` | the control (or a radio group)         |
+| `data-spectarum-error="name"` | the element that shows its error       |
+| `data-spectarum-submit`       | the submit button                      |
+| `data-spectarum-success`      | what appears when the form is accepted |
+
+Without them a field is found by its label, then by its role and accessible name; its error is read
+from `aria-invalid` with `aria-errormessage` or `aria-describedby`, then from the control's native
+validity. Errors are only ever read from the field under test, or inside its `container`.
+`fieldStrategies`, `errorStrategies` and `submitStrategies` return these rules as data, in order.
+
+<Card title="How do I… forms" icon="circle-question-mark" href="/how-to/web">
+  Short answers to the questions this page raises.
+</Card>

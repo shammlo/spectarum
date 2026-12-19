@@ -1,0 +1,175 @@
+---
+title: "A whole page: staff"
+icon: "file-text"
+description: "One admin page tested end to end: its data table, add and edit dialogs, and detail page, from the demo-qa example."
+---
+
+<Note>
+  This page continues [Your first table and detail page](/web/first-table), which sets up the
+  [<Tooltip headline="Resource" tip="One kind of record your API manages at one address, such as products at /products, described once with defineResource.">resource</Tooltip>](/glossary#resource), `spectarum()`, `signIn` and `access` it uses. Here the same staff page gets the rest:
+  its role column, the add and edit dialogs, and all four [<Tooltip headline="Suite" tip="Which tests to generate. crudSuite turns a resource into tests of its operations; on the web, formSuite, tableSuite and detailSuite turn a spec into tests.">suites</Tooltip>](/glossary#suite) together.
+</Note>
+
+This page walks through one real module of
+[`examples/demo-qa`](https://github.com/shammlo/spectarum/tree/main/examples/demo-qa): the
+**staff** page of a demo admin app. It is the usual list page of an admin app: a data table with a
+search box and filters, Add and Edit in a dialog, Delete behind a confirm dialog, a detail page per
+member, and buttons shown only to users allowed to use them.
+
+Four [<Tooltip headline="Spec" tip="A description of one web page, as plain data: a form's fields and rules (formSpec), a data table's columns (tableSpec), or a record's values (detailSpec).">specs</Tooltip>](/glossary#spec) and one test file cover all of it. CI runs this code, and the lint checks that every
+block here is an excerpt of it.
+
+## Signing in, once for every page
+
+Every spec needs a signed-in browser. The demo app keeps its token in `sessionStorage`, so one
+`signIn` serves every suite:
+
+```ts web/sign-in.ts
+import type { SuiteSignIn } from "@spectarum/playwright/forms";
+
+/**
+ * How form suites sign the browser in: through the API, with the token stored where the demo app
+ * keeps it. Every page's spec uses it.
+ */
+export const signIn: SuiteSignIn = { storage: "sessionStorage", key: "spectarum-demo-token" };
+```
+
+## The table
+
+What the table can search, filter, sort and page isn't here: it comes from the `staff` resource's
+`table`, so the page is tested against the API's own promises. The spec says how the page shows
+it:
+
+```ts web/staff/staff.pages.ts
+const status = (member: { status?: unknown }) =>
+  member.status === "active" ? "Active" : "Suspended";
+
+export const staffTable = tableSpec({
+  url: "/app/staff",
+  resource: staff,
+  row: "email",
+  columns: {
+    name: "Name",
+    email: "Email",
+    roleId: { label: "Role", text: roleName as never },
+    status: { label: "Status", text: status },
+    createdAt: { label: "Created", text: (member) => String(member.createdAt).slice(0, 10) },
+  },
+  filters: {
+    status: select({ label: "Status" }),
+    roleId: select({ label: "Role", optionLabel: (role) => String(role.name) }),
+  },
+  detail: "/app/staff/:id",
+  delete: { success: { text: "Staff member deleted." } },
+  permissions: { "Add staff": "staff.add", Edit: "staff.change", Delete: "staff.delete" },
+  denied: { text: /do not have permission/ },
+});
+```
+
+- **`row: "email"`**: a test finds its record's row by the email, which is unique.
+- **`columns`**: each column by its header, and what the cell shows when it isn't the raw value: a
+  status in words, a role by its name (read through the API), a date without its time.
+- **`filters`**: the controls for the resource's filters. Each option is picked by the record's
+  value, or by `optionLabel` (the role's name).
+- **`detail`**, **`delete`**, **`permissions`** and **`denied`**: the row link, the Delete button
+  and its confirm dialog, which permission shows each button, and what a user without
+  `staff.view` sees.
+
+## The detail page
+
+```ts web/staff/staff.pages.ts
+export const staffDetail = detailSpec({
+  url: "/app/staff/:id",
+  resource: staff,
+  values: {
+    name: "Name",
+    email: "Email",
+    role: { label: "Role", text: (member) => String((member.role as { name: string }).name) },
+    status: { label: "Status", text: status },
+  },
+  denied: { text: /do not have permission/ },
+});
+```
+
+## The add and edit dialogs
+
+Both forms open in the same dialog: Add from the page's button, Edit from a row's. Their rules come
+from the resource's `create.body`, so the fields only say how to find each one:
+
+```ts web/staff/staff.pages.ts
+const profile = {
+  name: text(),
+  email: email(),
+  roleId: select({ label: "Role", optionLabel: (role) => String(role.name) }),
+};
+
+/** "Add staff" opens the form in a dialog. */
+export const staffAddForm = formSpec({
+  name: "staff add form",
+  url: "/app/staff",
+  open: { name: "Add staff" },
+  resource: staff,
+  fields: { ...profile, password: password() },
+  submit: { name: "Save" },
+  success: { text: "Staff member added." },
+});
+
+/** A row's "Edit" opens the same dialog for that member, without the password. */
+export const staffEditForm = formSpec({
+  name: "staff edit form",
+  url: "/app/staff",
+  open: { name: "Edit", row: "email", ...(rowMenu && { menu: rowMenu }) },
+  resource: staff,
+  fields: profile,
+  submit: { name: "Save" },
+  success: { text: "Staff member updated." },
+});
+```
+
+- **`open: { name: "Add staff" }`** clicks that button once the page is open, and the form is then
+  the dialog.
+- **`open: { name: "Edit", row: "email" }`** makes a member through the API for each test, finds
+  their row by email (searching for it if it's on another page), and clicks Edit there. In the
+  React app, Edit is an item of the row's "Actions" menu. `rowMenu` is `"Actions"` when
+  `DEMO_WEB_KIT` is `react` (playwright.react.config.ts sets it), and `menu: rowMenu` opens that
+  menu first.
+- **`resource: staff`** makes each test's values through the API, and deletes what the form
+  creates.
+
+## The tests
+
+```ts web/staff/staff.spec.ts
+import { register } from "@spectarum/playwright";
+import { detailSuite, formSuite, tableSuite } from "@spectarum/playwright/forms";
+import { signIn } from "../sign-in.ts";
+import { staffAddForm, staffDetail, staffEditForm, staffTable } from "./staff.pages.ts";
+
+// The whole staff page in the browser: the data table, the add and edit dialogs and the detail
+// page, on records each case creates through the API and deletes afterwards.
+register([
+  tableSuite(staffTable, { signIn, tags: ["pages"], a11y: true }),
+  detailSuite(staffDetail, { signIn, tags: ["pages"], a11y: true }),
+  formSuite(staffAddForm, { signIn, tags: ["forms"], a11y: true }),
+  formSuite(staffEditForm, {
+    signIn,
+    tags: ["forms"],
+    a11y: true,
+    skip: { "rejects missing roleId": "a member always has a role; the dialog cannot clear it" },
+  }),
+]);
+```
+
+`a11y: true` adds an [accessibility check](/web/accessibility-and-visual) of each page and dialog.
+That file tests the table's search, filters, sorting, pages, row link, delete
+and cancel, each button with and without its permission, the refused user; the detail page's values
+and refusal; and each dialog's valid submission and one test per rule. Every test makes its own
+records and deletes them, so they all run in parallel.
+
+The edit form skips one generated case, with the reason: a member always has a role, and the dialog
+can't clear it.
+
+## Run it
+
+```bash
+pnpm --filter @spectarum-examples/demo-qa qa:web
+```

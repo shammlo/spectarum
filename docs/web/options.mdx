@@ -1,0 +1,476 @@
+---
+title: "Web options"
+icon: "sliders-horizontal"
+description: "Every option of formSpec, tableSpec, detailSpec and their suites, with defaults, and the helpers for tests of your own."
+---
+
+Each section lists one object's options: its type, its default when left out, and whether it is required. Follow the links for examples. Field options (`label`,
+`locate`, `error`…) are in [Finding fields](/web/finding-fields#field-options), and `openForm`'s in
+[Form suites](/web/forms-on-playwright#the-form-in-your-own-test). Every export's signature and
+types are in the package reference: [@spectarum/ui](/reference/packages/ui) for [<Tooltip headline="Spec" tip="A description of one web page, as plain data: a form's fields and rules (formSpec), a data table's columns (tableSpec), or a record's values (detailSpec).">specs</Tooltip>](/glossary#spec) and fields,
+[@spectarum/playwright](/reference/packages/playwright) for [<Tooltip headline="Suite" tip="Which tests to generate. crudSuite turns a resource into tests of its operations; on the web, formSuite, tableSuite and detailSuite turn a spec into tests.">suites</Tooltip>](/glossary#suite) and helpers.
+
+## `formSpec`
+
+<ResponseField name="fields" type="object" required>
+  The fields, in the order they are filled.
+</ResponseField>
+
+<ResponseField name="url" type="string">
+  Where the form is, relative to `baseURL`
+</ResponseField>
+
+<ResponseField name="name" type="string">
+  The form's name in test titles. **Default:** from the URL: /app/signup → "signup form".
+</ResponseField>
+
+<ResponseField name="submit" type="SubmitSpec">
+  The button that sends it. See [Submit and success](/web/forms#submit-and-success). **Default:** data-spectarum-submit, then the form's submit button.
+
+  <Expandable title="properties">
+    <ResponseField name="name" type="string | RegExp">The button's accessible name: `"Create account"`</ResponseField>
+    <ResponseField name="locate" type="Where">Any other way to find it</ResponseField>
+    <ResponseField name="press" type="string">A key to press instead of clicking: `"Enter"`</ResponseField>
+    <ResponseField name="timeout" type="number">How long to wait for it, in milliseconds</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="success" type="SuccessSpec" default="data-spectarum-success">
+  How to tell it was accepted. Give one sign or several. See [Submit and success](/web/forms#submit-and-success).
+
+  <Expandable title="properties">
+    <ResponseField name="url" type="string | RegExp">The page moves to this address</ResponseField>
+    <ResponseField name="text" type="string | RegExp">This text shows: `"Added successfully"`</ResponseField>
+    <ResponseField name="element" type="Where">An element appears: a CSS selector, such as `".toast-success"`, or a locate</ResponseField>
+    <ResponseField name="gone" type="Where">This disappears, such as the dialog: `{ role: "dialog" }`</ResponseField>
+    <ResponseField name="response" type="ResponseSpec">The form's request answers: `{ method: "POST", path: "/api/users", status: 201 }`</ResponseField>
+    <ResponseField name="check" type="function">Anything else: `async (form) => { … }`, throws if not accepted</ResponseField>
+    <ResponseField name="logic" type="&quot;and&quot; | &quot;or&quot;" default="and">Every sign must show, or one is enough</ResponseField>
+    <ResponseField name="timeout" type="number">How long to wait, in milliseconds</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="resource" type="Resource">
+  The API resource it creates or edits: rules and values from the API. See [Forms and the API](/web/forms-and-the-api)
+</ResponseField>
+
+<ResponseField name="open" type="OpenSpec">
+  A form behind a button: `{ name: "Add" }`, or from a row: `{ name: "Edit", row: "email" }`. See [Forms in dialogs](/web/selects-files-dialogs#forms-in-dialogs).
+
+  <Expandable title="properties">
+    <ResponseField name="name" type="string | RegExp">The button's accessible name: `"Add staff"`</ResponseField>
+    <ResponseField name="row" type="string">For an edit form opened from a table row: the record field that finds the row, `"email"`. Each case creates the record through the API first</ResponseField>
+    <ResponseField name="menu" type="string | RegExp">The row menu the button is in, by the name of the button that opens it: `"Actions"`</ResponseField>
+    <ResponseField name="locate" type="Where">Any other way to find the button</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="scope" type="string | Locate" default="the dialog, with open">
+  The form, for pages with more than one
+</ResponseField>
+
+<ResponseField name="ready" type="Where">
+  What shows once the page has loaded
+</ResponseField>
+
+<ResponseField name="readyResponse" type="string | ResponseSpec">
+  A request the page sends as it loads, waited for
+</ResponseField>
+
+<ResponseField name="timeout" type="number" default="5000">
+  How long to wait for each field, in milliseconds
+</ResponseField>
+
+## `formSuite`
+
+`formSuite(spec, options?)`. See [Form suites](/web/forms-on-playwright#a-suite-per-form).
+
+<ResponseField name="title" type="string">
+  The suite's title, before each case's. **Default:** the spec's name: "product form".
+</ResponseField>
+
+<ResponseField name="cases" type="array">
+  Your own cases: `{ title, set, error? }`, or `{ title, run }`
+</ResponseField>
+
+<ResponseField name="fields" type="string[]" default="every field">
+  Invalid cases only for these fields, or none for these
+</ResponseField>
+
+<ResponseField name="except" type="string[]" default="every field">
+  Invalid cases only for these fields, or none for these
+</ResponseField>
+
+<ResponseField name="valid" type="boolean" default="on">
+  `false` leaves out the valid submission
+</ResponseField>
+
+<ResponseField name="generated" type="false" default="on">
+  `false` runs only your own `cases`
+</ResponseField>
+
+<ResponseField name="skip" type="object">
+  `{ "<title>": "why" }`: known bugs, still listed as skipped
+</ResponseField>
+
+<ResponseField name="tags" type="string[]">
+  Tags for every case, for `--grep @forms`
+</ResponseField>
+
+<ResponseField name="serial" type="boolean" default="false">
+  Run the cases one at a time
+</ResponseField>
+
+<ResponseField name="signIn" type="SuiteSignIn">
+  Sign the browser in through the API. See [Signing in](/web/signing-in)
+</ResponseField>
+
+<ResponseField name="beforeOpen" type="function">
+  Runs on the page before the form opens
+</ResponseField>
+
+<ResponseField name="afterLoad" type="function">
+  Runs once the page has loaded, before the form opens
+</ResponseField>
+
+<ResponseField name="afterAccepted" type="function">
+  Runs after the form accepted a submission: clean up
+</ResponseField>
+
+<ResponseField name="errorTimeout" type="number" default="5000">
+  How long an invalid case waits for its error, in milliseconds
+</ResponseField>
+
+<ResponseField name="faker" type="FakerLike | false">
+  As for `openForm`
+</ResponseField>
+
+<ResponseField name="timeout" type="number">
+  As for `openForm`
+</ResponseField>
+
+<ResponseField name="serverError" type="boolean | ServerErrorOptions" default="off">
+  Add one case each. See [More cases](/web/forms-on-playwright#more-cases)
+</ResponseField>
+
+<ResponseField name="unsavedChanges" type="boolean | UnsavedChangesOptions" default="off">
+  Add one case each. See [More cases](/web/forms-on-playwright#more-cases)
+</ResponseField>
+
+<ResponseField name="keyboard" type="boolean" default="off">
+  Add one case each. See [More cases](/web/forms-on-playwright#more-cases)
+</ResponseField>
+
+<ResponseField name="a11y" type="boolean | A11yOptions" default="off">
+  Add an accessibility case, or a screenshot comparison. See [Accessibility and visual checks](/web/accessibility-and-visual)
+</ResponseField>
+
+<ResponseField name="visual" type="boolean | VisualOptions" default="off">
+  Add an accessibility case, or a screenshot comparison. See [Accessibility and visual checks](/web/accessibility-and-visual)
+</ResponseField>
+
+<ResponseField name="browser" type="BrowserOptions">
+  See [Browsers, clocks and mocks](/web/browsers)
+</ResponseField>
+
+<ResponseField name="matrix" type="BrowserMatrix">
+  See [Browsers, clocks and mocks](/web/browsers)
+</ResponseField>
+
+<ResponseField name="clock" type="ClockOptions">
+  See [Browsers, clocks and mocks](/web/browsers)
+</ResponseField>
+
+<ResponseField name="mock" type="Mocks">
+  See [Browsers, clocks and mocks](/web/browsers)
+</ResponseField>
+
+## `tableSpec`
+
+See [Data tables](/web/tables-and-detail-pages).
+
+<ResponseField name="url" type="string" required>
+  Where the page is.
+</ResponseField>
+
+<ResponseField name="resource" type="Resource" required>
+  The API resource behind the table: what to test, and how records are made.
+</ResponseField>
+
+<ResponseField name="from" type="&quot;table&quot; | &quot;list&quot;">
+  Which of the resource's operations the page shows: `"table"` or `"list"`. **Default:** "table", or "list" when the resource has no table.
+</ResponseField>
+
+<ResponseField name="columns" type="object" required>
+  The columns, by the field they show: `{ name: "Name" }`, or `{ label, text }`.
+</ResponseField>
+
+<ResponseField name="row" type="string" default="the first search field">
+  The field whose value finds a record's row; must be unique
+</ResponseField>
+
+<ResponseField name="name" type="string">
+  The table's name in test titles. **Default:** the resource's: "staff table".
+</ResponseField>
+
+<ResponseField name="locate" type="Where">
+  The table, when the page has more than one. **Default:** role="table", then "grid".
+</ResponseField>
+
+<ResponseField name="search" type="Where | false" default="role=&quot;searchbox&quot;">
+  The search box; `false` when there is none
+</ResponseField>
+
+<ResponseField name="filters" type="object">
+  A control per filter of the resource's `table`, as form fields
+</ResponseField>
+
+<ResponseField name="filterDialog" type="FilterDialogSpec">
+  One dialog that builds every filter: how to drive it
+</ResponseField>
+
+<ResponseField name="sort" type="false | string[]">
+  Columns sorted by clicking their header; `false` when the page can't sort. **Default:** the resource's ordering fields that are columns.
+</ResponseField>
+
+<ResponseField name="pagination" type="false | object" default="&quot;Next&quot; and &quot;Previous&quot;">
+  The page buttons; `false` when there are none
+</ResponseField>
+
+<ResponseField name="empty" type="string | RegExp" default="not checked">
+  What shows when no row matches
+</ResponseField>
+
+<ResponseField name="detail" type="string" default="not checked">
+  A row's link opens this page, with `:id`
+</ResponseField>
+
+<ResponseField name="delete" type="DeleteSpec" default="not checked">
+  Delete in a row, then a confirm dialog; `{ confirm: false }` when it deletes at once
+</ResponseField>
+
+<ResponseField name="rowMenu" type="string | RegExp | Where">
+  The row button that opens its actions menu, when actions sit in one
+</ResponseField>
+
+<ResponseField name="permissions" type="object">
+  Which permission shows each button: `{ Delete: "staff.delete" }`
+</ResponseField>
+
+<ResponseField name="denied" type="DeniedSpec" default="role=&quot;alert&quot;">
+  How the page refuses a user without the table's permission
+</ResponseField>
+
+<ResponseField name="columnToggle" type="string | RegExp | Where" default="off">
+  Add one case each. See [Data tables](/web/tables-and-detail-pages#the-specs)
+</ResponseField>
+
+<ResponseField name="export" type="string | RegExp | Where" default="off">
+  Add one case each. See [Data tables](/web/tables-and-detail-pages#the-specs)
+</ResponseField>
+
+<ResponseField name="bulk" type="BulkSpec" default="off">
+  Add one case each. See [Data tables](/web/tables-and-detail-pages#the-specs)
+</ResponseField>
+
+<ResponseField name="summary" type="RegExp" default="off">
+  Add one case each. See [Data tables](/web/tables-and-detail-pages#the-specs)
+</ResponseField>
+
+<ResponseField name="keepsState" type="boolean" default="off">
+  Add one case each. See [Data tables](/web/tables-and-detail-pages#the-specs)
+</ResponseField>
+
+<ResponseField name="ready" type="Where">
+  As on `formSpec`
+</ResponseField>
+
+<ResponseField name="readyResponse" type="string | ResponseSpec">
+  As on `formSpec`
+</ResponseField>
+
+<ResponseField name="timeout" type="number">
+  As on `formSpec`
+</ResponseField>
+
+## `detailSpec`
+
+See [Detail pages](/web/tables-and-detail-pages#detail-pages).
+
+<ResponseField name="url" type="string" required>
+  The page of one record, with `:id`.
+</ResponseField>
+
+<ResponseField name="resource" type="Resource" required>
+  The resource the record is created through and read back from.
+</ResponseField>
+
+<ResponseField name="values" type="object" required>
+  The values to check, by field: `{ name: "Name" }`, or `{ label, text, locate }`.
+</ResponseField>
+
+<ResponseField name="name" type="string">
+  The page's name in test titles. **Default:** the resource's: "staff detail page".
+</ResponseField>
+
+<ResponseField name="denied" type="DeniedSpec" default="role=&quot;alert&quot;">
+  How the page refuses a user without `retrieve`'s permission
+</ResponseField>
+
+<ResponseField name="ready" type="Where">
+  As on `formSpec`
+</ResponseField>
+
+<ResponseField name="readyResponse" type="string | ResponseSpec">
+  As on `formSpec`
+</ResponseField>
+
+<ResponseField name="timeout" type="number">
+  As on `formSpec`
+</ResponseField>
+
+## `tableSuite` and `detailSuite`
+
+<ResponseField name="signIn" type="SuiteSignIn" required>
+  Sign the browser in through the API.
+</ResponseField>
+
+<ResponseField name="title" type="string">
+  The suite's title, before each case's. **Default:** the spec's name: "staff table".
+</ResponseField>
+
+<ResponseField name="beforeOpen" type="function">
+  Run on the page before it opens, and once it has loaded
+</ResponseField>
+
+<ResponseField name="afterLoad" type="function">
+  Run on the page before it opens, and once it has loaded
+</ResponseField>
+
+<ResponseField name="a11y" type="boolean | A11yOptions" default="off">
+  Add an accessibility case
+</ResponseField>
+
+<ResponseField name="browser" type="BrowserOptions">
+  See [Browsers, clocks and mocks](/web/browsers)
+</ResponseField>
+
+<ResponseField name="matrix" type="BrowserMatrix">
+  See [Browsers, clocks and mocks](/web/browsers)
+</ResponseField>
+
+<ResponseField name="clock" type="ClockOptions">
+  See [Browsers, clocks and mocks](/web/browsers)
+</ResponseField>
+
+<ResponseField name="mock" type="Mocks">
+  See [Browsers, clocks and mocks](/web/browsers)
+</ResponseField>
+
+<ResponseField name="skip" type="object">
+  As on `formSuite`
+</ResponseField>
+
+<ResponseField name="tags" type="string[]">
+  As on `formSuite`
+</ResponseField>
+
+<ResponseField name="serial" type="boolean">
+  As on `formSuite`
+</ResponseField>
+
+## `signInSuite`
+
+`signInSuite(spec, options)` tests the login page itself. See
+[Signing in](/web/signing-in#testing-the-login-page-itself).
+
+<ResponseField name="credentials" type="object" required>
+  What to type in each field, by field name: a string, a `Secret`, or `env(…)`, read when the case runs.
+</ResponseField>
+
+<ResponseField name="wrongPassword" type="object">
+  Adds "refuses a wrong password": `{ field, error? }`, the field to change and the error the page shows. **Default:** none (error: any alert).
+</ResponseField>
+
+<ResponseField name="title" type="string">
+  The suite's title, before each case's. **Default:** the spec's name: "login form".
+</ResponseField>
+
+<ResponseField name="beforeOpen" type="function">
+  Runs before the login page opens: clear storage, accept a consent banner
+</ResponseField>
+
+<ResponseField name="skip" type="object">
+  As on `formSuite`
+</ResponseField>
+
+<ResponseField name="tags" type="string[]">
+  As on `formSuite`
+</ResponseField>
+
+<ResponseField name="serial" type="boolean">
+  As on `formSuite`
+</ResponseField>
+
+<ResponseField name="browser" type="BrowserOptions">
+  See [Browsers, clocks and mocks](/web/browsers)
+</ResponseField>
+
+<ResponseField name="matrix" type="BrowserMatrix">
+  See [Browsers, clocks and mocks](/web/browsers)
+</ResponseField>
+
+<ResponseField name="clock" type="ClockOptions">
+  See [Browsers, clocks and mocks](/web/browsers)
+</ResponseField>
+
+<ResponseField name="mock" type="Mocks">
+  See [Browsers, clocks and mocks](/web/browsers)
+</ResponseField>
+
+## `signIn`
+
+<ResponseField name="storage" type="&quot;sessionStorage&quot; | &quot;localStorage&quot;">
+  The token goes in `sessionStorage` or `localStorage`, under `key`
+</ResponseField>
+
+<ResponseField name="key" type="string">
+  The token goes in `sessionStorage` or `localStorage`, under `key`
+</ResponseField>
+
+<ResponseField name="cookie" type="string">
+  The token goes in a cookie instead
+</ResponseField>
+
+<ResponseField name="url" type="string">
+  The token goes in a cookie instead
+</ResponseField>
+
+<ResponseField name="value" type="function">
+  What to store, when it isn't the bare token: `(headers) => …`
+</ResponseField>
+
+<ResponseField name="origin" type="string | string[]">
+  The app's origins, when it is served from another than the API and `baseURL`
+</ResponseField>
+
+<ResponseField name="platform" type="string">
+  Which platform signs in, when the spec has no resource
+</ResponseField>
+
+<ResponseField name="as" type="string | string[]">
+  Sign in as a persona, or with exactly some permissions
+</ResponseField>
+
+## Helpers
+
+Functions for tests of your own, outside a suite.
+
+| Helper | Import from | What it does |
+| ------ | ----------- | ------------ |
+| `openForm(page, spec, options?)` | `@spectarum/playwright/forms` | Opens the form and returns a `FormDriver` to fill, submit and check it. See [Form suites](/web/forms-on-playwright#the-form-in-your-own-test) |
+| `formCases(spec, options?)` | `@spectarum/ui` | The cases a spec implies, as data, without a browser. `options`: `fields`, `except`, `valid`, `generated`, `cases`, as on `formSuite` |
+| `signIn(page, http, session)` | `@spectarum/playwright/forms` | Signs the page in through the API: `http` is a platform's client, `api.platform("admin")`, and `session` takes the [`signIn` options](#signin) |
+| `expectToast(page, text, options?)` | `@spectarum/playwright/forms` | Waits for a toast or live message (`role="status"`, `role="alert"` or `aria-live`) showing `text`, and returns it. `options`: `{ timeout }` |
+| `mockRoutes(page, mocks)` | `@spectarum/playwright/forms` | Answers matching requests without the server, as a suite's `mock` does. See [Browsers, clocks and mocks](/web/browsers) |
+| `expectAccessible(page, options, what)` | `@spectarum/playwright/forms` | Runs axe on the page as it is, and fails with every violation. `options` are a suite's `a11y` options; `what` names the page in the failure. Needs `@axe-core/playwright` |

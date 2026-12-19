@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Edit product · Spectarum Store</title>
+    <link rel="stylesheet" href="/app/assets/app.css" />
+    <script type="module" src="/app/assets/products.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>Edit product</h1>
+      <!-- Labels and ARIA: errors are linked with aria-invalid and aria-errormessage. -->
+      <form id="product" novalidate>
+        <div class="field" data-name="name">
+          <label for="name">Name</label>
+          <input id="name" name="name" autocomplete="off" data-control />
+          <p class="error" id="name-error" hidden></p>
+        </div>
+        <div class="field" data-name="sku">
+          <label for="sku">SKU</label>
+          <input id="sku" name="sku" autocomplete="off" aria-describedby="sku-hint" data-control />
+          <p class="hint" id="sku-hint">3–32 uppercase letters, digits and hyphens.</p>
+          <p class="error" id="sku-error" hidden></p>
+        </div>
+        <div class="field" data-name="price">
+          <label for="price">Price</label>
+          <input id="price" name="price" type="number" step="0.01" data-control />
+          <p class="error" id="price-error" hidden></p>
+        </div>
+        <div class="field" data-name="stock">
+          <label for="stock">Stock (optional)</label>
+          <input id="stock" name="stock" type="number" step="1" data-control />
+          <p class="error" id="stock-error" hidden></p>
+        </div>
+        <div class="field" data-name="category">
+          <span class="label" id="category-label">Category</span>
+          <div class="combobox">
+            <div
+              id="category"
+              role="combobox"
+              tabindex="0"
+              aria-labelledby="category-label"
+              aria-haspopup="listbox"
+              aria-expanded="false"
+              aria-controls="category-listbox"
+              data-control
+            >
+              Choose a category
+            </div>
+            <div id="category-listbox" role="listbox" aria-labelledby="category-label" hidden></div>
+          </div>
+          <p class="error" id="category-error" hidden></p>
+        </div>
+        <div class="field" data-name="status">
+          <fieldset data-control>
+            <legend>Status</legend>
+            <label><input type="radio" name="status" value="draft" /> Draft</label>
+            <label><input type="radio" name="status" value="published" /> Published</label>
+          </fieldset>
+          <p class="error" id="status-error" hidden></p>
+        </div>
+        <p class="alert" role="alert" hidden></p>
+        <button type="submit">Save changes</button>
+      </form>
+      <p id="result" role="status"></p>
+    </main>
+  </body>
+</html>

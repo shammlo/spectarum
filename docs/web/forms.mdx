@@ -1,0 +1,216 @@
+---
+title: "Form specs"
+icon: "file-pen-line"
+description: "Describe a web form once, as a spec: its fields and their rules. Spectarum turns the rules into tests."
+---
+
+A web form has the same kind of rules an API has: this field is required, that one takes at most 50
+characters, the email must be valid. Testing each rule by hand means filling the form again and
+again with one thing wrong. Spectarum does it from a description of the form, called a **spec**.
+
+A spec is plain data: no locators, no browser code, and it works with any UI library (plain HTML,
+React, Vue, Vuetify, MUI…). The [Playwright runner](/web/forms-on-playwright) opens the page, fills
+the form and checks what happens.
+
+<CodeGroup>
+```bash pnpm
+pnpm add -D @spectarum/ui
+```
+```bash npm
+npm install --save-dev @spectarum/ui
+```
+```bash yarn
+yarn add --dev @spectarum/ui
+```
+```bash bun
+bun add --dev @spectarum/ui
+```
+</CodeGroup>
+
+## Your first spec
+
+```ts forms/signup.form.ts
+import { checkbox, date, email, formSpec, password, radio, text } from "@spectarum/ui";
+
+export const signupForm = formSpec({
+  url: "/app/signup",
+  fields: {
+    email: email().required(),
+    password: password().required().minLength(8),
+    birthday: date({ label: "Birthday (optional)" }).min("1900-01-01"),
+    plan: radio().required().options(["Free", "Team"]),
+    company: text().required().when({ field: "plan", is: "Team" }),
+    terms: checkbox({ label: "I accept the terms" }).required(),
+  },
+  submit: { name: "Create account" },
+  success: { url: /\/app\/welcome$/ },
+});
+```
+
+<Frame caption="The demo's signup form with Team picked, so Company shows. Its full spec also covers the call time, seats, topics, colour and newsletter.">
+  <img className="screen" src="/assets/screens/signup.png" alt="The signup form: email, password, birthday, call time, plan with Team picked, company, seats, topics, colour, newsletter, terms and the Create account button." style={{ width: 360 }} />
+</Frame>
+
+Key by key:
+
+- **`url`**: the page the form is on, relative to Playwright's `baseURL`.
+- **`fields`**: one entry per field. The key names it (`email`), and the field is found on the page
+  by its label: the key in words, here "Email". Each field is a **builder** for its kind of
+  control (`email()`, `password()`, `radio()`…), followed by its rules.
+- **The rules**: `required()`, `minLength(8)`, `min("1900-01-01")`. Each rule becomes one test that
+  breaks it: "rejects password of 7 characters".
+- **`when`**: a rule that applies only sometimes. The company is required only on the Team plan,
+  so its test picks "Team" first.
+- **`submit`**: the button that sends the form, by its accessible name.
+- **`success`**: how to tell the form was accepted: here, the page moves to `/app/welcome`.
+
+From this spec, the runner makes one valid submission and one test per rule:
+
+```
+signup form › submits a valid form
+signup form › rejects missing email
+signup form › rejects email of "not-an-email"
+signup form › rejects missing password
+signup form › rejects password of 7 characters
+signup form › rejects birthday of "1899-12-31"
+signup form › rejects missing plan
+signup form › rejects missing company
+signup form › rejects unchecked terms
+```
+
+A spec is checked when it loads: a `when` on a field that doesn't exist, a `min` above its `max`, an
+option a field doesn't have, or a rule on the wrong kind of field throws a `FormSpecError` listing
+every problem.
+
+## Fields
+
+Each kind of control has a builder, and each builder takes the rules that make sense for it:
+
+| Builder                                           | Constraints                                                   |
+| ------------------------------------------------- | ------------------------------------------------------------- |
+| `text`, `password`, `search`, `textarea`, `phone` | `minLength`, `maxLength`, `pattern`                           |
+| `email`, `url`                                    | the same, and their format (`formatMessage` for its text)     |
+| `number`                                          | `min`, `max`, `step`                                          |
+| `date`, `time`, `datetime`                        | `min`, `max`: `"2024-01-31"`, `"09:00"`, `"2024-01-31T09:00"` |
+| `select`, `multiselect`, `radio`                  | `options`, `exclude`                                          |
+| `checkbox`, `toggle` (a switch), `color`          |                                                               |
+| `file`                                            | `accept`, `maxSize`, `maxFiles`, `multiple`                   |
+
+The builders are also grouped under `field`, for specs that read better with a prefix:
+
+```ts
+import { field, formSpec } from "@spectarum/ui";
+
+fields: {
+  firstName: field.text({ faker: "person.firstName" }).required().maxLength(50),
+  email: field.email({ unique: true }).required().maxLength(254),
+},
+```
+
+`faker` names one of faker's generators, and is typed as it is for an API schema's
+[hints](/guides/generated-data#typed-hints): the editor lists the generators, and a misspelled one,
+such as `"person.firstNam"`, fails to compile. It needs `@faker-js/faker` installed when the tests
+run.
+
+A `phone` field makes 10 digits. To make numbers your app accepts, give it the shape an API schema's
+[<Tooltip headline="Hint" tip="An option on a schema's field that says how to make its value: faker, unique, static, password, phone, file.">hint</Tooltip>](/glossary#hint) takes, so both make the same numbers:
+
+```ts
+import { phone as shape } from "@spectarum/data";
+
+const mobile = shape().prefix("75").length(10).unique();
+fields: { phoneNumber: phone({ label: "Phone", phone: mobile }) },
+```
+
+Every field also has `required(message?)`, `optional()`, `when({ field, is })`, `value(…)`,
+`noCases(constraints?)` and `with(options)`. Each constraint takes the error text it should show
+as its last argument: `maxLength(50, "Too long")`.
+
+## Submit and success
+
+`submit` says how to send the form, and `success` how to tell it was accepted. Each takes several
+ways to find things; use the one that fits your page:
+
+```ts
+submit: {
+  name: "Add",                             // the button's accessible name
+  locate: { role: "button", name: "Add" }, // or any locate, function or list
+  press: "Enter",                          // or press a key instead of clicking
+  timeout: 3000,
+},
+success: {
+  text: "Added Successfully",
+  element: ".v-snack__content, .toast-success, .alert-success",
+  url: /\/staff(\?.*)?$/,
+  gone: { role: "dialog" },                // the dialog closed
+  response: { method: "POST", path: "/api/users", status: 201 },
+  check: async (form) => { /* anything else; throw if not accepted */ },
+  logic: "and",                            // every sign must show; "or": one is enough
+  timeout: 5000,
+},
+```
+
+Without `submit`, the button with `data-spectarum-submit`, else the form's own submit button. Without
+`success`, an element with `data-spectarum-success`.
+
+## Cases
+
+The tests a spec gives are called **cases**. `formCases(spec)` lists them, which is what the runner
+turns into tests:
+
+```ts
+formCases(signupForm).map((c) => c.title);
+// submits a valid form
+// rejects missing email
+// rejects email of "not-an-email"
+// rejects missing password
+// rejects password of 7 characters
+// rejects birthday of "1899-12-31"
+// rejects missing plan
+// rejects missing company      ← sets plan to "Team" first
+// rejects unchecked terms
+```
+
+One valid case, then one [<Tooltip headline="Invalid case" tip="A request with one thing wrong, which the API must refuse: a missing field, a value too long, a duplicate.">invalid case</Tooltip>](/glossary#invalid-case) per constraint written on a field. No constraint, no case:
+there are no XSS or SQL strings, and nothing a correct form may accept. Each invalid case expects an
+error on its own field, with the text given to the constraint or the field's `message`, or any error
+when there is none. The browser's own errors (native validation) are in the browser's language, so
+they are checked by validity state, not text: `required` must show `valueMissing`, `minLength`
+`tooShort`, and so on. Write a message only for text your app shows itself.
+
+Choose the cases with `fields` and `except`, leave out the valid one with `valid: false` (or every
+derived case with `generated: false`), and add your own after the derived ones:
+
+```ts
+formCases(productForm, {
+  except: ["stock"],
+  cases: [
+    // Without error, the form must accept the values.
+    { title: "accepts a price of 0", set: { price: 0 } },
+    {
+      title: "rejects a taken SKU",
+      set: { sku: "TAKEN-1" },
+      error: { field: "sku", message: /taken/ },
+    },
+    { title: "needs a company on the Team plan", error: "company" }, // plan is set to "Team" for it
+  ],
+});
+```
+
+Runners turn cases into tests: [`formSuite`](/web/forms-on-playwright#a-suite-per-form) on Playwright.
+
+## More on forms
+
+- [Finding fields](/web/finding-fields): labels, `locate`, error places, and pages that load late.
+- [Selects, files and dialogs](/web/selects-files-dialogs): choice fields, uploads, and forms
+  behind a button.
+- [Forms and the API](/web/forms-and-the-api): forms that save records, with their rules taken
+  from the API.
+- [Form suites](/web/forms-on-playwright): every option of `formSuite`, and `openForm` in your own
+  tests.
+
+**Reference:** [`formSpec`](/reference/packages/ui#formspec), [`FieldOptions`](/reference/packages/ui#fieldoptions), [`FormSpecInput`](/reference/packages/ui#formspecinput): every option and type, from the code.
+
+<Card title="How do I… forms" icon="circle-question-mark" href="/how-to/web">
+  Short answers to the questions this page raises.
+</Card>

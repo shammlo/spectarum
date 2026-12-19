@@ -1,0 +1,60 @@
+---
+title: "FAQ"
+icon: "message-circle-question-mark"
+description: "Short answers to what people ask about testing web pages with Spectarum."
+---
+
+<AccordionGroup>
+  <Accordion title="Does it work with my UI library?">
+  Yes. [<Tooltip headline="Spec" tip="A description of one web page, as plain data: a form's fields and rules (formSpec), a data table's columns (tableSpec), or a record's values (detailSpec).">Specs</Tooltip>](/glossary#spec) describe what a page has, not how it's built, and fields are found by their labels and
+  roles, which React, Vue, Angular, Svelte and kits such as MUI, Vuetify, Ant Design or Element all
+  render. For kits whose controls hide the real input, or whose dropdowns don't use ARIA roles, a
+  field can say where things are: `locate`, `container`, `error`, and for choice fields `open`,
+  `listbox` and `option`. See [Finding fields](/web/finding-fields).
+  </Accordion>
+  <Accordion title="Do I need to change my app?">
+  No. Pages need no special markup. A few attributes (`data-spectarum-field`, `data-spectarum-error`,
+  `data-spectarum-submit`, `data-spectarum-success`) help when a page has no usable labels, but labels
+  and roles are better: they also make the page usable with a screen reader.
+  </Accordion>
+  <Accordion title="Which browsers?">
+  Whatever Playwright runs: Chromium, Firefox and WebKit (Safari's engine), as Playwright projects.
+  Phone sizes, right-to-left layouts, time zones and dark mode are [<Tooltip headline="Suite" tip="Which tests to generate. crudSuite turns a resource into tests of its operations; on the web, formSuite, tableSuite and detailSuite turn a spec into tests.">suite</Tooltip>](/glossary#suite) options. See
+  [Browsers, clocks and mocks](/web/browsers).
+  </Accordion>
+  <Accordion title="Can I run web tests on Vitest?">
+  No: they need a browser, which Vitest's runner doesn't give. Register API suites and web suites
+  with Playwright, or API suites with Vitest and web suites with Playwright. Form cases registered on
+  Vitest are skipped, with the reason.
+  </Accordion>
+  <Accordion title="Cypress?">
+  Not yet: it is listed as coming soon. Specs are plain data, so the same specs will run on it once
+  a Cypress driver exists.
+  </Accordion>
+  <Accordion title="What about mobile apps?">
+  Mobile apps (iOS and Android, through Appium) are coming. Responsive web pages on a phone-sized
+  screen work today: `matrix: ["mobile"]` on a suite.
+  </Accordion>
+  <Accordion title="Does it test my API too?">
+  Only when you ask. A spec with `resource` takes its rules and test values from your API, and the
+  records it creates are deleted through it. A spec without one tests the page alone, with no API
+  config at all.
+  </Accordion>
+  <Accordion title="Will the form's records pile up in my database?">
+  Not for forms bound to a [<Tooltip headline="Resource" tip="One kind of record your API manages at one address, such as products at /products, described once with defineResource.">resource</Tooltip>](/glossary#resource): every record they create is deleted when the test ends, also
+  when it fails. For other forms, delete the record in `afterAccepted`. See
+  [Troubleshooting](/web/troubleshooting#records-the-form-created-were-left-behind).
+  </Accordion>
+  <Accordion title="Can I see the tests a spec gives without running them?">
+  `npx playwright test --list`. For a form spec alone, `formCases(spec)` returns them as data.
+  </Accordion>
+  <Accordion title="Shadow DOM, iframes, canvas?">
+  Playwright's locators reach into open Shadow DOM, so labels and roles inside web components are
+  found. Fields inside an iframe, or drawn on a canvas, need a custom `locate` function, or a `fill`
+  of your own for the field.
+  </Accordion>
+  <Accordion title="My test is flaky.">
+  Almost always the page isn't ready when the test acts. Give the spec a `ready` element or a
+  `readyResponse`. See [Troubleshooting](/web/troubleshooting#the-page-is-not-ready).
+  </Accordion>
+</AccordionGroup>

@@ -1,0 +1,162 @@
+---
+title: "What is Spectarum?"
+icon: "sparkles"
+description: "A testing framework that writes your API and web form tests from a description of them."
+---
+
+import { TestOutput } from "/snippets/test-output.jsx";
+
+<div className="hero">
+  <img className="hero-wordmark block dark:hidden" src="/assets/wordmark.svg" alt="Spectarum" noZoom />
+  <img className="hero-wordmark hidden dark:block" src="/assets/wordmark-dark.svg" alt="Spectarum" noZoom />
+  <p className="hero-tagline">Describe the resource, get the suite.</p>
+  <Badge>Early release: 0.x on npm</Badge>
+</div>
+
+<Columns cols={2}>
+  <Card title="API testing" icon="/assets/icons/api.svg" href="/getting-started" cta="Get started">
+    CRUD, invalid requests, permissions, search, filters and pages, from one description of each
+    endpoint. On Playwright or Vitest.
+  </Card>
+  <Card title="Web testing" icon="/assets/icons/web.svg" href="/web/getting-started" cta="Get started">
+    Forms, data tables and detail pages, from a spec of each page. On Playwright, with any UI
+    library.
+  </Card>
+</Columns>
+
+Spectarum is a TypeScript framework for testing APIs and web forms. You describe what your API
+has (its endpoints, what each accepts and answers, who may call it) and Spectarum generates the
+tests from that description, then runs them on the test runner you already use: Playwright or
+Vitest.
+
+## Why it exists
+
+Most API test suites are the same tests written again and again, for every endpoint:
+
+- create a record and check it was saved;
+- send a name that is too long, a missing field, a duplicate, and check each is refused;
+- read, update and delete a record, then check a missing one answers 404;
+- check that a user without the right permission is refused;
+- and before all of it, make the records each test needs, and delete them afterwards.
+
+Written by hand, that is hundreds of near-identical tests. They drift from the API as it changes,
+they break when two tests run at once and reach for the same record, and they leave test data
+behind when a run crashes. Spectarum was made so a QA engineer describes each endpoint **once**,
+and the repetitive tests, their data and their cleanup come from that description. Your time goes
+to the tests only a person can think of.
+
+## What it looks like
+
+A **resource** describes one kind of record your API manages:
+
+```ts
+export const categories = defineResource({
+  platform: "api", // which API, from your config
+  path: "/categories", // where it lives
+  retrieve: true, // GET /categories/:id exists
+  create: { body: zod.object({ name: zod.string().min(1).max(100) }) }, // POST /categories, and what it accepts
+  update: true, // PUT /categories/:id exists
+  delete: true, // DELETE /categories/:id exists
+});
+```
+
+A **suite** says what to test. This one says "everything the resource has":
+
+```ts
+export default crudSuite(categories);
+```
+
+The runner then shows the tests Spectarum generated:
+
+<TestOutput>{`✓ categories › create › creates a record
+✓ categories › create › rejects missing name
+✓ categories › create › rejects blank name
+✓ categories › create › rejects name of 101 characters
+✓ categories › retrieve › returns the record
+✓ categories › retrieve › answers 404 for a missing record
+✓ categories › update › replaces the record
+✓ categories › update › answers 404 for a missing record
+✓ categories › delete › removes the record
+✓ categories › delete › answers 404 for a missing record`}</TestOutput>
+
+The three "rejects" tests come from the rules in `body`: `min(1)` and `max(100)`. Each test made
+its own category, and every one was deleted at the end.
+
+## What it does for you
+
+<Columns cols={3}>
+  <Card title="Generates tests" icon="wand-sparkles">
+    Happy paths, invalid requests, missing records, permissions, search, filters, sorting and pages.
+  </Card>
+  <Card title="Makes the data" icon="database">
+    Valid payloads from your schemas, unique per test, so tests run in parallel. Parents first.
+  </Card>
+  <Card title="Cleans up" icon="trash-2">
+    Every record a test created, children before parents, even when the test fails.
+  </Card>
+  <Card title="Signs in" icon="key-round">
+    Logins, tokens, API keys, OAuth 2.0, cookies or one-time codes, with secrets kept out of logs.
+  </Card>
+  <Card title="Explains failures" icon="search-check">
+    What was expected, what the API answered, and a cURL command to send it again yourself.
+  </Card>
+  <Card title="Tests web pages" icon="app-window">
+    Forms, data tables and detail pages, described the same way as the API.
+  </Card>
+</Columns>
+
+## Which do I need?
+
+Spectarum has two products, API testing and web testing, in the tabs at the top of these docs.
+They share one idea and one set of files: the **resource** that describes an API resource for API
+tests is what web tests use to make records, sign in and take a form's rules.
+
+| You test                                              | Start with                                                                 |
+| ----------------------------------------------------- | -------------------------------------------------------------------------- |
+| A REST API only                                       | API testing: [Getting started](/getting-started)                           |
+| Web forms that don't save to an API (a sign-up form)  | Web testing: [Getting started](/web/getting-started)                       |
+| A web app on top of your API: tables, detail pages, forms that save | Both, API first: [Getting started](/getting-started) to describe the resources, then [Your first table and detail page](/web/first-table) |
+
+The third is the usual case for an admin app. The web pages reuse the API's resources, so
+describing them first means the web tests need only the page's specs. The
+[QA walkthrough](/qa-walkthrough) does both on one project.
+
+## How these docs are organised
+
+Both tabs, API testing and web testing, have the same sections, each with one job:
+
+| Section                         | Its job                                   | Read it when                                   |
+| ------------------------------- | ----------------------------------------- | ---------------------------------------------- |
+| Get started                     | **Learn** the idea, with a first suite    | You are new                                    |
+| Set up, Write tests, Run        | **Learn** each part in full: the guides   | You want to understand a part                  |
+| How do I…                       | **Do**: short answers, each linking to its guide | You know what you want, not which key     |
+| Examples                        | **See** it on a whole project             | You want to copy a working setup               |
+| Help                            | **Fix**: errors by their message, and the FAQ | Something failed                           |
+| Reference                       | **Look up** every option and its default; the generated API last | You know the name, not the detail |
+
+## The name
+
+**Spectarum** is three ideas in one word:
+
+- **Spec**: the test specification you write, a resource, a suite, a page's spec.
+- **Spectator**: the one who watches. Latin *spectator*, from *spectare*, "to watch": Spectarum
+  watches your API and your pages so you don't have to repeat yourself.
+- **-arum**: a Latin ending that means "of the" for many things, as in *rosarum*, "of the roses".
+  Its author loves Latin, and the name is that love put together with a test spec.
+
+## Where to go next
+
+<Columns cols={2}>
+  <Card title="How Spectarum works" icon="layers" href="/overview">
+    The pieces, how they fit, and what each one is for.
+  </Card>
+  <Card title="Getting started" icon="rocket" href="/getting-started">
+    Your first suite, step by step, with every line explained.
+  </Card>
+  <Card title="How do I…" icon="circle-question-mark" href="/how-to/write-tests">
+    Short answers: turn off invalid tests, use an existing record, sign in…
+  </Card>
+  <Card title="QA walkthrough" icon="route" href="/qa-walkthrough">
+    A whole module on two APIs and a web app, step by step.
+  </Card>
+</Columns>

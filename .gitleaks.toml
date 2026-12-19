@@ -1,0 +1,15 @@
+# Extends the default rules. The demo API's in-memory credentials are intentional
+# and documented; they are not secrets.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Spectarum Store demo credentials and documented example values"
+paths = [
+  '''examples/demo-api/src/credentials\.ts''',
+  # A self-signed certificate and key for localhost, made for the TLS and proxy tests only.
+  '''packages/core/test/fixtures/tls/test-only\.(crt|key)''',
+]
+# Fake tokens used to demonstrate and test redaction (README, secrets and
+# request-log and auth tests).
+regexes = ['''^(Bearer )?(pk_live_123456|tok_123456|tok-9f8e7d6c|maps-key-1234)$''']

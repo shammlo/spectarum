@@ -1,0 +1,164 @@
+---
+title: "Troubleshooting"
+icon: "life-buoy"
+description: "The problems web tests usually hit, by the message you see, with the fix."
+---
+
+import { ErrorOutput } from "/snippets/test-output.jsx";
+
+Web tests fail for reasons API tests never meet: a page that loads late, a field a UI kit hides, an
+error shown somewhere unexpected. This page lists them by the message you see.
+
+## Before any test runs
+
+### A browser that isn't installed
+
+<ErrorOutput>{`Error: browserType.launch: Executable doesn't exist at /…/chrome-headless-shell
+╔════════════════════════════════════════════════════════════╗
+║ Looks like Playwright was just installed or updated.       ║
+║ Please run the following command to download new browsers: ║
+║                                                            ║
+║     pnpm exec playwright install                           ║
+║                                                            ║
+║ <3 Playwright Team                                         ║
+╚════════════════════════════════════════════════════════════╝`}</ErrorOutput>
+
+Playwright runs in a browser it downloads separately from the package. Download the ones your
+config uses: `npx playwright install chromium`, or `npx playwright install chromium firefox webkit`
+for [several](/web/playwright-setup#browsers). Run it again after updating `@playwright/test`,
+since each version needs its own browsers. In CI, `npx playwright install --with-deps chromium`
+also installs the system libraries they need.
+
+### `Playwright's baseURL: … is not in allowedHosts`
+
+<ErrorOutput>{`Error: Playwright's baseURL: 127.0.0.1 is not in allowedHosts (localhost); nothing runs against it.`}</ErrorOutput>
+
+The config's `allowedHosts` lists the only hosts tests may run against, and `spectarum()` checks
+Playwright's `baseURL` too, so a wrong address can't point the browser at production. Either
+`baseURL` is wrong, or the host is one you mean to test: add it to `allowedHosts`. `localhost` and
+`127.0.0.1` are different hosts here.
+
+## A field is not found
+
+The message starts `FormError: signup form › nickname: not found within 5000 ms. Tried:`, and lists
+each way it searched (the full message is in
+[Running and failures](/web/running#a-field-is-not-found)).
+
+Spectarum looked for a field labelled "Nickname" (the key in words) and found nothing. In order of
+likelihood:
+
+- **The label is different.** Give it: `text({ label: "Display name" })`. A required marker (`*`,
+  "(required)") is ignored already.
+- **The field has no label**, only a placeholder or nothing at all. Find it another way:
+  `text({ locate: { placeholder: "Display name" } })`, or mark it in the page with
+  `data-spectarum-field="nickname"`.
+- **It isn't there yet.** The page renders it late, or behind a step. Say what shows once the page
+  has loaded with `ready`, or wait for its request with `readyResponse`. See
+  [Pages that load late](/web/finding-fields#pages-that-load-late).
+- **It's in a dialog or another form on the page.** `open` clicks the button that opens the dialog;
+  `scope` limits the search to one form.
+
+A line that says `2 elements, give nth or a narrower locate` means the label matched twice. Narrow it
+with `locate: { label: "Email", nth: 0 }`, or `within` a part of the page.
+
+## The form accepted a value it should refuse
+
+The message is a `FormAcceptedError`: `signup form › password: expected an error after filling
+[redacted], but the form accepted it`, then what each field was filled with (the full message is in
+[Running and failures](/web/running#the-form-accepted-a-value)).
+
+Either the form has a bug, or the [<Tooltip headline="Spec" tip="A description of one web page, as plain data: a form's fields and rules (formSpec), a data table's columns (tableSpec), or a record's values (detailSpec).">spec</Tooltip>](/glossary#spec) states a rule the form doesn't have. Check what the app
+really allows:
+
+- **A real bug**: the test found it. Skip the case with the reason until it is fixed, so it stays
+  visible: `skip: { "rejects password of 11 characters": "bug 123" }`.
+- **The spec is wrong**: fix the rule (`minLength(8)`, not 12).
+- **A form bound to a [<Tooltip headline="Resource" tip="One kind of record your API manages at one address, such as products at /products, described once with defineResource.">resource</Tooltip>](/glossary#resource)** takes its rules from the API's `create.body`. If the form is
+  meant to be looser, say so on the field: `optional()`, or its own `maxLength(…)`.
+
+## No error showed, or another one did
+
+The message is a `FormError` that ends `Rules tried:`, then one line per place an error was looked
+for (the full message is in [Running and failures](/web/running#no-error-or-another-one)).
+
+Each line says what was there:
+
+- **Only `native` found something**: the browser showed its own message, not your app's. Either
+  the app should show its own (then mark it, see below), or drop the expected text from the spec.
+  The browser's text is in the user's language, so Spectarum never compares it.
+- **All three found nothing**: the error is shown somewhere Spectarum doesn't look. Mark it with
+  `data-spectarum-error="email"`, link it to the field with `aria-errormessage`, or say where with
+  `error` on the field: `email({ error: ".v-messages__message" })`.
+- **The text differs**: the app's wording changed, or the spec expects another. Update the message
+  on the rule (`required("Email is required")`), or use a pattern: `message: /required/i`.
+
+## A select or combobox does not fill
+
+<ErrorOutput>{`FormError: role: no option "Viewer" (options: "Admin", "Editor").`}</ErrorOutput>
+
+The option isn't in the list the page showed. Its text may differ, or the options load from an API
+the test hasn't waited for. Pick it another way (`{ value }`, `{ index }`, `{ match: /view/i }`), or
+leave `options` out and let the test pick any option the page offers. For UI kits whose dropdowns
+don't use ARIA roles, give `open`, `listbox` and `option` on the field. See
+[Selects, files and dialogs](/web/selects-files-dialogs).
+
+## The page is not ready
+
+Tests that pass alone and fail in a full run, or fail on a slow machine, usually act before the
+page has loaded: an app's first render, a table filled after a request. Tell Spectarum what shows
+once the page is ready:
+
+```ts
+tableSpec({ url: "/app/users", resource: users, ready: "table tbody tr" /* … */ });
+formSpec({ url: "/app/users/new", ready: { role: "heading", name: "Add user" } /* … */ });
+```
+
+`readyResponse: "/api/users"` waits for the request the page sends as it loads instead.
+
+## Signing in
+
+- **Every test lands on the login page.** `signIn` put the token where the app doesn't look. Sign in
+  by hand, open the browser's developer tools, and check where the app keeps its session: the
+  storage, the key, or a cookie. Then match it in `signIn`.
+- **`signIn` needs Spectarum's config.** It signs in through your API, so the Playwright config
+  needs `spectarum({ config, resources })`. See
+  [Playwright for the browser](/web/playwright-setup#forms-that-use-your-api).
+- **`signInSuite` refuses to run.** It types real credentials, so it won't run while the test
+  records a trace or a video. Run it in a Playwright project with `trace: "off", video: "off"`.
+
+## The accessibility case needs @axe-core/playwright
+
+<ErrorOutput>{`FormError: category form: the accessibility case needs @axe-core/playwright. Install it: pnpm add -D @axe-core/playwright`}</ErrorOutput>
+
+`a11y` on a [<Tooltip headline="Suite" tip="Which tests to generate. crudSuite turns a resource into tests of its operations; on the web, formSuite, tableSuite and detailSuite turn a spec into tests.">suite</Tooltip>](/glossary#suite) runs axe, which is an optional package. Install it:
+`npm install --save-dev @axe-core/playwright`.
+
+## A visual check fails on its first run
+
+<ErrorOutput>{`Error: A snapshot doesn't exist at …/categories.spec.ts-snapshots/category-form-web-linux.png, writing actual.`}</ErrorOutput>
+
+`visual` compares the page with a screenshot accepted before, and the first run has none. Look at
+the screenshot the run wrote, and when it is right, accept it:
+`npx playwright test --update-snapshots`. Commit the `-snapshots` folder, so later runs compare
+with it. Screenshots differ between operating systems, so make them where the tests run, such as in
+CI's container. See [Accessibility and visual checks](/web/accessibility-and-visual).
+
+## Records the form created were left behind
+
+A form bound to a resource has every record it creates deleted. A form not bound to one doesn't:
+delete it yourself in `afterAccepted`, which runs after the form accepted a submission:
+
+```ts
+formSuite(categoryForm, {
+  afterAccepted: async (form) => {
+    const created = await form.acceptedResponse?.json();
+    // delete created.id through your API
+  },
+});
+```
+
+## Still stuck?
+
+- Watch the test: `npx playwright test -g "the test's title" --headed --workers=1`.
+- Open the failed test's screenshot and trace: `npx playwright show-report`.
+- Step through it in Playwright's UI mode: `npx playwright test --ui`.

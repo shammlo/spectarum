@@ -1,0 +1,10 @@
+sequenceDiagram
+  participant S as Suite
+  participant A as Your API
+  participant B as Browser
+  S->>A: sign in with the config's auth (once per worker)
+  A-->>S: token
+  S->>B: put the token in sessionStorage, localStorage or a cookie
+  S->>B: open the page
+  B->>A: requests, signed in
+  Note over B: the test starts signed in, without the login page

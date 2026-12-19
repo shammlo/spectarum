@@ -1,0 +1,33 @@
+name: Bug report
+description: Something in Spectarum doesn't work as documented.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: A resource/suite definition and the command you ran. Remove credentials and real hosts.
+      render: ts
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Spectarum packages, runner (Playwright/Vitest/…), Node.js, OS.
+      placeholder: "@spectarum/core 0.1.0, @playwright/test 1.65, Node 22, macOS 15"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or error output
+      description: Spectarum redacts secrets, but please double-check before pasting.
+      render: shell

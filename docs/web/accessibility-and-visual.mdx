@@ -1,0 +1,76 @@
+---
+title: "Accessibility and visual checks"
+icon: "eye"
+description: "Add an axe accessibility check to any page, a screenshot comparison, and a keyboard-only run."
+---
+
+A page can work and still be unusable: a field a screen reader can't name, a button the keyboard
+can't reach, a layout that broke in the last release. Each check on this page is one option on a
+[<Tooltip headline="Suite" tip="Which tests to generate. crudSuite turns a resource into tests of its operations; on the web, formSuite, tableSuite and detailSuite turn a spec into tests.">suite</Tooltip>](/glossary#suite), and adds one test.
+
+## Accessibility
+
+
+`a11y: true` on a form, table or detail suite adds a case, "has no accessibility violations", that
+runs [axe](https://github.com/dequelabs/axe-core) on the page: the form as it opens, the table with a
+record of the case's own in it, the detail page of one. It fails with each violation's rule, an
+element it found and a link to the fix. It needs `@axe-core/playwright` installed
+(`npm install --save-dev @axe-core/playwright`, or your package manager's equivalent).
+
+axe reads colours as they are, so the check first waits, up to five seconds, for the page's
+animations to finish: a dialog still fading in has too little contrast. An animation that never
+ends, such as a spinner, is not waited for.
+
+```ts
+tableSuite(staffTable, {
+  signIn,
+  a11y: {
+    impact: "serious", // the least that fails (default): serious and critical
+    disable: ["color-contrast"], // a known issue
+    exclude: [".map"], // a third-party widget
+    // tags: ["wcag2a", "wcag2aa"], include: ["main"]
+  },
+});
+```
+
+
+In a test of your own, `expectAccessible(page, options, what)` runs the same check on the page as
+it is; `what` names the page in the failure:
+
+```ts
+import { expectAccessible } from "@spectarum/playwright/forms";
+
+test("the dashboard is accessible", async ({ page }) => {
+  await page.goto("/app/dashboard");
+  await expectAccessible(page, { impact: "serious" }, "dashboard");
+});
+```
+
+## Keyboard
+
+`keyboard: true` on a form suite adds "fills and submits the form with the keyboard": it reaches
+each field with Tab, in order, types the text fields, and submits with Enter. A field Tab never
+reaches fails the test and is named: a keyboard user can't get to it.
+
+```ts
+formSuite(staffForm, { keyboard: true });
+```
+
+## Visual snapshots
+
+`visual` on a form suite adds "looks as it did": a screenshot of the open form, compared with the
+one accepted before, using Playwright's `toHaveScreenshot`.
+
+```ts
+formSuite(staffForm, { visual: { mask: ".last-saved", maxDiffPixelRatio: 0.01 } });
+```
+
+- **`mask`** paints over what changes on every run, such as a date or a "last saved" time.
+- **`maxDiffPixelRatio`** is how much may differ before the test fails.
+- **The first run** has nothing to compare with: run once with `--update-snapshots` to accept the
+  current look as the baseline, and commit it. Do the same after a change you mean.
+
+Screenshots differ between operating systems (fonts, anti-aliasing), so Playwright keeps one
+baseline per platform: `…-linux.png`, `…-darwin.png`. Take and commit the baselines where the
+suite really runs, usually CI on Linux, and keep other platforms' out of the repository. See
+[Running in CI](/web/ci#visual-baselines).

@@ -1,0 +1,60 @@
+---
+title: "How do I… tables"
+sidebarTitle: "Tables and detail pages"
+icon: "table"
+description: "Data tables and detail pages, one question at a time."
+---
+
+Short answers about testing data tables and the pages of single records. Each is the smallest
+change that does it, and links to the full explanation in
+[Data tables and detail pages](/web/tables-and-detail-pages). New to them? Start with
+[Your first table and detail page](/web/first-table). For forms, see [How do I… forms](/how-to/web).
+
+Both need Spectarum's config in Playwright's, since every test makes its records through your API:
+see [Playwright for the browser](/web/playwright-setup#forms-that-use-your-api).
+
+### How do I test a data table page?
+
+A `tableSpec` with the page's `url`, its API `resource`, the `row` field that finds a record's row,
+and its `columns`; then `tableSuite(staffTable, { signIn })`. What it can search, filter, sort and
+page comes from the [<Tooltip headline="Resource" tip="One kind of record your API manages at one address, such as products at /products, described once with defineResource.">resource</Tooltip>](/glossary#resource)'s `table`. See
+[The specs](/web/tables-and-detail-pages#the-specs).
+
+### How do I test the Delete button and its dialog?
+
+`delete` on the spec: `delete: { success: { text: "Staff member deleted." } }`. That adds "deletes a
+record after confirming" and "keeps a record when deleting is cancelled".
+
+### How do I check that buttons hide without a permission?
+
+`permissions` on the spec: `{ "Add staff": "staff.add", Delete: "staff.delete" }`. Each button is
+checked with and without its permission. It needs `access` in the config.
+
+### How do I test that a user without permission is refused?
+
+Give the resource's `table` (for a table) or `retrieve` (for a detail page) a `permission`. The
+[<Tooltip headline="Suite" tip="Which tests to generate. crudSuite turns a resource into tests of its operations; on the web, formSuite, tableSuite and detailSuite turn a spec into tests.">suite</Tooltip>](/glossary#suite) then adds "refuses a user without …", and expects `role="alert"` unless
+`denied` says otherwise: `denied: { text: /do not have permission/ }`.
+
+### The table has a "Filters" dialog instead of controls on the page.
+
+`filterDialog` on the [<Tooltip headline="Spec" tip="A description of one web page, as plain data: a form's fields and rules (formSpec), a data table's columns (tableSpec), or a record's values (detailSpec).">spec</Tooltip>](/glossary#spec) says how to drive it: the button that opens it, the
+field and operator controls, and the value. See
+[The specs](/web/tables-and-detail-pages#the-specs).
+
+### The row actions are inside a "⋮" menu.
+
+`rowMenu: "Actions"` names the button that opens each row's menu; Delete and the actions in
+`permissions` are then looked for in the menu.
+
+### How do I test a detail page?
+
+A `detailSpec` with the page's `url` (with `:id`), the `resource`, and the `values` to check by
+their labels: `values: { name: "Name", email: "Email" }`; then `detailSuite(staffDetail, { signIn })`.
+It makes a record, opens its page, and checks each value against the record the API returns. See
+[Detail pages](/web/tables-and-detail-pages#detail-pages).
+
+### A value is shown without a label. How do I find it?
+
+`locate` on that value: `values: { name: { locate: { role: "heading" } } }`. See
+[How a value is found](/web/tables-and-detail-pages#how-a-value-is-found).

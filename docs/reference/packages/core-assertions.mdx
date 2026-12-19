@@ -1,0 +1,345 @@
+---
+title: "@spectarum/core: assertions and errors"
+sidebarTitle: "core: assertions"
+icon: "package"
+description: "What @spectarum/core exports for assertions, comparing values, and reading the API's error responses, from its doc comments."
+---
+
+{/* Written by scripts/api-docs.mjs from the doc comments in the code. Do not edit: run `pnpm api`. */}
+
+<Info>
+  Generated from the code's doc comments: every export, with its signature and types. To find an option and its default, start with [Options](/reference/options).
+</Info>
+
+Part of [@spectarum/core](/reference/packages/core): assertions, comparing values, and reading the API's error responses. An option table lists each key, its type, and what it does; `?` marks an optional key.
+
+Import from `@spectarum/core`.
+
+## Functions
+
+### chainErrors
+
+```ts
+function chainErrors(...adapters: readonly ErrorAdapter[]): ErrorAdapter;
+```
+
+Combines adapters: the first one that understands the body wins.
+
+### compare
+
+```ts
+function compare(actual: unknown, expected: unknown, options?: CompareOptions): Mismatch[];
+```
+
+Lists every difference between `actual` and `expected` (empty when they match).
+
+### createAssert
+
+```ts
+function createAssert(options?: CreateAssertOptions): Assert;
+```
+
+Runner-neutral assertions with bug-report-style failure messages.
+
+### eventually
+
+```ts
+function eventually<T>(check: () => T | Promise<T>, options?: EventuallyOptions): Promise<Exclude<T, false>>;
+```
+
+Runs `check` until it passes, for what an API finishes later: a job, an email, a search index. A try passes when it neither throws nor returns `false`; its value is returned. Past `timeoutMs`, throws an `EventuallyError` carrying the last try's error.
+
+**Example**
+
+```ts
+const done = await eventually(async () => {
+  const job = await api.exports.retrieve(id, { expect: 200 });
+  assert.equal(job.body.status, "done");
+  return job.body;
+}, { timeoutMs: 30_000, what: "the export to finish" });
+```
+
+### fieldIssues
+
+```ts
+function fieldIssues(report: ApiErrorReport | undefined, path: string, kind?: ApiErrorReport["fields"][number]["kind"]): ApiErrorReport["fields"];
+```
+
+Finds the issues for a field path, optionally of one kind.
+
+### parseApiError
+
+```ts
+function parseApiError(response: ErrorResponse, adapter?: ErrorAdapter): ApiErrorReport | undefined;
+```
+
+Normalizes an error response. Returns `undefined` for 2xx/3xx. Bodies that no adapter understands still produce a report (category from the status, no fields).
+
+### toCurl
+
+```ts
+function toCurl(request: SentRequest): string;
+```
+
+A cURL command that reproduces a request. Built from the recorded request, whose secrets are already masked, so it is safe to print; replace `[redacted]` to run it.
+
+## Classes
+
+### EventuallyError
+
+`eventually` ran out of time: `cause` is the last try's error.
+
+Extends `Error`.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `new (message, tries, options?)` |  | Constructs a new instance of the `EventuallyError` class |
+| `name` | `` | Always `"EventuallyError"`. |
+| `tries` | `number` | How many times the check ran. |
+
+### SpectarumAssertionError
+
+Thrown by Spectarum assertions. Every runner displays it natively; its message reads like a bug report: what was expected, what happened, the request and response, and a cURL command to reproduce it, with secrets masked.
+
+Extends `Error`.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `new (details, redactor?, failures?)` |  | Constructs a new instance of the `SpectarumAssertionError` class |
+| `combine(failures)` | [`SpectarumAssertionError`](/reference/packages/core-assertions#spectarumassertionerror) | Several soft failures as one error, under a single title. |
+| `details` | [`AssertionDetails`](/reference/packages/core-assertions#assertiondetails) | What failed: the summary, differences, and the response involved. |
+| `failures` | `readonly SpectarumAssertionError[]` | Every failure, when soft assertions were combined into this error. |
+| `name` | `` | Always `"SpectarumAssertionError"`. |
+
+## Constants
+
+### autoErrors
+
+```ts
+const autoErrors: ErrorAdapter
+```
+
+Tries problem+json, then NestJS/class-validator (`message` as a list of strings), then the generic shapes (which need a `message`, `error` or `errors` key), then DRF field trees. Platforms with a known format should name it (`errors: errorAdapters.drf`) so an odd body is never misread.
+
+### classValidatorErrors
+
+```ts
+const classValidatorErrors: ErrorAdapter
+```
+
+NestJS's `ValidationPipe` with class-validator: `\{ statusCode, error, message: ["name must be shorter than or equal to 100 characters", …] \}`, or `\{ message: "…" \}` for other errors.
+
+Each message starts with its property's path (`address.city must …`); `each value in tags must …` and `All tags's elements must …` name the array. class-validator never says "required": a missing field fails its type, format or choice rule, so such an error also counts as "required" on that field.
+
+### drfErrors
+
+```ts
+const drfErrors: ErrorAdapter
+```
+
+Django REST Framework: field trees such as `{ "name": ["This field is required."] }`, nested objects and lists (`{ "items": [{}, { "quantity": ["…"] }] }`), `non_field_errors`, and `{ "detail": "…", "code": "…" }`. Error items may also be `{ "message", "code" }` objects, as produced by common DRF exception handlers.
+
+### errorAdapters
+
+```ts
+const errorAdapters: { readonly auto: ErrorAdapter; readonly drf: ErrorAdapter; readonly classValidator: ErrorAdapter; readonly problem: ErrorAdapter; readonly generic: ErrorAdapter; }
+```
+
+The built-in error adapters, for a platform's `errors`: `auto` (the default), `drf`, `classValidator`, `problem` and `generic`.
+
+### genericErrors
+
+```ts
+const genericErrors: ErrorAdapter
+```
+
+Common hand-rolled shapes: `{ message, errors: { field: ["…"] } }` (Laravel, Rails), `{ errors: [{ field, message, code }] }`, `{ error: "…" }` and `{ error: { message, code } }`.
+
+### problemErrors
+
+```ts
+const problemErrors: ErrorAdapter
+```
+
+RFC 9457 / 7807 problem details. Field errors are read from the common extensions: `errors: [{ pointer | field | name | path, detail | message, code }]` and `invalid-params: [{ name, reason }]`.
+
+## Interfaces
+
+### ApiErrorReport
+
+An error response, normalized.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `adapter` | `string` | Name of the adapter that understood the body (`none` when none did). |
+| `category` | [`ErrorCategory`](/reference/packages/core-assertions#errorcategory) | What kind of failure the status means: `validation`, `not_found`, `server`… |
+| `code?` | `string` | Top-level machine-readable code, if any. |
+| `fields` | `readonly FieldIssue[]` | The errors on fields, in the order the API listed them. |
+| `message?` | `string` | Top-level message (`detail`, `title`, `message`…), if any. |
+| `status` | `number` | The response's status. |
+
+### Assert
+
+`assert` in a test: the checks, and `soft` ones that collect failures until `flush()`.
+
+Extends [`Assertions`](/reference/packages/core-assertions#assertions).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `flush()` | `void` | Throws every collected soft failure as one `SpectarumAssertionError`. |
+| `soft` | [`Assertions`](/reference/packages/core-assertions#assertions) | The same assertions, but failures are collected; `flush()` throws them together. |
+
+### AssertionDetails
+
+What a failed assertion reports.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `mismatches?` | `readonly Mismatch[]` | Field-level differences, when comparing values. |
+| `note?` | `string` | Extra context, e.g. "The API accepted an invalid payload; the record was cleaned up." |
+| `response?` | [`HttpResponse`](/reference/packages/core-http#httpresponse) | The response involved; adds request, response and a cURL repro to the message. |
+| `summary` | `string` | One line: what was expected and what happened. |
+| `title?` | `string` | Which test, e.g. "Products › create › rejects missing name". |
+
+### Assertions
+
+The checks on `assert`: each fails the test with a message that reads like a bug report.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `body(response, expected, options?)` | `void` | Like `matches` on the response body, with the request and response in the message. |
+| `equal(actual, expected, message?, options?)` | `void` | Deep equality, exact by default; the config's `assert.lenient` or `{ lenient: true }` here lets equivalent representations match (numeric strings, enum case, dates, key casing). |
+| `fieldError(response, path, kind?, expectation?)` | `void` | Fails unless the response reports an error on `path` (of `kind`, when given). |
+| `matches(actual, expected, message?, options?)` | `void` | Like `equal`, but extra keys in `actual` are allowed. |
+| `ok(condition, message)` | `void` | Fails unless `condition` is truthy. |
+| `status(response, expected, message?)` | `void` | Fails unless the response status is one of `expected`. |
+
+### CompareOptions
+
+How `compare` and the assertions compare values.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `lenient?` | [`Leniency`](/reference/packages/core-assertions#leniency) | Treat equivalent representations as equal: numbers and numeric strings (`10.5` and `"10.50"`), enum-like tokens in any case (`DRAFT` and `draft`), the same instant in different date formats, and camelCase/snake_case keys. Defaults to `false` (or the config's `assert.lenient`): values compare exactly. `true` turns every rule on, `{ numbers: true }` one of them. |
+| `partial?` | `boolean` | Ignore keys of the actual object that are not expected. Defaults to `false`. |
+
+### CreateAssertOptions
+
+What `createAssert` takes.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `lenient?` | [`Leniency`](/reference/packages/core-assertions#leniency) | How `equal`, `matches` and `body` compare unless a call says otherwise. Defaults to `false`. |
+| `redactor?` | [`Redactor`](/reference/packages/core-config#redactor) | Masks secrets in messages; pass the session's redactor. |
+| `title?` | `string` | Test title, shown at the top of every failure. |
+
+### ErrorAdapter
+
+Reads one backend's error format. Return `undefined` when the body is not in this format, so adapters can be chained.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `name` | `string` | Names the adapter in reports: `"drf"`. |
+| `parse(response)` | `ParsedError \| undefined` | Reads the response, or returns `undefined` when its body is not in this format. |
+
+### ErrorResponse
+
+What an error adapter reads: the response's status, headers and body.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `body` | `unknown` | Parsed body, as the server sent it. |
+| `headers` | `Readonly<Record<string, string>>` | The response's headers. |
+| `status` | `number` | The response's status. |
+
+### EventuallyOptions
+
+What `eventually` takes: how long to keep trying, and how often.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `intervalMs?` | `number` | How long to wait between tries, in milliseconds. Defaults to 250. |
+| `timeoutMs?` | `number` | How long to keep trying, in milliseconds. Defaults to 10 000. |
+| `what?` | `string` | What is being waited for, for the error: `"the export to finish"`. |
+
+### FieldErrorExpectation
+
+More that `fieldError` checks besides the field and its kind.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `message?` | `string \| RegExp` | Expected message, exact or as a pattern. Most suites leave this out and rely on `kind`. |
+| `status?` | `number \| readonly number[]` | Expected status. Defaults to any 4xx. |
+
+### FieldIssue
+
+One field's error, read from an error response.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `code?` | `string` | The backend's own code, when it sends one (`max_length`, `unique`, …). |
+| `kind` | [`FieldErrorKind`](/reference/packages/core-assertions#fielderrorkind) | What kind of error it is: `required`, `too_long`, `duplicate`…, read from the code or the message. |
+| `limit?` | `number` | The limit named in the message, e.g. 255 in "no more than 255 characters". |
+| `message` | `string` | The API's own message for it. |
+| `path` | `string` | Dotted path to the field: `name`, `items.0.quantity`. Empty for errors about the whole body. |
+
+### LenientRules
+
+Which equivalent representations count as equal. Each rule is off unless set to `true`.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `case?` | `boolean` | Enum-like tokens in any case: `DRAFT` and `draft`. |
+| `dates?` | `boolean` | The same instant in different formats: `…T00:00:00Z` and `…T00:00:00.000Z`. |
+| `keys?` | `boolean` | camelCase and snake_case keys: `createdAt` and `created_at`. |
+| `numbers?` | `boolean` | A number and a numeric string: `10.5` and `"10.50"`. |
+
+### Mismatch
+
+One difference `compare` found.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `actual` | `unknown` | The value found at `path`. |
+| `expected` | `unknown` | The value expected at `path`. |
+| `path` | `string` | Dotted path (`items.0.price`); empty for the value itself. |
+| `reason` | `"different" \| "missing"` | `missing`: the key is absent from the actual object. |
+
+### ParsedError
+
+What an adapter extracts from a body it understands.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `adapter?` | `string` | Set by `chainErrors` to the adapter that matched. |
+| `code?` | `string` | The body's top-level code, if any. |
+| `fields` | `readonly FieldIssue[]` | The errors on fields. |
+| `message?` | `string` | The body's top-level message, if any. |
+
+## Types
+
+### ErrorCategory
+
+```ts
+type ErrorCategory = "validation" | "unauthenticated" | "forbidden" | "not_found" | "conflict" | "rate_limited" | "client" | "server";
+```
+
+What kind of failure the whole response represents.
+
+### FieldErrorKind
+
+```ts
+type FieldErrorKind = "required" | "blank" | "null" | "too_long" | "too_short" | "too_large" | "too_small" | "invalid_choice" | "invalid_type" | "invalid_format" | "duplicate" | "unknown_reference"
+/** Recognized as an error, but not as one of the kinds above. */
+ | "invalid";
+```
+
+What went wrong with one field, normalized across backends, so a negative test can say "name is required" once and run against Django, Laravel, Spring or Express.
+
+### Leniency
+
+```ts
+type Leniency = boolean | LenientRules;
+```
+
+`true` (every rule), `false` (exact, the default), or some rules: `{ numbers: true }`.

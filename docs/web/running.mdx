@@ -1,0 +1,140 @@
+---
+title: "Running and failures"
+icon: "play"
+description: "Run web suites, choose which tests run, and read what a failure tells you: the message, the screenshot and the trace."
+---
+
+import { ErrorOutput } from "/snippets/test-output.jsx";
+
+Web [<Tooltip headline="Suite" tip="Which tests to generate. crudSuite turns a resource into tests of its operations; on the web, formSuite, tableSuite and detailSuite turn a spec into tests.">suites</Tooltip>](/glossary#suite) run with Playwright's own command. This page covers choosing what runs and reading a
+failure.
+
+## Running
+
+<CodeGroup>
+```bash all
+npx playwright test
+```
+```bash one form
+npx playwright test -g "signup form"
+```
+```bash one test
+npx playwright test -g "signup form › rejects missing email"
+```
+```bash watch it
+npx playwright test --headed --workers=1
+```
+</CodeGroup>
+
+- **`-g`** filters by title. A suite's title is the [<Tooltip headline="Spec" tip="A description of one web page, as plain data: a form's fields and rules (formSpec), a data table's columns (tableSpec), or a record's values (detailSpec).">spec</Tooltip>](/glossary#spec)'s name, "signup form" or "staff table";
+  each test's is the case's, "rejects missing email".
+- **`--headed`** opens a real browser window, and **`--workers=1`** runs one test at a time, to watch
+  what a test does.
+- **`--ui`** opens Playwright's UI mode, to run and step through tests one by one.
+
+### Tags
+
+Suites take `tags: ["forms"]`, which become Playwright tags: `npx playwright test --grep @forms`
+runs only those. Generated form cases need a browser and say so, so a runner that has none, such as
+Vitest, skips them and says why.
+
+### Skipping a known bug
+
+`skip` on a suite takes the case's title, and why:
+
+```ts
+formSuite(categoryForm, {
+  skip: { "rejects image over 1 MB": "the page creates the category before the image is checked" },
+});
+```
+
+The case stays in the report, marked skipped, with the reason.
+
+## Reading a failure
+
+A failed web test gives you three things: the message, a screenshot, and a trace.
+
+### The message
+
+It says what was expected, what happened, and what was filled. The three you will see most:
+
+#### The form accepted a value
+
+The form accepted what it should have refused. Either the form has a bug, or the spec states a
+rule the form doesn't have. Here the spec said the password needs 12 characters, and the form took
+11:
+
+<ErrorOutput>{`FormAcceptedError: signup form › password: expected an error after filling [redacted], but the form accepted it: URL /\\/app\\/welcome$/ showed.
+Filled:
+\x20\x20- email: "basil.ember816@example.test"
+\x20\x20- password: [redacted]
+\x20\x20- plan: "Free"
+\x20\x20- company: (not shown, left alone)
+\x20\x20- terms: true`}</ErrorOutput>
+
+A field the form hid (`company`, which only shows on the Team plan) is left alone. To fix it, see
+[Troubleshooting](/web/troubleshooting#the-form-accepted-a-value-it-should-refuse).
+
+#### No error, or another one
+
+The message lists every place it looked for the field's error, and what each found:
+
+<ErrorOutput>{`FormError: signup form › email: expected an error "Please enter your email" after filling null. Rules tried:
+\x20\x20- locator("[data-spectarum-error=\\"email\\"]"): nothing
+\x20\x20- aria: nothing
+\x20\x20- native: found "Please fill out this field." (valueMissing)`}</ErrorOutput>
+
+Here the field did show an error, but it was the browser's own, not the app's message the case
+expected. Either the app should show its own message, or the case shouldn't expect one. `null`
+means the field was left empty. See
+[Troubleshooting](/web/troubleshooting#no-error-showed-or-another-one-did).
+
+#### A field is not found
+
+The message lists each way it searched, and what each found:
+
+<ErrorOutput>{`FormError: signup form › nickname: not found within 5000 ms. Tried:
+\x20\x20- locator("[data-spectarum-field=\\"nickname\\"]"): nothing
+\x20\x20- getByLabel(/^\\s*Nickname\\s*(?:\\*|\\(required\\))?\\s*$/i): nothing
+\x20\x20- getByRole("textbox", { name: /^\\s*Nickname\\s*(?:\\*|\\(required\\))?\\s*$/i }): nothing`}</ErrorOutput>
+
+See [Finding fields](/web/finding-fields#how-a-field-is-found) for how a field is found, and
+[Troubleshooting](/web/troubleshooting#a-field-is-not-found) for the usual causes.
+
+Passwords, and fields named like credentials (`pin`, `apiKey`), are shown as `[redacted]` in every
+message.
+
+### The screenshot
+
+Every failed case that has a page attaches a full-page screenshot, taken at the moment it failed.
+Open the report to see it:
+
+```bash
+npx playwright show-report
+```
+
+<Frame caption="A failed case in the report: the spec says birthdays start in 1950, the app accepts 1949. The error names the field and the value, and lists everything the case filled.">
+  <img className="screen" src="/assets/screens/report-failure.png" alt="Playwright's HTML report open on the failed test 'rejects birthday of 1949-12-31', with the FormAcceptedError and the filled values." />
+</Frame>
+
+### The trace
+
+With `trace: "retain-on-failure"` in the Playwright config, each failed test keeps a trace: every
+action, a snapshot of the page before and after it, the console and the network. Open it from the
+report, or with `npx playwright show-trace <file>`.
+
+A trace records what the page sends, so a page signed in with `signIn` has its session in the
+trace. Spectarum keeps its **own** API requests out of traces, but treat traces from a signed-in
+app as you would its cookies: don't publish them.
+
+### The requests
+
+For pages that use your API, a failed test also has a `spectarum: requests` attachment: every
+request Spectarum sent for it (making records, signing in, cleaning up), with the answers, secrets
+masked.
+
+## Leftovers
+
+A form that saves records, bound to a [resource](/web/forms-and-the-api), has every record it
+creates deleted, also when the test fails, and also when the form created a record and then showed
+an error. What could not be deleted is reported on the test.

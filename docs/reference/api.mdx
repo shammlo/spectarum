@@ -1,0 +1,89 @@
+---
+title: "API reference"
+icon: "code"
+description: "The exported functions, classes and constants the guides don't introduce, by what they are for."
+---
+
+The guides introduce most of Spectarum through what you write, and [Options](/reference/options)
+lists every option of the config, [<Tooltip headline="Resource" tip="One kind of record your API manages at one address, such as products at /products, described once with defineResource.">resources</Tooltip>](/glossary#resource), [<Tooltip headline="Suite" tip="Which tests to generate. crudSuite turns a resource into tests of its operations; on the web, formSuite, tableSuite and detailSuite turn a spec into tests.">suites</Tooltip>](/glossary#suite) and runners. This page lists the rest of the
+public API by what it is for: the functions, classes and constants the guides don't introduce. The
+package pages under Packages list every export, with its signature and types, from the code's doc
+comments: [core](/reference/packages/core) (split by area),
+[data](/reference/packages/data), [ui](/reference/packages/ui),
+[playwright](/reference/packages/playwright) and [vitest](/reference/packages/vitest). Helpers under `@spectarum/<package>/internal` are not public and are left out: they may
+change in any release.
+
+## Reading API errors
+
+An error adapter turns an error response into field errors (`{ path, kind, message }`) that invalid
+cases compare with what they expect. A [<Tooltip headline="Platform" tip="One API you test, named in the config's platforms: its address, its prefix and how to sign in to it.">platform</Tooltip>](/glossary#platform) picks one with `errors:` in the config; see
+[Error responses](/guides/assertions#error-responses).
+
+| Export | Package | What it does |
+| --- | --- | --- |
+| `autoErrors` | core | The default. Tries problem+json, then NestJS/class-validator, then the generic shapes, then DRF field trees. Name the format your API uses so an odd body is never misread. |
+| `problemErrors` | core | RFC 9457 / 7807 problem details, with field errors in `errors: [{ pointer \| field \| name \| path, detail \| message, code }]` or `invalid-params: [{ name, reason }]`. |
+| `classValidatorErrors` | core | NestJS's `ValidationPipe`: `{ statusCode, error, message: ["name must be …", …] }`. A type, format or choice error on a field also counts as "required", since class-validator never says so. |
+| `genericErrors` | core | Hand-rolled shapes: `{ message, errors: { field: ["…"] } }` (Laravel, Rails), `{ errors: [{ field, message, code }] }`, `{ error: "…" }`, `{ error: { message, code } }`. |
+| `drfErrors` | core | Django REST Framework field trees, nested objects and lists, `non_field_errors`, and `{ detail, code }`. |
+| `chainErrors(...adapters)` | core | Combines adapters: the first one that understands the body wins. |
+| `parseApiError(response, adapter?)` | core | Normalizes an error response into a report. Returns `undefined` for 2xx and 3xx; a body no adapter understands still gets a report, with a category from the status and no fields. |
+
+## Writing tests by hand
+
+| Export | Package | What it does |
+| --- | --- | --- |
+| `expectStatus(response, expected)` | core | Throws `HttpStatusError`, with secrets masked, unless the response's status is one expected. |
+| `toCurl(request)` | core | A cURL command that reproduces a request. Built from the recorded request, whose secrets are already masked, so it is safe to print; replace `[redacted]` to run it. |
+| `defineFlows(resource, flows)` | core | Types a resource's flows so they can live in a file of their own: `export const orderFlows = defineFlows(orders, { "is paid, then refunded": async ({ call }, order) => { … } })`. |
+| `invalidCases(resource?, cases)` | core | A list of invalid cases in a file of its own. The resource is only for the editor: it suggests field names in `data` and types the record a `data` function receives. |
+| `isSpectarumValue(value, runId?)` | core | True when a value was made by `unique()`, in any shape a generator gives it (upper case, underscores, inside an email or URL, compact). With `runId`, only that run's values. Useful in a leftover check. |
+| `annotate(testInfo, type, description)` | playwright | Adds a note to the test's report. |
+| `expectAccessible(page, options, what)` | playwright/forms | Runs axe on the page as it is and fails with every violation at or above `impact`, each with its rule, help link and an element. `what` names the page in the failure. Needs `@axe-core/playwright` installed. |
+
+## Sessions and cleanup
+
+| Export | Package | What it does |
+| --- | --- | --- |
+| `Session` | core | One per worker. Holds the run context and the worker's clients, gives each test its own scope, and on `close()` cleans up the worker's records and anything a crashed test left. Runners create it; hand-written setups can too (`createSession(config, resources)`). |
+| `CleanupLedger` | core | Everything a test or worker created, undone newest first so children go before their parents. One per scope. |
+| `CleanupReport` | core | What a cleanup did. `ok` is false when anything was left behind. |
+| `fileTokenStore(options?)` | core/node | Shares tokens between the workers of one run through files: the first worker logs in, the others read what it saved. Files are readable by the current user only, and the folder must be private. Used when a login asks for `share: "run"`. |
+| `LatencyRecorder` | core | Collects how long each operation's requests take (the request alone: no sign-in, no retries). Sessions keep one: `session.latency`. |
+| `latencySummary(samples)` | core | p50, p95 and the slowest per operation, slowest p95 first. |
+| `readLatency(runId?)` | core/node | Every worker's saved request times for a run, to summarize after it ends. |
+
+## Errors Spectarum throws
+
+| Export | Package | When |
+| --- | --- | --- |
+| `AuthError` | core | Logging in, or refreshing a token, failed, so a request could not be authenticated. |
+| `DependencyError` | core | A dependency could not be resolved or created; the message names the chain that needed it. |
+| `SchemaReadError` | core | A schema cannot be read as JSON Schema, or is not an object schema. |
+| `PatternError` | data | A pattern uses something strings cannot be generated from, such as a backreference. |
+| `FormError` | playwright | A form step failed; the message says which field, what was tried and what was found. |
+
+## Constants
+
+| Export | Package | Value and use |
+| --- | --- | --- |
+| `RUN_ID_ENV` | core | `"SPECTARUM_RUN_ID"`: shared by every worker of a run. Set it to share one run across CI shards (letters, digits, `-`, `_`, `.`). |
+| `SEED_ENV` | core | `"SPECTARUM_SEED"`: set it to replay a run's random choices, such as which existing record a dependency picked. |
+| `ENVIRONMENT_ENV` | core | `"SPECTARUM_ENV"`: selects `.env.<environment>` files, e.g. `SPECTARUM_ENV=staging`. |
+| `UNIQUE_PREFIX` | core | `"sp"`: the prefix of every value `unique()` makes. |
+| `UNKNOWN_ID` | core | `2147483647`: an id no record has, for "unknown reference" cases. |
+| `UNKNOWN_UUID` | core | `"00000000-0000-4000-8000-000000000000"`: a valid v4 UUID no record has. Generated cases pick a UUID of the version the id's schema accepts. |
+| `DEFAULT_TIMEOUT_MS` | core | `30000`: a request's timeout unless the platform sets its own. |
+| `REDACTED` | core | `"[redacted]"`: what a masked secret shows as. |
+| `Redactor` | core | Masks known secret values in text and data, including URL-encoded and base64 (Basic auth) forms. |
+| `OPERATIONS` | core | Every operation (`create`, `retrieve`, `list`, `table`, `update`, `patch`, `delete`), in the order suites and reports list them. |
+| `CASE_KINDS` | core | The tags generated cases carry (`happy`, `validation`, `list`, `access`), for runners that declare tags up front. |
+| `PASSWORD_CLASSES` | core | The kinds of character a password rule can require: `uppercase`, `lowercase`, `digits`, `symbols`. |
+| `ATTRIBUTES` | ui | The `data-spectarum-*` attributes a page can add so tests find its parts without labels or classes. |
+
+## Runner internals you may meet
+
+| Export | Package | What it is |
+| --- | --- | --- |
+| `FormDriver` | playwright | What `openForm` returns: fill, submit and check a form. See [Forms on Playwright](/web/forms-on-playwright). |
+| `SwitchingTransport` | playwright | The worker's transport: sends through the running test's transport, or the worker's own between tests, and records what each test sends. |

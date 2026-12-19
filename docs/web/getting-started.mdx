@@ -1,0 +1,251 @@
+---
+title: "Getting started"
+icon: "rocket"
+description: "Your first form tests, step by step: describe a form once, and get a test for every rule it has."
+---
+
+import { ErrorOutput, TestOutput } from "/snippets/test-output.jsx";
+
+This guide takes you from nothing to a [<Tooltip headline="Suite" tip="Which tests to generate. crudSuite turns a resource into tests of its operations; on the web, formSuite, tableSuite and detailSuite turn a spec into tests.">suite</Tooltip>](/glossary#suite) of browser tests for one form. You describe the form
+once, as a **[<Tooltip headline="Spec" tip="A description of one web page, as plain data: a form's fields and rules (formSpec), a data table's columns (tableSpec), or a record's values (detailSpec).">spec</Tooltip>](/glossary#spec)**, and Spectarum turns every rule in it into a test: a missing email, a password
+that is too short, an unchecked box. No locators, no test code per case.
+
+**What you need**
+
+- Node.js 20.19 or later.
+- A web app you can open in a browser, running on your machine or a test server, with a form on it.
+
+The form doesn't need to save anything, and you don't need Spectarum's API config for this guide.
+The examples use the sign-up form of
+[`examples/demo-web`](https://github.com/shammlo/spectarum/tree/main/examples/demo-web), a plain
+HTML app; CI runs this guide's code against it.
+
+## What you will build
+
+| File                                | Its job                                        |
+| ----------------------------------- | ---------------------------------------------- |
+| `playwright.config.ts`              | Where your app is, and how to start it         |
+| `forms/signup.form.ts`              | The form: its fields and their rules           |
+| `tests/signup-suite.spec.ts`        | Turns the form into tests                      |
+
+<Steps titleSize="h2">
+<Step title="Install">
+
+<CodeGroup>
+```bash pnpm
+pnpm add -D @spectarum/core @spectarum/data @spectarum/ui @spectarum/playwright @playwright/test
+pnpm exec playwright install chromium
+```
+```bash npm
+npm install --save-dev @spectarum/core @spectarum/data @spectarum/ui @spectarum/playwright @playwright/test
+npx playwright install chromium
+```
+```bash yarn
+yarn add --dev @spectarum/core @spectarum/data @spectarum/ui @spectarum/playwright @playwright/test
+yarn playwright install chromium
+```
+```bash bun
+bun add --dev @spectarum/core @spectarum/data @spectarum/ui @spectarum/playwright @playwright/test
+bunx playwright install chromium
+```
+</CodeGroup>
+
+| Package                  | What it does                                                          |
+| ------------------------ | --------------------------------------------------------------------- |
+| `@spectarum/ui`          | Describes forms, tables and detail pages as specs: plain data         |
+| `@spectarum/playwright`  | Opens the page, fills the form and checks what happens                |
+| `@spectarum/data`        | Makes the valid values each test fills in                             |
+| `@spectarum/core`        | What the others are built on                                          |
+| `@playwright/test`       | Playwright, the test runner that drives the browser                   |
+
+`playwright install chromium` downloads the browser the tests run in.
+
+</Step>
+<Step title="Tell Playwright where your app is">
+
+If you already use Playwright, you have this file. What matters is `baseURL`: every spec's `url`
+is relative to it.
+
+```ts {6,8}
+import { defineConfig } from "@playwright/test";
+
+export default defineConfig({
+  testDir: "./tests",
+  fullyParallel: true,
+  use: { baseURL: "http://localhost:3000", trace: "retain-on-failure" },
+  // Optional: start the app before the tests, and stop it after.
+  webServer: { command: "npm run dev", url: "http://localhost:3000", reuseExistingServer: true },
+});
+```
+
+- **`baseURL`**: where your app runs. A spec's `url: "/app/signup"` opens
+  `http://localhost:3000/app/signup`.
+- **`webServer`**: a command that starts the app. Leave it out if the app is already running.
+- **`trace`**: keeps a Playwright trace of each failed test, to replay it step by step.
+
+You don't need `spectarum()` from `@spectarum/playwright` in this file yet: it is for tests that use
+your API, such as forms that save records. See [Forms and the API](/web/forms-and-the-api).
+
+</Step>
+<Step title="Describe the form">
+
+A **spec** says what the form has: its fields, the rules each one follows, how to send it, and how
+to tell it worked. It is plain data, so it works with any UI library.
+
+```ts forms/signup.form.ts {13-17}
+import {
+  checkbox,
+  email,
+  formSpec,
+  password,
+  radio,
+  text,
+} from "@spectarum/ui";
+
+export const signupForm = formSpec({
+  url: "/app/signup",
+  fields: {
+    email: email().required(),
+    password: password().required().minLength(8),
+    plan: radio().required().options(["Free", "Team"]),
+    company: text().required().when({ field: "plan", is: "Team" }),
+    terms: checkbox({ label: "I accept the terms" }).required(),
+  },
+  submit: { name: "Create account" },
+  success: { url: /\/app\/welcome$/ },
+});
+```
+
+Key by key:
+
+- **`url`**: the page, after `baseURL`.
+- **`fields`**: one entry per field, in the order a person fills them. The key names the field,
+  and the field is found on the page **by its label**: `email` by the label "Email", `password` by
+  "Password". When the label differs from the key in words, give it: `checkbox({ label: "I accept
+  the terms" })`.
+- **The builder** says what kind of control it is: `email()`, `password()`, `radio()`,
+  `checkbox()`… Each takes the rules that make sense for it.
+- **The rules**, chained after it: `required()`, `minLength(8)`, `options([...])`. **Each rule is
+  one test**: Spectarum fills the form validly, breaks that one rule, and expects an error on that
+  field.
+- **`when`**: a rule that applies only sometimes. The company is required only on the Team plan,
+  so its test picks "Team" first.
+- **`submit`**: the button that sends the form, by its accessible name.
+- **`success`**: how to tell the form was accepted. Here the page moves to `/app/welcome`; it can
+  also be a message, an element, a dialog closing, or the request the form sends.
+
+The example app's spec has more fields (a date, a time, a select, a colour, a switch); each kind is
+in [Form specs](/web/forms#fields).
+
+</Step>
+<Step title="Turn the form into tests">
+
+A **suite** turns a spec into tests. `register` hands them to Playwright:
+
+```ts tests/signup-suite.spec.ts {7-14}
+import { register } from "@spectarum/playwright";
+import { formSuite } from "@spectarum/playwright/forms";
+import { signupForm } from "../forms/signup.form.ts";
+
+// One test per rule the spec states, plus a case of our own.
+register([
+  formSuite(signupForm, {
+    cases: [
+      {
+        title: "needs a company on the Team plan",
+        set: { plan: "Team", company: null },
+        error: "company",
+      },
+    ],
+  }),
+]);
+```
+
+`formSuite(signupForm)` alone gives one test per rule. `cases` adds tests of your own: `set` says
+what to fill (`null` leaves a field empty), and `error` which field must show an error. A case
+without `error` must be accepted.
+
+</Step>
+<Step title="Run it">
+
+<CodeGroup>
+```bash pnpm
+pnpm exec playwright test
+```
+```bash npm
+npx playwright test
+```
+</CodeGroup>
+
+<TestOutput>{`✓ signup form › submits a valid form
+✓ signup form › rejects missing email
+✓ signup form › rejects email of "not-an-email"
+✓ signup form › rejects missing password
+✓ signup form › rejects password of 7 characters
+✓ signup form › rejects missing plan
+✓ signup form › rejects missing company
+✓ signup form › rejects unchecked terms
+✓ signup form › needs a company on the Team plan`}</TestOutput>
+
+<Check>
+  9 tests pass: one valid submission, one test per rule, and your own case.
+</Check>
+
+Each test opens its own page. "Submits a valid form" fills every field with a valid value and
+expects success; each "rejects" test breaks one rule and expects an error **on that field only**.
+The example app's full spec gives a few more, for its date and time fields.
+
+<Frame caption="The first two tests, slowed down: a valid form is submitted, then the same form without an email is refused.">
+  <video
+    autoPlay
+    muted
+    loop
+    playsInline
+    src="/assets/screens/signup-run.mp4"
+    aria-label="The signup suite filling the form and submitting it, then leaving the email empty"
+  />
+</Frame>
+
+</Step>
+</Steps>
+
+## How errors are checked
+
+Most forms show their own error text, such as "Password is too short". Spectarum finds a field's
+error in three places, in order: an element marked `data-spectarum-error="password"`, the element
+the field's `aria-errormessage` or `aria-describedby` points to, or the browser's own validation.
+The browser's messages are in the user's language, so for those it checks the field's validity
+state (`tooShort`, `valueMissing`), never the text.
+
+To check your app's own wording, give it to the rule:
+`password().required().minLength(8, "At least 8 characters")`.
+
+## When a test fails
+
+A form that accepts what it shouldn't fails like this. Here the spec said the password needs 12
+characters, and the form took 11:
+
+<ErrorOutput>{`FormAcceptedError: signup form › password: expected an error after filling [redacted], but the form accepted it: URL /\\/app\\/welcome$/ showed.
+Filled:
+\x20\x20- email: "basil.ember816@example.test"
+\x20\x20- password: [redacted]
+\x20\x20- plan: "Free"
+\x20\x20- company: (not shown, left alone)
+\x20\x20- terms: true`}</ErrorOutput>
+
+Passwords, and fields named like credentials, are shown as `[redacted]`. A field the form hid
+(`company`, which only shows on the Team plan) is left alone.
+
+Each failed test keeps a screenshot and, with `trace: "retain-on-failure"`, a trace to replay.
+Open them with `npx playwright show-report`. The other failures you will meet, such as a field that
+isn't found, are in [Running and failures](/web/running#reading-a-failure).
+
+## Where to go next
+
+- **The next step**: a data table and a detail page, which use your API:
+  [Your first table and detail page](/web/first-table).
+- **Forms that save to your API**, with their records cleaned up: [Forms and the API](/web/forms-and-the-api).
+- **A form behind a login**: [Signing in](/web/signing-in).
+- **When a field isn't found**: [Finding fields](/web/finding-fields).
+- **Every table and detail page option**: [Data tables and detail pages](/web/tables-and-detail-pages).
+- **Questions as they come up**: [How do I…](/how-to/web).

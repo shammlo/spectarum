@@ -1,0 +1,36 @@
+{
+  "name": "@spectarum-examples/demo-qa",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The QA project for the demo apps: the admin API, the partner API and the web app's forms, on Playwright and on Vitest.",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "qa": "playwright test",
+    "qa:api": "playwright test --project=admin --project=partner",
+    "qa:admin": "playwright test --project=admin",
+    "qa:partner": "playwright test --project=partner",
+    "qa:web": "playwright test --project=web",
+    "qa:web:react": "playwright test -c playwright.react.config.ts",
+    "qa:smoke": "playwright test --project=admin --project=partner --grep @happy",
+    "qa:ui": "playwright test --project=admin --project=partner --ui",
+    "qa:report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@faker-js/faker": "10.6.0",
+    "@hono/node-server": "2.1.11",
+    "@playwright/test": "1.65.2",
+    "@spectarum-examples/demo-api": "workspace:*",
+    "@spectarum-examples/demo-web": "workspace:*",
+    "@spectarum/core": "workspace:*",
+    "@spectarum/data": "workspace:*",
+    "@spectarum/playwright": "workspace:*",
+    "@spectarum/ui": "workspace:*",
+    "@spectarum/vitest": "workspace:*",
+    "vitest": "5.1.2",
+    "zod": "4.6.7"
+  }
+}
