@@ -16,7 +16,7 @@
   "dependencies": {
     "@hono/node-server": "2.1.11",
     "@spectarum-examples/demo-api": "workspace:*",
-    "hono": "4.13.23"
+    "hono": "5.0.3"
   },
   "devDependencies": {
     "@faker-js/faker": "10.6.0",
