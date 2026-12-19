@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "description": "Valid, seeded test data from your schemas, for Spectarum resources.",
   "license": "MIT",
+  "author": "zoth",
   "type": "module",
   "sideEffects": false,
   "exports": {

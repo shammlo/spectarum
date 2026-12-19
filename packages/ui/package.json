@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "description": "Declarative form specs for Spectarum: fields, constraints, and the cases they imply, for any UI library.",
   "license": "MIT",
+  "author": "zoth",
   "type": "module",
   "sideEffects": false,
   "exports": {
