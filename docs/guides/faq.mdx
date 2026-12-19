@@ -1,0 +1,89 @@
+---
+title: "FAQ"
+icon: "message-circle-question-mark"
+description: "Short answers to what people ask before and after their first suite."
+---
+
+## Before you start
+
+<AccordionGroup>
+  <Accordion title="Is it published?">
+  Yes, on npm under the `@spectarum` scope, starting at `0.1.0`. It is an early release: options
+  can still change before 1.0, and each package's changelog lists what changed.
+  </Accordion>
+  <Accordion title="Do I need to know TypeScript?">
+  Some. [<Tooltip headline="Resource" tip="One kind of record your API manages at one address, such as products at /products, described once with defineResource.">Resources</Tooltip>](/glossary#resource) and [<Tooltip headline="Suite" tip="Which tests to generate. crudSuite turns a resource into tests of its operations; on the web, formSuite, tableSuite and detailSuite turn a spec into tests.">suites</Tooltip>](/glossary#suite) are TypeScript files, mostly objects with keys. You don't need
+  generics or anything advanced; types mostly help you, by autocompleting names and catching typos.
+  </Accordion>
+  <Accordion title="Which APIs does it work with?">
+  REST-style APIs over HTTP: records at addresses, created, read, changed and deleted with HTTP
+  methods. Endpoints that don't follow REST paths are fine (`endpoint: "POST /create/"`), and so are
+  nested resources, multipart uploads and any JSON shape.
+  </Accordion>
+  <Accordion title="What about GraphQL?">
+  There is no GraphQL support: resources and suites describe REST endpoints. You can still send
+  GraphQL requests from a test of your own with the HTTP client (`http(platform).post("/graphql",
+  { query })`), with sign-in, masking and cleanup.
+  </Accordion>
+  <Accordion title="Can it read my OpenAPI file?">
+  Not yet. Resources are written in TypeScript, with schemas in Zod. Writing a resource takes
+  minutes, and it says things an OpenAPI file doesn't: which records a test needs first, which
+  permission each operation checks, how to clean up.
+  </Accordion>
+  <Accordion title="Does it need access to the database?">
+  No. Everything goes through the API: records are created, read and deleted with its own
+  endpoints. That is also what makes the tests meaningful.
+  </Accordion>
+  <Accordion title="Does it work with my backend framework?">
+  Error responses from Django REST Framework, NestJS (class-validator), Laravel, Rails,
+  express-validator and RFC 9457 problem details are read without setup. For anything else, an
+  adapter reads your format. See [Error responses](/guides/assertions#error-responses).
+  </Accordion>
+  <Accordion title="Do I have to use Zod?">
+  The examples use Zod 4. Other schema libraries work when they follow
+  [Standard Schema](https://standardschema.dev) and can describe themselves as JSON Schema through
+  it, which generated data and [<Tooltip headline="Invalid case" tip="A request with one thing wrong, which the API must refuse: a missing field, a value too long, a duplicate.">invalid cases</Tooltip>](/glossary#invalid-case) need.
+  </Accordion>
+</AccordionGroup>
+
+## Using it
+
+<AccordionGroup>
+  <Accordion title="Can I mix it with tests I already have?">
+  Yes. Generated suites are registered in one test file; your other test files stay as they are.
+  Your own tests can also use Spectarum's helpers (`api`, `create`, `as`) by importing `test` from
+  `@spectarum/playwright` or `@spectarum/vitest`. See
+  [Writing tests](/how-to/write-tests#tests-you-write-yourself).
+  </Accordion>
+  <Accordion title="Can I see the generated tests without running them?">
+  Yes, with the runner's own list command: `npx playwright test --list`, or `npx vitest list`.
+  </Accordion>
+  <Accordion title="My ids are UUIDs or slugs.">
+  Set `idField: "uuid"` (or whatever the field is) on the resource. "Answers 404 for a missing
+  record" sends a UUID when the `retrieve` response says the id is one.
+  </Accordion>
+  <Accordion title="Will tests leave data behind?">
+  Every record a test creates is deleted when it ends, also when it fails. What the API refuses to
+  delete is reported with the reason. A run that crashed before cleanup leaves records that
+  [`sweep`](/guides/cleanup#sweeping-what-earlier-runs-left) can find and remove: every value
+  Spectarum makes carries a marker (`sp-…`), so test records are told apart from real ones.
+  </Accordion>
+  <Accordion title="Can tests run in parallel?">
+  Yes, fully. Each test makes its own records with values no other test uses, and each worker has its
+  own sign-in and cleanup.
+  </Accordion>
+  <Accordion title="Can I run it against production?">
+  Carefully, and read-only: `readOnly: true` on the platform refuses everything but GET, HEAD and
+  OPTIONS before it is sent. Keep `allowedHosts` in the config, so only the hosts you name are
+  reached.
+  </Accordion>
+  <Accordion title="A generated test is wrong for my API. Can I change it?">
+  Yes, without losing the rest. Write a case with the same title to replace it, change what it
+  expects (`negative: { expect: { status: 422 } }`), or skip it with a reason. See
+  [Invalid cases](/how-to/invalid-cases) and [Writing tests](/how-to/write-tests).
+  </Accordion>
+  <Accordion title="Something fails and I don't know why.">
+  See [Troubleshooting](/guides/troubleshooting): the first-run errors, what each means and the
+  fix.
+  </Accordion>
+</AccordionGroup>

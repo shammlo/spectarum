@@ -1,0 +1,7 @@
+flowchart TB
+  config["<b>Config</b><br/>where each API is, how to log in"]
+  resource["<b>Resources</b><br/>what each endpoint accepts, answers and needs"]
+  suite["<b>Suites</b><br/>which tests to generate"]
+  plan["<b>Test plan</b><br/>every generated test, as plain data"]
+  runner["<b>Runner</b><br/>Playwright or Vitest runs and reports them"]
+  config --> resource --> suite --> plan --> runner

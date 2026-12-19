@@ -1,0 +1,190 @@
+---
+title: "How do I… lists, tables and actions"
+sidebarTitle: "Lists, tables and actions"
+icon: "table"
+description: "Search, filters, sorting and pages; endpoints beyond CRUD; flows across several calls."
+---
+
+## Data tables and lists
+
+A **table** is the main data table: its rows, and what it can search, filter, sort and page. A
+**list** is the lighter one other pages call, such as a dropdown. Both take the same options.
+
+### How do I test a table's search?
+
+Name the fields it searches. Each case makes its own record, then finds it by that field:
+
+```ts
+defineResource({
+  platform: "admin",
+  path: "/products",
+  table: { search: ["name", "sku"] },
+});
+```
+
+```
+products › table › searches by name
+products › table › searches by sku
+```
+
+### How do I test its filters?
+
+Say what kind each filter is:
+
+```ts
+table: {
+  filters: {
+    status: "choices", // each value of the enum; every row must match
+    categoryId: "id", // the record's own category: it is there, and only that category
+    price: { kind: "range", min: "price_min", max: "price_max" },
+  },
+},
+```
+
+The kind says how to check the results:
+
+| Kind         | The test filters by                                  | and checks every row      |
+| ------------ | ---------------------------------------------------- | ------------------------- |
+| `exact`      | its record's value                                   | has that value            |
+| `choices`    | each value of the field's enum (or `values`), in turn | has that value            |
+| `boolean`    | `true`, then `false`                                 | has that value            |
+| `id`         | the id its record points at, such as its category    | points at the same one    |
+| `range`      | its record's value as the minimum and the maximum, then as the minimum alone | falls between them        |
+| `date-range` | the same, with its record's date                     | falls between them        |
+| `contains`   | part of its record's text (it drops the first and last characters) | contains it |
+
+In each case its own record must be among the results. A `date-range` filter whose parameters
+take a day, not a timestamp, says `day: true`.
+
+### How do I test sorting?
+
+```ts
+table: { ordering: ["price", "createdAt"], defaultOrdering: "-createdAt" },
+```
+
+Each field is checked both ways: `?ordering=price`, then `-price`.
+
+### How do I test pagination?
+
+```ts
+table: { pagination: true }, // ?page=2&page_size=20
+table: { pagination: "offset" }, // ?offset=20&limit=20
+table: { pagination: { style: "cursor", next: "meta.next_cursor" } },
+```
+
+### My API spells the query differently.
+
+`params` renames them:
+
+```ts
+table: {
+  params: { search: "q", page: "p", pageSize: "limit" },
+},
+// ?sortBy=createdAt&order=desc instead of ?ordering=-createdAt
+table: { params: { ordering: "sortBy", direction: "order" } },
+```
+
+More shapes, like `filter[status][eq]=active`, are in
+[Lists and data tables](/guides/suites#lists-and-data-tables).
+
+### How do I check it rejects a bad query?
+
+`rejects: true` adds cases for an unknown ordering field, a wrong filter value and a page past the
+end.
+
+### How do I skip one kind of table check?
+
+```ts
+crudSuite(products, { table: { except: ["pagination"] } });
+crudSuite(products, { table: { checks: ["search", "filters"] } }); // only these
+```
+
+### How do I bring a fresh record onto page 1?
+
+By default a case searches for its record. If that won't work, say how:
+
+```ts
+crudSuite(products, { table: { query: (record) => ({ search: record.name }) } });
+```
+
+## Actions
+
+### How do I test an endpoint that isn't create, read, update or delete?
+
+Declare it once with `defineAction`: the call, what it accepts, who may make it, and how to prove
+it worked. A [<Tooltip headline="Suite" tip="Which tests to generate. crudSuite turns a resource into tests of its operations; on the web, formSuite, tableSuite and detailSuite turn a spec into tests.">suite</Tooltip>](/glossary#suite) that lists it runs its tests:
+
+```ts
+import { defineAction } from "@spectarum/core";
+
+export const publish = defineAction(products, "publish", {
+  endpoint: "POST /:id/publish",
+  response: Product,
+  permission: "products.change",
+  tests: {
+    "a published product is visible": async ({ send, api, assert, record }) => {
+      await send({}, { expect: 200 });
+      const read = await api.products.retrieve(record.id);
+      assert.body(read, { status: "published" });
+    },
+  },
+});
+
+crudSuite(products, { actions: [publish] });
+```
+
+Each key of `tests` is a test's title, and its function is the test. It gets the usual context
+plus three things of its own: **`record`**, a fresh product made for this test; **`send(input?,
+options?)`**, which sends this action for that record (the `:id` filled in, a valid body unless you
+give one); and **`createdWith`**, the payload that made the record. A `body` on the action gives it
+[<Tooltip headline="Invalid case" tip="A request with one thing wrong, which the API must refuse: a missing field, a value too long, a duplicate.">invalid cases</Tooltip>](/glossary#invalid-case) too, and `permission` joins the permission tests. See [Actions](/guides/actions).
+
+### How do I call an action from a test or a dependency?
+
+`call(action, { id, body })`:
+
+```ts
+await call(publish, { id: product.id }, { expect: 200 });
+```
+
+It works in hand-written tests, in suite cases, and in `dependsOn` functions, so an order can
+depend on a published product.
+
+### How do I test a flow across several calls?
+
+`flows` run on one record, in order:
+
+```ts
+crudSuite(orders, {
+  flows: {
+    "a paid order can be refunded, not cancelled": async ({ call }, order) => {
+      await call(pay, { id: order.id }, { expect: 200 });
+      await call(cancel, { id: order.id }, { expect: 409 });
+      await call(refund, { id: order.id }, { expect: 200 });
+    },
+  },
+});
+```
+
+## Other checks
+
+### How do I check response headers?
+
+```ts
+defineResource({
+  responseHeaders: { "cache-control": /no-store/, "x-content-type-options": "nosniff", server: false },
+});
+```
+
+### How do I fail on fields the schema doesn't describe?
+
+`strict: true` on the [<Tooltip headline="Resource" tip="One kind of record your API manages at one address, such as products at /products, described once with defineResource.">resource</Tooltip>](/glossary#resource) catches a leaked password hash or internal id.
+
+### How do I test CORS, idempotency keys or soft deletes?
+
+```ts
+crudSuite(products, { cors: { origin: "https://admin.example.com" } });
+defineResource({ create: { idempotency: true }, delete: { soft: true } });
+```
+
+Each is explained in [Everything else in a suite](/guides/test-plans#everything-else-in-a-suite).

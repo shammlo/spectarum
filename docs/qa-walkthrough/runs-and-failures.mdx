@@ -1,0 +1,153 @@
+---
+title: "QA walkthrough: runs and failures"
+sidebarTitle: "Runs and failures"
+icon: "activity"
+description: "Part 4: running the suite, reading a failure, and the changes a QA makes day to day."
+---
+
+import { ErrorOutput } from "/snippets/test-output.jsx";
+import { WalkthroughNext, WalkthroughParts } from "/snippets/walkthrough.jsx";
+
+<WalkthroughParts part={4} />
+
+The code is the
+[`examples/demo-qa`](https://github.com/shammlo/spectarum/tree/main/examples/demo-qa) project; every
+snippet that names its file is an excerpt of that file, checked by `pnpm lint`.
+
+## 7. Run it
+
+```bash
+npx playwright test                      # everything
+npx playwright test --project=partner    # one platform: admin, partner or web
+npx playwright test api/admin/staff          # one module, by its folder
+npx playwright test --grep @happy        # one test per operation and action: a quick smoke run
+npx playwright test -g "Staff"           # by title
+npx playwright test -g "permissions"     # one kind of test across modules
+npx playwright test --grep @forms        # your own tags work the same way
+npx playwright test --ui
+```
+
+Every generated test carries a tag saying what it proves:
+
+| Tag           | What it covers                                                              |
+| ------------- | --------------------------------------------------------------------------- |
+| `@happy`      | Each operation and action works: create, read back, update, delete, actions |
+| `@validation` | Requests the API must reject: invalid bodies, bad list queries              |
+| `@list`       | Search, filters, sorting and pages                                          |
+| `@access`     | Requests without credentials, permissions, personas                         |
+
+In demo-qa, `@happy` is one test per operation and action, and finishes in about a second.
+A common setup is `@happy` on every pull request and everything nightly.
+
+The same [<Tooltip headline="Suite" tip="Which tests to generate. crudSuite turns a resource into tests of its operations; on the web, formSuite, tableSuite and detailSuite turn a spec into tests.">suites</Tooltip>](/glossary#suite) run on Vitest with `npx vitest run`: `--project partner` picks a [<Tooltip headline="Platform" tip="One API you test, named in the config's platforms: its address, its prefix and how to sign in to it.">platform</Tooltip>](/glossary#platform),
+`-t "Staff"` tests by title, and
+`--tags-filter happy` by tag. On Playwright, a failed test lists every request it sent, with its body
+and response, in a `spectarum: requests` attachment, secrets masked.
+
+After the run, the project's `verify-no-leftovers.ts` global teardown confirms that nothing was left
+in the database:
+
+```
+Run tpjgdld24b6f: no leftover records.
+```
+
+To run the same suite on every pull request, see [Running in CI](/guides/ci): a GitHub Actions
+workflow with secrets, shards and reports.
+
+## 8. Read a failure
+
+A failure says what was expected, what the API answered, and how to send the same request again.
+Credentials are masked:
+
+<ErrorOutput>{`SpectarumAssertionError: Products › create › rejects duplicate sku
+
+\x20\x20Expected 4xx with a "duplicate" error on "sku", got 201 Created.
+
+\x20\x20The API accepted an invalid payload.
+
+\x20\x20POST http://localhost:4012/api/v1/products  →  201 Created  (5 ms)
+\x20\x20Request:  {"name":"Handcrafted Steel Lamp","sku":"SP-TPJ…","price":49.9,"category_id":12}
+\x20\x20Response: { "data": { "id": 41, "sku": "SP-TPJ…", … } }
+
+\x20\x20Reproduce:
+\x20\x20curl -X POST 'http://localhost:4012/api/v1/products' \\
+\x20\x20\x20\x20-H 'authorization: [redacted]' \\
+\x20\x20\x20\x20-H 'content-type: application/json' \\
+\x20\x20\x20\x20--data-raw '{"name":"Handcrafted Steel Lamp","sku":"SP-TPJ…",…}'
+
+\x20\x20Replay with SPECTARUM_SEED=81723:
+\x20\x20\x20\x20- products: generated`}</ErrorOutput>
+
+That is ready to paste into a bug report. Whatever the failing test created is still deleted.
+
+## 9. Day-to-day changes
+
+**The API adds a field.** Add it to `Product` and to `ProductCreate` with its rules. New invalid
+cases (for example `rejects discount of 101`) appear on their own.
+
+**You find a bug and want a test for it.** Add a case to the operation's `invalid` list, with your
+test-case id:
+
+```ts
+create: {
+  body: ProductCreate,
+  invalid: [
+    {
+      id: "PROD-BUG-231",
+      title: "rejects a price with three decimals",
+      data: { price: 9.999 },
+      expect: { status: 422, errors: { price: "invalid" } },
+      message: "Prices are stored in cents; 9.999 cannot be stored.",
+    },
+  ],
+},
+```
+
+**The bug is in a nested field.** Name it by its path, with dots. The rest of the body stays valid,
+and the error is expected at the same path (`shipping_address.postal_code` in the API's casing
+matches too):
+
+```ts api/admin/orders/orders.resource.ts
+invalid: [
+  {
+    title: "rejects an item with quantity 0",
+    data: { "items.0.quantity": 0 }, // the first item; its product stays valid
+    expect: { status: 422, errors: { "items.0.quantity": "too_small" } },
+  },
+  {
+    title: "rejects a postal code with letters",
+    data: { "shippingAddress.postalCode": "AB123" }, // the rest of the address stays
+    expect: { status: 422, errors: { "shippingAddress.postalCode": {} } },
+  },
+],
+```
+
+`without: ["shippingAddress.city"]` leaves one field out the same way, and the helpers take paths:
+`missing("shippingAddress.city")`.
+
+A nested object in the body (`shippingAddress: Address.optional()`) gets its generated cases like a
+top-level field: `rejects missing shippingAddress.city`, `rejects shippingAddress.postalCode of "!!!"`.
+`negative: { except: ["shippingAddress"] }` leaves out the whole object.
+
+**A known bug should not block the pipeline.** Skip only that case, with a reason that appears in the
+report: `{ ...duplicate("sku"), skip: "BUG-231: fixed in 2.4" }`, or a whole operation in the suite:
+`update: { skip: "BUG-198" }`.
+
+**The API answers 400 instead of 422.** Set `negative: { expect: { status: 400 } }` on the operation.
+
+**`"49.90"` should not pass for `49.9`.** Your own assertions are exact already; set
+`assert: { lenient: false }` in the config to make the generated read-back exact too.
+
+**`DRAFT` should pass for `draft`.** Set `assert: { lenient: { case: true } }` in the config, or
+pass `{ lenient: true }` to one assertion.
+
+**A filter behaves differently from its kind.** Use options:
+`filters: { price: { kind: "range", min: "price_min", max: "price_max" } }`.
+
+**Not every check fits this API.** Narrow the list checks in the suite:
+`table: { except: ["pagination"] }` or `table: { checks: ["search", "filters"] }`.
+
+**A test needs a record in a particular state.** Give an `id` in `dependsOn` (see `archive`
+above), or `self.existing()` to pick a record that is already there and that no test created.
+
+<WalkthroughNext part={4} />

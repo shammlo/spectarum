@@ -1,0 +1,323 @@
+---
+title: "Your first table and detail page"
+icon: "table"
+description: "The next step after a form: a data table and a detail page, which need the API resource behind them, Spectarum's config, a signed-in browser and, for permission cases, users."
+---
+
+import { TestOutput } from "/snippets/test-output.jsx";
+
+[Getting started](/web/getting-started) tested a sign-up form that needs nothing but a browser. A
+data table is different: to test its search, a test needs a record it knows is there, and to test
+Delete, a record it may delete. So table and detail [<Tooltip headline="Suite" tip="Which tests to generate. crudSuite turns a resource into tests of its operations; on the web, formSuite, tableSuite and detailSuite turn a spec into tests.">suites</Tooltip>](/glossary#suite) make their own records **through your
+API**, and delete them afterwards. That needs four things, added here one at a time:
+
+| Step | What you add                    | Why                                                      |
+| ---- | ------------------------------- | -------------------------------------------------------- |
+| 1    | A **resource**                  | What the API can do: what the table can search, filter, sort and page |
+| 2    | **`spectarum()`** in Playwright's config | Where the API is and how to sign in to it           |
+| 3    | **`signIn`** on the suites      | The browser starts each test signed in                   |
+| 4    | **`access`** in the config      | Users with exact permissions, for the permission cases   |
+
+The code is the staff page of
+[`examples/demo-qa`](https://github.com/shammlo/spectarum/tree/main/examples/demo-qa): a table of
+staff members, and a page for each member. CI runs it, and `pnpm lint` checks every block here is
+an excerpt of it.
+
+<Steps titleSize="h2">
+<Step title="Describe the API: a resource">
+
+A **[<Tooltip headline="Resource" tip="One kind of record your API manages at one address, such as products at /products, described once with defineResource.">resource</Tooltip>](/glossary#resource)** says what one kind of record can do in your API. It is the same file API tests use;
+if you have it already, skip to the next step. [Resources](/guides/resources) covers it in full.
+
+```ts api/admin/staff/staff.resource.ts {33-41}
+import { defineResource } from "@spectarum/core";
+import { zod } from "@spectarum/data/zod";
+
+/** A row of the staff table: what `GET /staff` returns for each member. */
+export const StaffRow = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  email: zod.string(),
+  roleId: zod.number(),
+  status: zod.enum(["active", "suspended"]),
+  createdAt: zod.string(),
+});
+
+/** The detail page: a row, with the role's name and when it last changed. */
+export const StaffDetail = StaffRow.extend({
+  role: zod.object({ id: zod.number(), name: zod.string() }).nullable(),
+  updatedAt: zod.string(),
+});
+
+/** What the profile form sends, on create and on update. */
+const StaffProfile = zod.object({
+  name: zod.string({ faker: "person.fullName" }).min(1).max(100),
+  email: zod.email({ unique: true }).max(254),
+  roleId: zod.int(),
+});
+
+/** Create also takes a password; changing it later is an action of its own. */
+const StaffCreate = StaffProfile.extend({ password: zod.string().min(8) });
+
+export const staff = defineResource({
+  platform: "admin",
+  path: "/staff",
+  table: {
+    response: StaffRow,
+    permission: "staff.view",
+    search: ["name", "email"],
+    filters: { status: "choices", roleId: "id" },
+    ordering: ["name", "email", "createdAt"],
+    defaultOrdering: "id",
+    pagination: true,
+  },
+  retrieve: { response: StaffDetail, permission: "staff.view" },
+  create: { body: StaffCreate, permission: ["staff.add", "roles.view"] },
+  delete: { permission: "staff.delete" },
+});
+```
+
+- **`platform`, `path`**: which API, and where staff live on it: `/staff`.
+- **`table`**: the data table's request, `GET /staff`. `response` is one row's shape; `permission`
+  is what a user needs to see it. `search`, `filters`, `ordering` and `pagination` say what the
+  table can do, and each becomes a test of the page.
+- **`retrieve`**: one member, `GET /staff/:id`: the detail page.
+- **`create`**: how a test makes the member it needs. Its `body` schema gives the values (with
+  `@spectarum/data` installed), and `permission` is what making one needs.
+- **`delete`**: how the member is removed after the test, and what the page's Delete does.
+
+</Step>
+<Step title="Connect Playwright to the API: spectarum()">
+
+Two files tell Spectarum where the API is. The **Spectarum config** names each API (a
+**[<Tooltip headline="Platform" tip="One API you test, named in the config's platforms: its address, its prefix and how to sign in to it.">platform</Tooltip>](/glossary#platform)**), its address, and how to sign in:
+
+```ts spectarum.config.ts {9-16}
+import { auth, defineConfig, env, errorAdapters } from "@spectarum/core";
+import { schemaData } from "@spectarum/data";
+
+const config = defineConfig({
+  platforms: {
+    admin: {
+      baseUrl: env.url("API_URL"),
+      prefix: "/api/v1",
+      auth: auth.login({
+        path: "/auth/login",
+        credentials: {
+          email: env("ADMIN_EMAIL"),
+          password: env.secret("ADMIN_PASSWORD"),
+        },
+        share: "run",
+      }),
+    },
+  },
+  data: schemaData(),
+});
+
+export default config;
+```
+
+- **`baseUrl`** and **`prefix`**: the API is at `API_URL`, under `/api/v1`. `env.url` reads the
+  variable when the tests start, and fails with its name when it is missing.
+- **`auth.login`**: signs in by posting `credentials` to `/auth/login`, and sends the token it gets
+  back with every request. `env.secret` keeps the password out of every message. `share: "run"`
+  signs in once for the whole run.
+- **`data`**: makes each test's values from the resources' schemas.
+
+The **Playwright config** passes it, with your resources, to `spectarum()`:
+
+```ts playwright.config.ts {6}
+import { defineConfig } from "@playwright/test";
+import { spectarum } from "@spectarum/playwright";
+import * as resources from "./resources.ts";
+import config from "./spectarum.config.ts";
+
+export default defineConfig(spectarum({ config, resources }), {
+  use: { baseURL: process.env.API_URL, trace: "retain-on-failure" },
+});
+```
+
+`resources.ts` exports every resource (`export * from "./api/admin/index.ts"`). The demo app serves its
+pages and its API from one address, so `baseURL` is `API_URL` too; yours may differ. See
+[Playwright for the browser](/web/playwright-setup#forms-that-use-your-api).
+
+</Step>
+<Step title="Describe the pages, and sign the browser in">
+
+The table [<Tooltip headline="Spec" tip="A description of one web page, as plain data: a form's fields and rules (formSpec), a data table's columns (tableSpec), or a record's values (detailSpec).">spec</Tooltip>](/glossary#spec) says how the page shows what the resource has: each column by its header, and the
+controls for the filters. The detail spec says where each value shows.
+
+```ts web/staff/staff.pages.ts {9-10}
+import { detailSpec, select, tableSpec } from "@spectarum/ui";
+import { staff } from "../../api/admin/staff/staff.resource.ts";
+
+const status = (member: { status?: unknown }) =>
+  member.status === "active" ? "Active" : "Suspended";
+
+export const staffTable = tableSpec({
+  url: "/app/staff",
+  resource: staff,
+  row: "email",
+  columns: {
+    name: "Name",
+    email: "Email",
+    status: { label: "Status", text: status },
+  },
+  filters: {
+    status: select({ label: "Status" }),
+  },
+  detail: "/app/staff/:id",
+  delete: { success: { text: "Staff member deleted." } },
+  permissions: { "Add staff": "staff.add", Edit: "staff.change", Delete: "staff.delete" },
+  denied: { text: /do not have permission/ },
+});
+
+export const staffDetail = detailSpec({
+  url: "/app/staff/:id",
+  resource: staff,
+  values: {
+    name: "Name",
+    email: "Email",
+    status: { label: "Status", text: status },
+  },
+  denied: { text: /do not have permission/ },
+});
+```
+
+<Frame caption="The page the table spec describes. The table suite tests: 1 the search, 2 and 3 the filters, 4 the Add button and its permission, 5 the sort headers, 6 each row's actions, 7 the pages.">
+  <img className="screen" src="/assets/screens/staff-table.png" alt="The demo's staff table, with seven numbered badges: search, status filter, role filter, Add staff, the Name sort header, a row's Edit and Delete buttons, and the Previous and Next page buttons." style={{ width: 640 }} />
+</Frame>
+
+- **`resource: staff`**: what the page shows, and how each test makes its records.
+- **`row: "email"`**: a test finds its record's row by the email, which is unique.
+- **`columns`** and **`values`**: by header or label; `text` when the page shows the value another
+  way, such as a status in words. The demo also shows the role and a date; see the
+  [whole example](/web/example).
+- **`detail`**: the page a row's link opens. **`delete`**: the row's Delete button, its confirm
+  dialog, and the message that follows.
+- **`permissions`** and **`denied`**: which permission shows each button, and what a user without
+  the table's own permission sees. These need step 4.
+
+The app keeps its session token in `sessionStorage`. `signIn` gets a token from the API, with the
+config's `auth`, and puts it there before the page opens, so each test starts signed in:
+
+```ts web/sign-in.ts {3}
+import type { SuiteSignIn } from "@spectarum/playwright/forms";
+
+export const signIn: SuiteSignIn = { storage: "sessionStorage", key: "spectarum-demo-token" };
+```
+
+Find where your app keeps its session by signing in by hand and looking in the browser's developer
+tools, under Application (Storage). [Signing in](/web/signing-in) covers cookies and the other
+options.
+
+The suites turn the specs into tests:
+
+```ts web/staff/staff.spec.ts {7-8}
+import { register } from "@spectarum/playwright";
+import { detailSuite, tableSuite } from "@spectarum/playwright/forms";
+import { signIn } from "../sign-in.ts";
+import { staffDetail, staffTable } from "./staff.pages.ts";
+
+register([
+  tableSuite(staffTable, { signIn, tags: ["pages"], a11y: true }),
+  detailSuite(staffDetail, { signIn, tags: ["pages"], a11y: true }),
+]);
+```
+
+The demo's file also registers a `formSuite` for each of the page's add and edit dialogs:
+[A whole page: staff](/web/example#the-add-and-edit-dialogs) shows them.
+
+</Step>
+<Step title="Users with exact permissions (access)">
+
+The permission cases ("shows Delete with staff.delete", "refuses a user without staff.view") each
+sign in as a user with exactly the permissions they name. `access` in the Spectarum config says how
+to make such a user:
+
+```ts access.ts {8,12,18}
+import { auth, defineAccess } from "@spectarum/core";
+import { roles, users } from "./api/admin/access/access.resource.ts";
+
+const PASSWORD = "Pa55word!";
+
+export const access = defineAccess({
+  platform: "admin",
+  permissions: async ({ http }) => {
+    const res = await http.get("/permissions", { expect: 200 });
+    return (res.body as { codename: string }[]).map((p) => p.codename);
+  },
+  provision: async ({ create, permissions, unique }) => {
+    const role = await create(roles, { name: unique("role"), permissions: [...permissions] });
+    const email = `${unique("user")}@example.test`;
+    await create(users, { email, password: PASSWORD, roleId: role.id });
+    return { email, password: PASSWORD };
+  },
+  login: (credentials) => auth.login({ path: "/auth/login", credentials }),
+});
+```
+
+```ts spectarum.config.ts {4}
+import { type AdminPermission, access } from "./access.ts";
+
+const config = defineConfig({
+  access,
+});
+```
+
+- **`permissions`**: every permission the API knows, read from it.
+- **`provision`**: makes a user with exactly `permissions`: here a role with them, then a user with
+  that role. Spectarum deletes both after the run.
+- **`login`**: how that user signs in.
+
+A resource's `table` with a `permission` always gets "refuses a user without" it, so a table suite
+needs `access` from the start. Without it, those cases fail with "Permission tests need `access`
+in the config". When your API can't create users, sign in as
+fixed accounts instead: see [Permissions](/guides/permissions).
+
+</Step>
+<Step title="Run it">
+
+```bash
+npx playwright test -g "staff table|staff detail page"
+```
+
+The demo's spec, with the role column and filter this page left out, runs **21 tests**:
+
+<TestOutput>{`✓ staff table › shows a record in its row
+✓ staff table › searches by name
+✓ staff table › searches by email
+✓ staff table › filters by status
+✓ staff table › filters by roleId
+✓ staff table › sorts by name
+✓ staff table › sorts by email
+✓ staff table › sorts by createdAt
+✓ staff table › moves between pages
+✓ staff table › opens a record's detail page
+✓ staff table › deletes a record after confirming
+✓ staff table › keeps a record when deleting is cancelled
+✓ staff table › shows Add staff with staff.add
+✓ staff table › hides Add staff without staff.add
+✓ staff table › shows Edit with staff.change
+✓ staff table › hides Edit without staff.change
+✓ staff table › shows Delete with staff.delete
+✓ staff table › hides Delete without staff.delete
+✓ staff table › refuses a user without staff.view
+✓ staff detail page › shows a record's values
+✓ staff detail page › refuses a user without staff.view`}</TestOutput>
+
+Each search field, filter, sortable column and button has its own case, so the count grows with
+the page: yours will differ. `npx playwright test --list` shows the cases without running them.
+<Check>
+  Every test passes. Each made the records it needs through the API and deleted them afterwards,
+  so the tests ran in parallel and left nothing behind.
+</Check>
+
+</Step>
+</Steps>
+
+## Where to go next
+
+- **Every table option**, and what each case checks: [Data tables](/web/tables-and-detail-pages).
+- **The whole staff page**, with its add and edit dialogs: [A whole page: staff](/web/example).
+- **Forms that save to the API**: [Forms and the API](/web/forms-and-the-api).

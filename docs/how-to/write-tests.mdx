@@ -1,0 +1,339 @@
+---
+title: "How do I… write tests"
+sidebarTitle: "Write tests"
+icon: "pencil"
+description: "From one line that tests a whole resource to tests you write by hand."
+---
+
+Start with the first answer and stop when you have what you need. Each answer is the smallest
+change that does it, with a link to the full story. The questions are in four groups:
+[the basics](#the-basics), [choosing what runs](#choosing-what-runs),
+[changing what a test does](#changing-what-a-test-does) and
+[tests you write yourself](#tests-you-write-yourself).
+
+Three words come up on this page:
+
+- **Fixtures** are the helpers a test receives as its argument, as in Playwright and Vitest:
+  `test("…", async ({ api, create }) => …)`. `api` is a typed client with one entry per [<Tooltip headline="Resource" tip="One kind of record your API manages at one address, such as products at /products, described once with defineResource.">resource</Tooltip>](/glossary#resource),
+  `create` makes a record and its [<Tooltip headline="Dependency" tip="A record another one needs first, such as the category of a product, stated with dependsOn.">dependencies</Tooltip>](/glossary#dependency), `call` sends an action, `as` acts as another user,
+  and `scope` holds the rest. Everything they create is deleted after the test.
+- **The context** is the same set of helpers, given to code you put inside a [<Tooltip headline="Suite" tip="Which tests to generate. crudSuite turns a resource into tests of its operations; on the web, formSuite, tableSuite and detailSuite turn a spec into tests.">suite</Tooltip>](/glossary#suite) (your own cases,
+  `check`, `change`, `dependsOn` functions) as its first argument.
+- **`assert`** is on both. Its checks fail with the request, the response and a cURL command:
+  `assert.equal(a, b)`, `assert.body(response, { status: "draft" })`, `assert.status(response, 200)`.
+  See [Assertions](/guides/assertions).
+
+## The basics
+
+### How do I get tests for a resource?
+
+Describe the resource once, then hand it to `crudSuite`. With no options, every operation the
+resource has gets its tests:
+
+```ts suites/categories.suite.ts
+import { crudSuite } from "@spectarum/core";
+import { categories } from "../resources/index.ts";
+
+export default crudSuite(categories);
+```
+
+That one line gives each operation its happy path, the requests it must reject, and a "404 for a
+missing record" test. [Getting started](/getting-started) builds this from nothing.
+
+### How do I test only some operations?
+
+Set the ones you don't want to `false`:
+
+```ts
+crudSuite(products, { patch: false, list: false });
+```
+
+Or name the ones you do, and leave the rest out:
+
+```ts
+crudSuite(products, { create: true, retrieve: true });
+```
+
+Naming an operation the resource does not have is an error that lists the ones it has, so a typo
+can't skip tests without a word.
+
+### How do I run my suites?
+
+Register them in one test file. The suite files are the same on every runner:
+
+<Tabs>
+  <Tab title="Playwright" icon="/assets/icons/playwright.svg">
+    ```ts tests/api.spec.ts
+    import { register } from "@spectarum/playwright";
+    import * as suites from "../suites/index.ts";
+
+    register(suites);
+    ```
+
+    ```bash
+    npx playwright test
+    ```
+  </Tab>
+  <Tab title="Vitest" icon="/assets/icons/vitest.svg">
+    ```ts unit/api.test.ts
+    import { register } from "@spectarum/vitest";
+    import * as suites from "../suites/index.ts";
+
+    register(suites);
+    ```
+
+    ```bash
+    npx vitest run
+    ```
+  </Tab>
+</Tabs>
+
+The runner pages ([Playwright](/runners/playwright), [Vitest](/runners/vitest)) show the one-time
+setup.
+
+## Choosing what runs
+
+### How do I turn off the invalid tests for one operation?
+
+`invalid: false` on that operation:
+
+```ts
+crudSuite(products, { create: { invalid: false } });
+```
+
+To keep only some of them, use `invalid: { only: [...] }`. To stop them being generated for every
+suite, set `negative: false` on the resource's `create`. See
+[Invalid cases](/how-to/invalid-cases) for more.
+
+### How do I turn off the happy path?
+
+`valid: false`, when you only want the rejections:
+
+```ts
+crudSuite(products, { create: { valid: false }, update: { valid: false } });
+```
+
+### How do I turn off the "404 for a missing record" test?
+
+`notFound: false` on retrieve, update, patch or delete. If your API answers something else for a
+missing record, give the status instead:
+
+```ts
+crudSuite(products, {
+  retrieve: { notFound: false },
+  delete: { notFound: { status: [404, 410] } },
+});
+```
+
+### How do I skip an operation because of a known bug?
+
+`skip` with a reason. It still shows in the report, marked skipped, with the reason:
+
+```ts
+crudSuite(products, { update: { skip: "API bug 123" } });
+```
+
+`skip` and `only` also work on the whole suite and on single cases.
+
+### How do I run a quick smoke pass, and everything at night?
+
+Every generated case carries a tag: `happy`, `validation`, `list` or `access`. Pick by tag:
+
+<Tabs>
+  <Tab title="Playwright" icon="/assets/icons/playwright.svg">
+    ```bash
+    npx playwright test --grep @happy
+    ```
+  </Tab>
+  <Tab title="Vitest" icon="/assets/icons/vitest.svg">
+    ```bash
+    npx vitest run --tags-filter happy
+    ```
+  </Tab>
+</Tabs>
+
+Your own tags go on the suite: `crudSuite(products, { tags: ["smoke"] })`.
+
+### How do I run one resource only?
+
+<Tabs>
+  <Tab title="Playwright" icon="/assets/icons/playwright.svg">
+    ```bash
+    npx playwright test -g "products"
+    ```
+  </Tab>
+  <Tab title="Vitest" icon="/assets/icons/vitest.svg">
+    ```bash
+    npx vitest run -t products
+    ```
+  </Tab>
+</Tabs>
+
+### How do I run a suite's tests one at a time?
+
+`serial: true`, for cases that share state the API keeps globally (settings, counters):
+
+```ts
+crudSuite(settings, { serial: true });
+```
+
+## Changing what a test does
+
+### How do I add another valid create?
+
+Add it to `create.valid`. It runs on top of the default one:
+
+```ts
+crudSuite(products, {
+  create: {
+    valid: [{ title: "creates a free product", data: { price: 0 } }],
+  },
+});
+```
+
+### How do I choose what an update sends?
+
+By default an update sends a freshly built payload, so every field changes. `change` sends what you
+give instead, or a function of the record:
+
+```ts
+crudSuite(products, {
+  update: { change: { price: 59.9 } },
+  patch: { change: (context, record) => ({ name: `${record.name} (renamed)` }) },
+});
+```
+
+### How do I ignore a field the API changes on purpose?
+
+After a create or update, the fields sent are compared with the response and with the record read
+back. `ignore` skips one, such as an email the API stores in lower case:
+
+```ts
+crudSuite(users, { create: { ignore: ["email"] }, update: { ignore: ["email"] } });
+```
+
+### How do I add my own check after a create?
+
+`check` gets the stored record and what was sent:
+
+```ts
+crudSuite(users, {
+  create: {
+    ignore: ["email"],
+    check: ({ assert }, user, sent) => assert.equal(user.email, String(sent.email).toLowerCase()),
+  },
+});
+```
+
+### How do I test a record that already exists, instead of a new one?
+
+Point the operation's `id` at an existing record:
+
+```ts
+import { self } from "@spectarum/core";
+
+crudSuite(products, { retrieve: { dependsOn: { id: self.existing() } } });
+```
+
+`self` is the resource itself. See [Test data](/how-to/test-data) for every way to choose a record.
+
+### How do I compare numbers or dates loosely?
+
+Comparisons are exact by default, since an API that turns `10.5` into `"10.50"` is often a bug. When
+yours does it on purpose, set it once in the config:
+
+```ts
+defineConfig({ assert: { lenient: { numbers: true, dates: true } }, platforms: { … } });
+```
+
+See [Assertions](/guides/assertions).
+
+## Tests you write yourself
+
+### How do I write a test by hand?
+
+Use the runner's `test`. It has the same fixtures the suites use: `api`, `create`, `as`, `call` and
+more. Everything a test creates is deleted after it:
+
+<Tabs>
+  <Tab title="Playwright" icon="/assets/icons/playwright.svg">
+    ```ts
+    import { expect, test } from "@spectarum/playwright";
+    import { products } from "../resources/index.ts";
+
+    test("a new product starts as a draft", async ({ api, create }) => {
+      const product = await create(products); // its category is created too
+      const read = await api.products.retrieve(product.id, { expect: 200 });
+      expect(read.body.status).toBe("draft");
+    });
+    ```
+  </Tab>
+  <Tab title="Vitest" icon="/assets/icons/vitest.svg">
+    ```ts
+    import { expect, test } from "@spectarum/vitest";
+    import { products } from "../resources/index.ts";
+
+    test("a new product starts as a draft", async ({ api, create }) => {
+      const product = await create(products); // its category is created too
+      const read = await api.products.retrieve(product.id, { expect: 200 });
+      expect(read.body.status).toBe("draft");
+    });
+    ```
+  </Tab>
+</Tabs>
+
+The fixtures are listed on the [Playwright](/runners/playwright#3-write-your-own-tests-with-the-same-fixtures)
+and [Vitest](/runners/vitest#3-write-your-own-tests-with-the-same-fixtures) pages.
+
+### How do I add my own test to a suite?
+
+`cases` adds your cases at the end of the suite, so they run and report with it:
+
+```ts
+import { crudSuite, testCase } from "@spectarum/core";
+
+crudSuite(products, {
+  cases: [
+    testCase("a new product starts as a draft", async ({ create, api, assert }) => {
+      const product = await create(products);
+      const read = await api.products.retrieve(product.id);
+      assert.body(read, { status: "draft" });
+    }),
+  ],
+});
+```
+
+### How do I send a request the client doesn't cover?
+
+`http(platform)` sends any request to a [<Tooltip headline="Platform" tip="One API you test, named in the config's platforms: its address, its prefix and how to sign in to it.">platform</Tooltip>](/glossary#platform), signed in like the rest. In a suite's code it is
+on the context; in a hand-written test, take the `scope` fixture:
+
+```ts
+test("an archived product leaves the table", async ({ scope, create }) => {
+  const product = await create(products);
+  await scope.http("admin").post(`/products/${product.id}/archive`, undefined, { expect: 200 });
+});
+```
+
+For an endpoint you call often, declare it once as an action instead. See
+[Lists, tables and actions](/how-to/tables-and-actions#actions).
+
+### How do I check a status and print a request I can rerun?
+
+`{ expect: 201 }` on any call fails with the method, the URL and the response, secrets masked.
+`toCurl(response.request)` gives a cURL command you can paste; replace `[redacted]` with the real
+value to run it.
+
+### How do I wait for something the API does later?
+
+`eventually` retries a check until it passes, for jobs, emails or search indexes:
+
+```ts
+import { eventually } from "@spectarum/core";
+
+const job = await eventually(async () => {
+  const { body } = await api.exports.retrieve(id, { expect: 200 });
+  assert.equal(body.status, "done");
+  return body;
+}, { timeoutMs: 30_000, what: "the export to finish" });
+```

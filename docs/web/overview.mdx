@@ -1,0 +1,104 @@
+---
+title: "How web testing works"
+icon: "layers"
+description: "Specs, suites and the browser: how Spectarum tests forms, data tables and detail pages."
+---
+
+<Badge icon="/assets/icons/playwright.svg">Playwright only</Badge>
+
+Spectarum tests the pages of a web app the way it tests an API: you describe what a page has, and
+the tests come from that description. It is built for the pages most business apps are made of:
+**forms**, **data tables** and **detail pages**.
+
+## The pieces
+
+<Frame caption="The pieces of a web test">
+  <img className="diagram block dark:hidden" src="/assets/diagrams/web-pieces.svg" alt="A spec feeds a suite, which Playwright runs; your API optionally gives the suite records and sign-in" />
+  <img className="diagram hidden dark:block" src="/assets/diagrams/web-pieces-dark.svg" alt="A spec feeds a suite, which Playwright runs; your API optionally gives the suite records and sign-in" />
+</Frame>
+
+### Specs: what a page has
+
+A **[<Tooltip headline="Spec" tip="A description of one web page, as plain data: a form's fields and rules (formSpec), a data table's columns (tableSpec), or a record's values (detailSpec).">spec</Tooltip>](/glossary#spec)** describes one page, as plain data: no locators, no browser code. There are three kinds:
+
+| Spec         | Describes                                                                 | From             |
+| ------------ | ------------------------------------------------------------------------- | ---------------- |
+| `formSpec`   | A form: its fields, the rules each follows, how to send it and how to tell it worked | `@spectarum/ui` |
+| `tableSpec`  | A data table: its columns, filters, row actions and who may use them      | `@spectarum/ui`  |
+| `detailSpec` | The page of one record: which values it shows                             | `@spectarum/ui`  |
+
+Because a spec is data, it works with any UI library: plain HTML, React, Vue, Angular, and kits such
+as MUI, Vuetify or Ant Design.
+
+### Suites: the tests
+
+A **[<Tooltip headline="Suite" tip="Which tests to generate. crudSuite turns a resource into tests of its operations; on the web, formSuite, tableSuite and detailSuite turn a spec into tests.">suite</Tooltip>](/glossary#suite)** turns a spec into tests: `formSuite`, `tableSuite` and `detailSuite`, from
+`@spectarum/playwright/forms`. `register([...])` hands them to Playwright. For a form, that is one
+valid submission and one test per rule; for a table, a test for each search field, filter, sort
+column, the pages, and each row action.
+
+You can also use a spec inside a test of your own: `openForm(page, spec)` fills and checks a form
+step by step.
+
+### The browser
+
+Tests run in **Playwright**, in Chromium, Firefox or WebKit. Each test opens its own page, so tests
+run in parallel and never share state. Spectarum keeps Playwright's own features: its config,
+projects, traces, reports and retries.
+
+## How a page is read
+
+Spectarum reads a page the way a person does, through its **labels** and **roles**, the same
+information screen readers use:
+
+- **A field** is found by its label: the key `email` by the label "Email", ignoring case and a
+  trailing `*` or "(required)". A field without a usable label can be marked
+  `data-spectarum-field="email"`, or found any way you like with `locate`.
+- **A field's error** is read from an element marked `data-spectarum-error`, then from what the
+  field's `aria-errormessage` or `aria-describedby` points to, then from the browser's own
+  validation.
+- **Buttons, dialogs and tables** are found by their roles and names: "Create account",
+  `role="dialog"`, `role="table"`.
+
+So a page that is easy for assistive technology is easy to test, and the tests break only when
+what a user sees changes, not when a CSS class does. [Finding fields](/web/finding-fields) covers
+pages that need help.
+
+## With or without your API
+
+Many web tests need nothing but the page. A sign-up form with its own validation can be tested
+with a spec and a browser, and no Spectarum config at all.
+
+Pages that show or save records need the API too. Point a spec at a [resource](/guides/resources)
+(`resource: products`), add `spectarum()` to the Playwright config, and Spectarum:
+
+- **takes the rules from the API.** A form's fields get `required`, lengths and patterns from the
+  [<Tooltip headline="Resource" tip="One kind of record your API manages at one address, such as products at /products, described once with defineResource.">resource</Tooltip>](/glossary#resource)'s `create.body`, so the page is held to the same rules as the API;
+- **makes the records each test needs** through the API: the product to edit, the rows to search;
+- **signs the browser in** through the API, so no test has to go through the login page;
+- **deletes everything** a test or a form created, as API tests do.
+
+See [Forms and the API](/web/forms-and-the-api).
+
+<Note>
+  **Testing an app on top of your API? Start with the API.** Tables, detail pages and forms that
+  save all reuse the API's resources, which [API Getting started](/getting-started) shows how to
+  write, with its config. With those in place, a web test needs only the page's spec: see
+  [Your first table and detail page](/web/first-table).
+</Note>
+
+## What gets tested
+
+| Page         | Tests generated                                                                                      |
+| ------------ | ---------------------------------------------------------------------------------------------------- |
+| Form         | A valid submission; one test per rule (required, lengths, ranges, formats, patterns, options, files) |
+| Data table   | A row shows its record; search by each field; each filter; sorting each way; pages; opening a record; delete with confirm and cancel; buttons shown or hidden by permission |
+| Detail page  | It shows the record's values; a user without permission is refused                                   |
+| On request   | Any page: accessibility (axe), several browsers. Forms also: a visual snapshot, a server error, unsaved changes, keyboard use |
+
+## Next
+
+- [Getting started](/web/getting-started): your first form tests, step by step.
+- [Your first table and detail page](/web/first-table): pages that use your API, and what they need.
+- [Playwright for the browser](/web/playwright-setup): the config, browsers, and running against
+  your app.

@@ -1,0 +1,540 @@
+---
+title: "Options"
+icon: "sliders-horizontal"
+description: "Every option of the config, a platform, a resource, its operations, a suite and the runners, with defaults."
+---
+
+Each section lists an object's options: its type, what it does, and the default when you leave it
+out. Follow the links for examples. For every export's signature and types, see the package
+reference: [@spectarum/core](/reference/packages/core), by area, [@spectarum/data](/reference/packages/data) and the
+runners, [Playwright](/reference/packages/playwright) and [Vitest](/reference/packages/vitest).
+
+## Config: `defineConfig`
+
+The default export of `spectarum.config.ts`. See [Configuration](/guides/configuration).
+
+<ResponseField name="platforms" type="object" required>
+  The APIs you test, each under a name: `{ admin: { … }, partner: { … } }`.
+</ResponseField>
+
+<ResponseField name="data" type="DataSource | false">
+  Makes test payloads from each resource's `create.body`. `false` turns it off; a source of your own replaces it. **Default:** schemaData() from @spectarum/data, when installed.
+</ResponseField>
+
+<ResponseField name="access" type="AccessDefinition">
+  How to make users with exact permissions, for permission tests: `defineAccess({ … })`
+</ResponseField>
+
+<ResponseField name="allowedHosts" type="array" default="any host">
+  The only hosts tests may reach: `["localhost", /\.test$/]`. Any other `baseUrl` stops the run
+</ResponseField>
+
+<ResponseField name="assert" type="AssertSettings" default="exact">
+  How checks compare values: `{ lenient: true }` or `{ lenient: { numbers: true } }`
+</ResponseField>
+
+<ResponseField name="cleanup" type="boolean | CleanupSettings" default="delete everything">
+  `false` keeps every record tests create; `{ onlyMarked: true }`; `{ concurrency: 4 }`
+</ResponseField>
+
+<ResponseField name="redact" type="RedactSettings" default="Spectarum's own">
+  More to mask in logs and reports: `{ keys: ["iban"], patterns: [/\d{3}-\d{2}-\d{4}/] }`
+</ResponseField>
+
+## Platform
+
+One entry of `platforms`. Values can be literals or `env(…)` references. See
+[Platform options](/guides/configuration#platform-options).
+
+<ResponseField name="baseUrl" type="string" required>
+  The API's address: `env.url("API_URL")`.
+</ResponseField>
+
+<ResponseField name="prefix" type="string">
+  A path added before every resource's path: `"/api/v1"`
+</ResponseField>
+
+<ResponseField name="auth" type="AuthStrategy" default="no sign-in">
+  How to sign in: `auth.login`, `auth.bearer`, `auth.apiKey`, `auth.basic`, `auth.oauth2ClientCredentials`, `auth.cookieSession`, `auth.otp`
+</ResponseField>
+
+<ResponseField name="headers" type="object">
+  Headers sent with every request; use `env.secret()` for sensitive ones
+</ResponseField>
+
+<ResponseField name="timeoutMs" type="number" default="30000">
+  How long one request may take, in milliseconds
+</ResponseField>
+
+<ResponseField name="response" type="ResponseOptions" default="as sent">
+  How successful bodies are shaped: `{ unwrap: "data", keys: "camel" }`.
+
+  <Expandable title="properties">
+    <ResponseField name="unwrap" type="string | function">Takes the record out of a wrapper, on 2xx answers only: a key (`"data"`), a dotted path (`"data.data"`) or `(body) => …`</ResponseField>
+    <ResponseField name="keys" type="KeyCase" default="preserve">Re-keys the parsed body: `"camel"` reads a snake_case API in camelCase</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="requestKeys" type="KeyCase" default="as written">
+  Re-keys request bodies: `"snake"` writes camelCase against a snake_case API
+</ResponseField>
+
+<ResponseField name="errors" type="ErrorAdapter" default="errorAdapters.auto">
+  How the API reports errors: `errorAdapters.drf`, `.problem`, `.classValidator`, `.generic`
+</ResponseField>
+
+<ResponseField name="multipart" type="object" default="&quot;dot&quot;">
+  How nested fields are named in multipart bodies: `{ notation: "brackets" }`
+</ResponseField>
+
+<ResponseField name="dependencies" type="DependencyMode" default="&quot;create&quot;">
+  How plain dependencies are provided: `"create"`, `"existing"`, `"existing-or-create"`
+</ResponseField>
+
+<ResponseField name="retry" type="RetryOptions" default="no retries">
+  Resends on `on` statuses: `{ on: [429, 503], times: 3, delayMs: 1000 }`. See [Retries](/guides/configuration#retries).
+
+  <Expandable title="properties">
+    <ResponseField name="on" type="number[]" default="[429, 503]">The statuses that send the request again</ResponseField>
+    <ResponseField name="times" type="number" default="3">How many more times to send it</ResponseField>
+    <ResponseField name="delayMs" type="number" default="1000">The first wait, doubled each time; a `Retry-After` header wins</ResponseField>
+    <ResponseField name="jitter" type="boolean" default="true">Waits a random 50 to 100% of each delay, so workers don't retry together</ResponseField>
+    <ResponseField name="maxElapsedMs" type="number">The most time all tries of one request may take</ResponseField>
+    <ResponseField name="methods" type="string[]">The methods resent after a status in `on` or a network error</ResponseField>
+    <ResponseField name="networkErrors" type="boolean" default="true">Resend after a network error too (not a timeout)</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="maxDurationMs" type="number">
+  The slowest any operation may answer; slower fails the call
+</ResponseField>
+
+<ResponseField name="maxConcurrency" type="number">
+  The most requests one worker sends at once
+</ResponseField>
+
+<ResponseField name="readOnly" type="boolean" default="false">
+  Refuses every request but GET, HEAD and OPTIONS (sign-in excepted)
+</ResponseField>
+
+<ResponseField name="redirect" type="RedirectMode" default="&quot;same-origin&quot;">
+  `"none"` follows no redirects, to test them
+</ResponseField>
+
+<ResponseField name="hooks" type="PlatformHooks">
+  `onRequest` adds headers to every request; `onResponse` sees every answer
+</ResponseField>
+
+<ResponseField name="tls" type="TlsConfig" default="system defaults">
+  A private certificate authority or mutual TLS: `{ ca, cert, key }`
+</ResponseField>
+
+<ResponseField name="proxy" type="string | Secret">
+  An HTTP proxy for every request
+</ResponseField>
+
+## Resource: `defineResource`
+
+See [Resources](/guides/resources).
+
+<ResponseField name="platform" type="PlatformName" required>
+  Which platform it is on.
+</ResponseField>
+
+<ResponseField name="path" type="string" required>
+  Where its collection lives: `"/products"`, `"/orders/:orderId/items"`.
+</ResponseField>
+
+<ResponseField name="create" type="true | CreateOptions" default="absent: doesn't exist">
+  The operations it has: `true`, or the options below
+</ResponseField>
+
+<ResponseField name="retrieve" type="true | ReadOptions" default="absent: doesn't exist">
+  The operations it has: `true`, or the options below
+</ResponseField>
+
+<ResponseField name="update" type="true | WriteOptions" default="absent: doesn't exist">
+  The operations it has: `true`, or the options below
+</ResponseField>
+
+<ResponseField name="patch" type="true | WriteOptions" default="absent: doesn't exist">
+  The operations it has: `true`, or the options below
+</ResponseField>
+
+<ResponseField name="delete" type="true | DeleteOptions" default="absent: doesn't exist">
+  The operations it has: `true`, or the options below
+</ResponseField>
+
+<ResponseField name="table" type="true | TableOptions" default="absent: doesn't exist">
+  The operations it has: `true`, or the options below
+</ResponseField>
+
+<ResponseField name="list" type="true | ListOptions" default="absent: doesn't exist">
+  The operations it has: `true`, or the options below
+</ResponseField>
+
+<ResponseField name="dependsOn" type="DependsOn">
+  What every operation needs: `{ categoryId: categories }`
+</ResponseField>
+
+<ResponseField name="sample" type="function" default="generated">
+  One valid payload: `({ unique }) => ({ name: unique("lamp") })`
+</ResponseField>
+
+<ResponseField name="idField" type="string" default="&quot;id&quot;">
+  The field holding a record's id
+</ResponseField>
+
+<ResponseField name="cleanup" type="false | function" default="DELETE /:id">
+  How to remove a test's record when `DELETE` isn't the way, or `false` to keep it
+</ResponseField>
+
+<ResponseField name="strict" type="boolean" default="false">
+  Fail any answer with a field its schema doesn't describe
+</ResponseField>
+
+<ResponseField name="responseHeaders" type="ResponseHeaders">
+  Headers every successful answer must have: `{ "cache-control": /no-store/ }`
+</ResponseField>
+
+<ResponseField name="multipart" type="boolean" default="false">
+  Send writes as multipart/form-data even without files
+</ResponseField>
+
+### Every operation
+
+<ResponseField name="endpoint" type="EndpointSpec">
+  Method and path, relative to the resource: `"POST /create/"`. **Default:** REST: POST /, GET /:id….
+</ResponseField>
+
+<ResponseField name="permission" type="Permission">
+  What a user needs: `"products.add"`, `["a", "b"]`, or `{ anyOf: [...] }`
+</ResponseField>
+
+<ResponseField name="dependsOn" type="DependsOn" default="the resource's">
+  What this operation needs, on top of the resource's; `false` drops a key; `id` is the record it works on
+</ResponseField>
+
+<ResponseField name="maxDurationMs" type="number" default="the platform's">
+  The slowest it may answer
+</ResponseField>
+
+<ResponseField name="responseHeaders" type="ResponseHeaders" default="the resource's">
+  Headers its successful answers must have, on top of the resource's
+</ResponseField>
+
+### Reads and writes: `retrieve`, `create`, `update`, `patch`
+
+<ResponseField name="response" type="StandardSchemaV1">
+  What a successful answer holds, as a schema; checked on every call. **Default:** retrieve's, then create's.
+</ResponseField>
+
+<ResponseField name="strict" type="boolean" default="the resource's">
+  Fail an answer with a field `response` doesn't describe
+</ResponseField>
+
+<ResponseField name="body" type="StandardSchemaV1">
+  Writes only. What it accepts: payloads and invalid cases come from it. **Default:** update: create's; patch: update's.
+</ResponseField>
+
+<ResponseField name="sample" type="function" default="the resource's">
+  Writes only. A valid payload for this write, when it differs from the resource's
+</ResponseField>
+
+<ResponseField name="invalid" type="InvalidCase[]">
+  Writes only. Requests it must refuse, besides the generated ones
+</ResponseField>
+
+<ResponseField name="negative" type="boolean | NegativeOptions">
+  Writes only. Which invalid cases to generate from `body`: `false`, `true`, or options. **Default:** create: on; update and patch: on only with their own body.
+</ResponseField>
+
+<ResponseField name="idempotency" type="boolean | IdempotencyOptions" default="false">
+  Create only. The API takes an `Idempotency-Key`: `true` or `{ header, conflict }`
+</ResponseField>
+
+### `negative`
+
+<ResponseField name="fields" type="string[]" default="all">
+  Only these fields' cases
+</ResponseField>
+
+<ResponseField name="except" type="string[]">
+  Every field's cases but these
+</ResponseField>
+
+<ResponseField name="duplicates" type="boolean | object" default="on">
+  `false` drops "rejects duplicate X"; `{ expect }` changes its answer
+</ResponseField>
+
+<ResponseField name="references" type="boolean | object" default="on">
+  `false` drops "rejects unknown X"
+</ResponseField>
+
+<ResponseField name="expect" type="object" default="any 4xx">
+  Added to every generated case: `{ status: 422 }`
+</ResponseField>
+
+### `delete`
+
+<ResponseField name="allowDelete" type="boolean" default="false">
+  Lets its tests delete a record no test made
+</ResponseField>
+
+<ResponseField name="soft" type="boolean | SoftDelete" default="false">
+  The API keeps deleted records: also check it left the table; `{ includeDeleted }`
+</ResponseField>
+
+### `table` and `list`
+
+<ResponseField name="response" type="StandardSchemaV1" default="retrieve's">
+  One row, when it differs from a retrieved record
+</ResponseField>
+
+<ResponseField name="items" type="string | function">
+  Where the rows are in the answer: `"data.results"`, or a function. **Default:** the body, when it's a list.
+</ResponseField>
+
+<ResponseField name="search" type="string[]">
+  Fields the search parameter looks in: `["name", "sku"]`
+</ResponseField>
+
+<ResponseField name="filters" type="object">
+  Filters by query parameter: `{ status: "choices", categoryId: "id" }`
+</ResponseField>
+
+<ResponseField name="ordering" type="string[]">
+  Fields it can be sorted by, each checked both ways
+</ResponseField>
+
+<ResponseField name="defaultOrdering" type="string">
+  The order without a sort parameter: `"-createdAt"`
+</ResponseField>
+
+<ResponseField name="pagination" type="Pagination" default="no pages">
+  `true` (`?page=&page_size=`), `"offset"`, `"cursor"`, or where the next page is
+</ResponseField>
+
+<ResponseField name="params" type="ListParams">
+  The query parameter names, when they differ: `{ search: "q", ordering: "sortBy" }`. **Default:** search, ordering, page….
+</ResponseField>
+
+<ResponseField name="meta" type="string | MetaSource">
+  A document describing the search, filter and ordering fields: `"/meta"`
+</ResponseField>
+
+<ResponseField name="rejects" type="boolean | object" default="false">
+  Also check it refuses an unknown sort field, a wrong filter value, a page past the end
+</ResponseField>
+
+## Suite: `crudSuite`
+
+`crudSuite(resource, options)`. See [CRUD suites](/guides/suites).
+
+<ResponseField name="create" type="boolean | CreateCases">
+  `false` leaves the operation out; an object changes its tests (below). **Default:** every operation the resource has.
+</ResponseField>
+
+<ResponseField name="retrieve" type="boolean | TargetCases">
+  `false` leaves the operation out; an object changes its tests (below). **Default:** every operation the resource has.
+</ResponseField>
+
+<ResponseField name="update" type="boolean | ChangeCases">
+  `false` leaves the operation out; an object changes its tests (below). **Default:** every operation the resource has.
+</ResponseField>
+
+<ResponseField name="patch" type="boolean | ChangeCases">
+  `false` leaves the operation out; an object changes its tests (below). **Default:** every operation the resource has.
+</ResponseField>
+
+<ResponseField name="delete" type="boolean | DeleteCases">
+  `false` leaves the operation out; an object changes its tests (below). **Default:** every operation the resource has.
+</ResponseField>
+
+<ResponseField name="table" type="boolean | ListCases">
+  `false` leaves the operation out; an object changes its tests (below). **Default:** every operation the resource has.
+</ResponseField>
+
+<ResponseField name="list" type="boolean | ListCases">
+  `false` leaves the operation out; an object changes its tests (below). **Default:** every operation the resource has.
+</ResponseField>
+
+<ResponseField name="actions" type="object">
+  Actions to test: `[publish, refund]`
+</ResponseField>
+
+<ResponseField name="permissions" type="boolean | PermissionOptions" default="off">
+  Permission tests from each `permission`: `true`, or `{ operations, denied }`
+</ResponseField>
+
+<ResponseField name="personas" type="object">
+  For fixed accounts, the status each operation answers per persona
+</ResponseField>
+
+<ResponseField name="unauthenticated" type="boolean | UnauthenticatedCases" default="off">
+  Checks requests without credentials are refused: `true`, or `{ operations, status }`
+</ResponseField>
+
+<ResponseField name="cors" type="CorsCases" default="off">
+  Checks CORS preflights from `origin`: `{ origin, credentials, refuses }`
+</ResponseField>
+
+<ResponseField name="flows" type="object">
+  Tests of whole flows, by title, each on one record
+</ResponseField>
+
+<ResponseField name="cases" type="PlanNode[]">
+  Your own cases or suites, added at the end
+</ResponseField>
+
+<ResponseField name="title" type="string" default="the resource's name">
+  The suite's name in reports
+</ResponseField>
+
+<ResponseField name="tags" type="string[]">
+  As on any suite: tags for filtering, skip with a reason, run alone, run one at a time
+</ResponseField>
+
+<ResponseField name="skip" type="boolean | string">
+  As on any suite: tags for filtering, skip with a reason, run alone, run one at a time
+</ResponseField>
+
+<ResponseField name="only" type="boolean">
+  As on any suite: tags for filtering, skip with a reason, run alone, run one at a time
+</ResponseField>
+
+<ResponseField name="serial" type="boolean">
+  As on any suite: tags for filtering, skip with a reason, run alone, run one at a time
+</ResponseField>
+
+### One operation in a suite
+
+<ResponseField name="valid" type="false | object" default="one happy path">
+  **For:** create, update, patch, lists. Create: a list of extra happy paths. All: `false` leaves the happy path out
+</ResponseField>
+
+<ResponseField name="invalid" type="InvalidSetting" default="the resource's">
+  **For:** writes. A list adds cases; `{ only: [...] }` runs only those; `false` drops them all
+</ResponseField>
+
+<ResponseField name="ignore" type="string[]">
+  **For:** writes. Fields not compared with what was sent: `["email"]`
+</ResponseField>
+
+<ResponseField name="check" type="AfterWrite">
+  **For:** writes. Your own checks after the write: `(context, record, sent) => …`
+</ResponseField>
+
+<ResponseField name="change" type="Overrides | function" default="a fresh payload">
+  **For:** update, patch. What to send: fields, or `(context, record) => ({ … })`
+</ResponseField>
+
+<ResponseField name="dependsOn" type="DependsOn" default="theirs">
+  **For:** all. What these tests need, on top of the resource's and operation's
+</ResponseField>
+
+<ResponseField name="notFound" type="false | NotFoundCase" default="on, 404">
+  **For:** retrieve, update, patch, delete. `false` drops "answers 404 for a missing record"; `{ id, status }`
+</ResponseField>
+
+<ResponseField name="gone" type="number | number[]" default="[404, 410]">
+  **For:** delete. What reading a deleted record answers
+</ResponseField>
+
+<ResponseField name="allowDelete" type="boolean" default="false">
+  **For:** delete. Lets this suite delete a record no test made
+</ResponseField>
+
+<ResponseField name="checks" type="ListCheck[]" default="every check">
+  **For:** table, list. Only these checks, or all but these: `["search", "filters"]`
+</ResponseField>
+
+<ResponseField name="except" type="ListCheck[]" default="every check">
+  **For:** table, list. Only these checks, or all but these: `["search", "filters"]`
+</ResponseField>
+
+<ResponseField name="query" type="function" default="search for it">
+  **For:** table, list. How to bring a fresh record onto page 1: `(record) => ({ search: record.name })`
+</ResponseField>
+
+## Runners
+
+### Playwright: `spectarum({ … })`
+
+In `playwright.config.ts`. See [Playwright](/runners/playwright).
+
+<ResponseField name="config" type="SpectarumConfig" required>
+  Your `spectarum.config.ts` export.
+</ResponseField>
+
+<ResponseField name="resources" type="Resources" required>
+  Every resource: `import * as resources from "./resources/index.ts"`.
+</ResponseField>
+
+<ResponseField name="validate" type="boolean" default="true">
+  Check response bodies against resource schemas
+</ResponseField>
+
+<ResponseField name="strictCleanup" type="boolean" default="false: noted">
+  Fail a test whose cleanup left records behind
+</ResponseField>
+
+<ResponseField name="latency" type="boolean" default="false">
+  Print p50, p95 and the slowest time per operation when the run ends
+</ResponseField>
+
+<ResponseField name="requestLog" type="RequestLogOptions" default="2000 characters">
+  The `spectarum: requests` attachment: `{ maxBody: 10_000, har: true }`
+</ResponseField>
+
+<ResponseField name="traceRequests" type="boolean" default="false">
+  Show Spectarum's requests in Playwright traces. Traces then hold credentials: local debugging only
+</ResponseField>
+
+<ResponseField name="envFiles" type="boolean | LoadEnvOptions" default="true">
+  Read `.env` files before the config: `false` for none, or `loadEnv` options like `{ cwd }`
+</ResponseField>
+
+### Vitest: `configure({ … })` and `spectarum(setupFile, { … })`
+
+`configure` goes in the setup file, `spectarum` in `vitest.config.ts`. See [Vitest](/runners/vitest).
+
+<ResponseField name="config" type="SpectarumConfig" required>
+  **Where:** `configure`. Your `spectarum.config.ts` export.
+</ResponseField>
+
+<ResponseField name="resources" type="Resources" required>
+  **Where:** `configure`. Every resource.
+</ResponseField>
+
+<ResponseField name="validate" type="boolean" default="true">
+  **Where:** `configure`. Check response bodies against resource schemas
+</ResponseField>
+
+<ResponseField name="strictCleanup" type="boolean" default="false: noted">
+  **Where:** `configure`. Fail a test whose cleanup left records behind
+</ResponseField>
+
+<ResponseField name="latency" type="boolean" default="false">
+  **Where:** `configure`. Print p50, p95 and the slowest time per operation when the run ends
+</ResponseField>
+
+<ResponseField name="transport" type="Transport" default="Node's fetch">
+  **Where:** `configure`. How requests are sent: `fetchTransport({ fetch: app.fetch })` tests an app in process
+</ResponseField>
+
+<ResponseField name="envFiles" type="boolean | LoadEnvOptions" default="true">
+  **Where:** `configure`. Read `.env` files before the config: `false` for none, or `loadEnv` options
+</ResponseField>
+
+<ResponseField name="tags" type="string[]" default="generated tags only">
+  **Where:** `spectarum`. Your suites' tags, so `--tags-filter` can select them
+</ResponseField>
+
+## Environment variables
+
+| Variable           | What it does                                                                    |
+| ------------------ | ------------------------------------------------------------------------------- |
+| `SPECTARUM_ENV`    | Which `.env.<name>` files the runners read: `SPECTARUM_ENV=staging`              |
+| `SPECTARUM_SEED`   | Replays a run's random choices: generated data and picked records               |
+| `SPECTARUM_RUN_ID` | Shares one run across CI shards; set it the same on every shard                 |

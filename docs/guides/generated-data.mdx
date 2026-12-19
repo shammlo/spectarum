@@ -1,0 +1,241 @@
+---
+title: "Generated data"
+icon: "wand-sparkles"
+description: "Valid, seeded payloads from your schemas, with hints for faker, unique values, passwords and phones."
+---
+
+Valid, seeded test data from your schemas.
+
+<CodeGroup>
+```bash pnpm
+pnpm add -D @spectarum/data
+```
+```bash npm
+npm install --save-dev @spectarum/data
+```
+```bash yarn
+yarn add --dev @spectarum/data
+```
+```bash bun
+bun add --dev @spectarum/data
+```
+</CodeGroup>
+
+For `faker` hints, also install `@faker-js/faker`. It is optional: nothing else needs it.
+
+<Callout icon="list-checks">
+  **In short**
+
+  - With `@spectarum/data` installed, every test's payload is generated from the resource's schema: no hand-written samples.
+  - Hints in the field's constructor say what kind of value to make: `unique`, `faker`, `static`, `password`, `phone`.
+  - The data is seeded: a failure prints `SPECTARUM_SEED`, which replays the same values.
+</Callout>
+
+## Hints
+
+A schema describes the rules a value must follow: `zod.string().min(2).max(150)` is a string of 2
+to 150 characters. Those rules are enough to make a valid value, but not always a good one: they
+can't say that a name should look like a product's name, or that a SKU must differ between tests.
+
+**Hints** say that. Write them as the options of `zod`'s field constructors, imported from
+`@spectarum/data/zod`:
+
+```ts
+import { zod } from "@spectarum/data/zod";
+
+const ProductCreate = zod.object({
+  name: zod.string({ faker: "commerce.productName" }).min(2).max(150), // "Rustic Steel Lamp"
+  sku: zod.string({ unique: true }).regex(/^[A-Z0-9-]{3,32}$/), // differs in every test
+  currency: zod.string({ static: "EUR" }).length(3), // always EUR
+  price: zod.number().min(0).max(10_000), // no hint: any valid number
+});
+```
+
+A field without a hint still gets a valid value from its rules. Hints only make values more
+realistic, or unique. Every hint is listed [below](#every-hint).
+
+`zod` is Zod itself, with hints added to its constructors and typed: the editor suggests faker's
+names, and a misspelled hint fails to compile. See [Typed hints](#typed-hints) for the details.
+
+<Info>
+  **Using `z` from `zod`, or another library?** The same hints work with Zod's own `.meta()`:
+  `z.string().min(2).max(150).meta({ faker: "commerce.productName" })`, and as `x-spectarum-…`
+  keywords for libraries that only pass `x-` keywords through. We recommend `zod` from
+  `@spectarum/data/zod`, since `.meta()` takes any object and can't catch a typo.
+</Info>
+
+## With a runner
+
+Nothing to set up. With `@spectarum/data` installed, the Playwright and Vitest runners generate
+every payload from the [<Tooltip headline="Resource" tip="One kind of record your API manages at one address, such as products at /products, described once with defineResource.">resource</Tooltip>](/glossary#resource)'s `create.body`, and an action's body from its `body`. Resources
+then need no `sample`. `sample`, `dependsOn` and per-call overrides still win, field by field, and
+each test's data is seeded from the run [<Tooltip headline="Seed" tip="The number a run's test data is made from. A failure prints it, and running again with SPECTARUM_SEED set to it makes the same data.">seed</Tooltip>](/glossary#seed) and the test, so `SPECTARUM_SEED` replays it.
+
+To change how it generates, set it yourself in the config with options; `data: false` turns it
+off:
+
+```ts spectarum.config.ts
+import { schemaData } from "@spectarum/data";
+
+export default defineConfig({ platforms: { … }, data: schemaData({ optional: "omit" }) });
+```
+
+| Option     | Default     | What it does                                                                                        |
+| ---------- | ----------- | --------------------------------------------------------------------------------------------------- |
+| `faker`    | auto        | The faker for `faker` hints; `@faker-js/faker`, loaded when a hint needs it; `false` turns them off |
+| `optional` | `"include"` | `"omit"` leaves optional fields out                                                                 |
+
+## On its own
+
+```ts
+import { faker } from "@faker-js/faker";
+import { generate } from "@spectarum/data";
+import { zod } from "@spectarum/data/zod";
+
+const ProductCreate = zod.object({
+  name: zod.string({ faker: "commerce.productName" }).min(2).max(150),
+  sku: zod.string({ unique: true }).regex(/^[A-Z0-9][A-Z0-9-]{2,31}$/),
+  price: zod.number().min(0).max(10_000),
+  status: zod.enum(["draft", "published"]).optional(),
+});
+
+generate(ProductCreate, { seed: 42, faker });
+// { name: "Handmade Granite Pizza", sku: "SP-2AEE95-1", price: 24.27, status: "published" }
+```
+
+`seed` makes the same data each time; `faker` is needed for the `faker` hint. Without a `unique`
+option, unique values are made from the seed. Inside a test, pass the run's own,
+`unique: run.unique`, so they are unique across the run's workers. All the options are
+[below](#options).
+
+The schema can be a JSON Schema, or any schema with
+[Standard JSON Schema](https://standardschema.dev) (zod ≥ 4.2, arktype).
+
+## What it respects
+
+Types, `format` (email, uri, uuid, date, date-time, time, ipv4, ipv6, hostname, base64), `enum` and
+`const`, `minLength`/`maxLength`, `pattern`, `minimum`/`maximum` (also exclusive), `multipleOf`, arrays
+(`minItems`, `maxItems`, `uniqueItems`, tuples), records, `anyOf`/`oneOf`/`allOf`, `$ref` and nullable
+fields. Numbers stay small and positive where the range allows, as a person would type them.
+
+## Deterministic
+
+The same seed gives the same data. Each field draws from its own stream, so adding a field to a schema
+leaves the values of the others as they were.
+
+## Every hint
+
+Each is written as a constructor option with `zod` (`zod.string({ faker: "person.firstName" })`), in
+`.meta({ … })` with plain Zod, or as an `x-spectarum-…` keyword:
+
+| Hint                        | What it does                                                                                                                                                                        |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `faker: "person.firstName"` | That faker generator, seeded (pass `faker`)                                                                                                                                         |
+| `static: "EUR"`             | Always this value                                                                                                                                                                   |
+| `unique: true` / `"label"`  | A run-unique value, shaped to fit the field: `SP-TPHSNIA095FF-W2-17`, `…@example.test`, or digits for a digit pattern (`^07\d{9}$`: the run, worker and counter in the last digits) |
+| `file: "image"`             | A small valid file: `image` (PNG), `pdf`, `text`, `csv` or `json`                                                                                                                   |
+| `password: password()…` / `true` | A password that meets the rules [below](#passwords), and an invalid case per rule |
+| `phone: phone()…` / `true`  | A phone number of that shape; see [Phone numbers](#phone-numbers) |
+| `unique: { scope, label }`  | Unique only within other fields: `{ scope: "warehouseId" }` makes a name unique per warehouse, and its duplicate case copies the value from a record with the same `warehouseId`. `label` is the unique value's label |
+| `requiredWith: "longitude"` | Fields that must be sent with this one, though each is optional on its own (a string or a list). Each gets a case that sends this field without it |
+| `uniqueItems: true`         | On an array (`zod.array(…, { uniqueItems: true })`): generated items are all different |
+
+`zod.file()` fields get a file of their media type without a hint.
+
+### Typed hints
+
+`@spectarum/data/zod` exports `zod`: Zod, where the field constructors also take the hints, typed. The editor lists faker's generators (the list is built from faker 10 and
+needs no faker installed); a misspelled path or hint, or a `static`
+value of the wrong type, is a type error. It is named `zod`, not `z`, so a file shows which one it
+uses.
+
+```ts
+import { password, phone } from "@spectarum/data";
+import { zod } from "@spectarum/data/zod";
+
+const UserCreate = zod.object({
+  lastName: zod.string({ faker: "person.lastName" }).min(1).max(100),
+  email: zod.email({ unique: "email" }),
+  currency: zod.string({ static: "IQD" }),
+  password: zod.string({ password: password().length(8, 72).digits() }),
+  phoneNumber: zod
+    .string({ phone: phone().prefix("7").length(10), unique: { scope: "countryCode" } })
+    .optional(),
+  platforms: zod.array(zod.enum(["admin", "dispatcher"]), { uniqueItems: true }),
+  address: zod.object({ city: zod.string({ faker: "location.city" }).max(50) }),
+});
+```
+
+- `string`, `email`, `uuid`, `url`, `e164`, `number`, `int`, `boolean` and `file` take the hints in
+  the options Zod already has, next to Zod's own (`{ faker, error: "…" }`); `array` takes
+  `uniqueItems` and `static`. Everything else (`object`, `enum`, unions, …) is Zod's, unchanged.
+- They return plain Zod schemas with the hints in their meta, so every method, `.optional()`,
+  `zod.infer` and `.meta()` itself work as usual, nested or in arrays.
+- It needs `zod` (an optional peer of this package). It is built on Zod 4.6: the options each
+  constructor takes are Zod's own types, which Zod does not promise to keep stable, so a Zod
+  release that changes them is followed by a release of this entry that adjusts to it.
+
+### Passwords
+
+A pattern can't say "at least one of each kind of character", so write the rules with `password()`:
+
+```ts
+import { password } from "@spectarum/data";
+
+const SignUp = zod.object({
+  email: zod.email(),
+  password: zod.string({ password: password().length(12, 64).uppercase().lowercase().digits(2).symbols() }),
+});
+```
+
+Each method is the fewest of that kind (`digits(20)`: at least 20 digits; `symbols(1, "!?")`:
+from those symbols only); leave one out and that kind is not required. Generated passwords meet
+every rule, and `@spectarum/core` gives each rule an [<Tooltip headline="Invalid case" tip="A request with one thing wrong, which the API must refuse: a missing field, a value too long, a duplicate.">invalid case</Tooltip>](/glossary#invalid-case) that breaks it and keeps the
+others: too short, too long, without an uppercase letter, a lowercase letter, a digit, a symbol.
+
+### Phone numbers
+
+A pattern such as `^\d{4,15}$` says what the API accepts, not what a real number looks like. Give
+the shape with `phone()`:
+
+```ts
+import { phone } from "@spectarum/data";
+
+const Staff = zod.object({
+  countryCode: zod.literal("+964"),
+  phoneNumber: zod.string({ phone: phone().prefix("7").length(10).unique() }).regex(/^\d{4,15}$/),
+});
+```
+
+Numbers are the prefix, then digits up to the length (prefix included; default 10). `unique()`
+makes the digits the run's unique value, so parallel tests never share a number, and the field
+gets a duplicate case like any unique field. `phone()` shapes generated data only: invalid cases
+still come from the schema's pattern and lengths. A shape that cannot fit the schema, or leaves
+fewer than 6 digits for a unique number, is an error naming the field.
+
+## Options
+
+| Option     | Default     | What it does                                                   |
+| ---------- | ----------- | -------------------------------------------------------------- |
+| `seed`     | (required)  | The same seed gives the same data                              |
+| `unique`   | seeded      | Makes `unique` values; pass `run.unique` inside a test         |
+| `faker`    | none        | Needed for `faker` hints                                       |
+| `optional` | `"include"` | `"omit"` leaves optional fields out                            |
+| `omit`     | `[]`        | Top-level fields to leave out, such as those `dependsOn` fills |
+| `label`    | `"data"`    | Names the data in messages: `products.sku: …`                  |
+
+## When it cannot
+
+A field that cannot be generated (a backreference in its pattern, a unique value that cannot fit,
+a faker hint without faker) throws a `GenerateError` with the field's path and what to do:
+
+```
+products.code: the unique value "sp-tphsnia095ff-w0-4" cannot be shaped to fit a string of at most 4
+characters. Set it in `sample`, from `unique()`.
+```
+
+**Reference:** [`generate`](/reference/packages/data#generate), [`schemaData`](/reference/packages/data#schemadata), [`password`](/reference/packages/data#password), [`phone`](/reference/packages/data#phone), [`FieldHints`](/reference/packages/data#fieldhints): every option and type, from the code.
+
+<Card title="How do I… test data" icon="circle-question-mark" href="/how-to/test-data">
+  Short answers to the questions this page raises.
+</Card>

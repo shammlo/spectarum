@@ -1,0 +1,214 @@
+---
+title: "HTTP and sign-in"
+icon: "key-round"
+description: "Every way Spectarum signs in to an API, how tokens are kept and renewed, and the HTTP client underneath."
+---
+
+Every request a test sends goes through Spectarum's HTTP client. It builds the URL from the
+[<Tooltip headline="Platform" tip="One API you test, named in the config's platforms: its address, its prefix and how to sign in to it.">platform</Tooltip>](/glossary#platform), adds headers and sign-in, reads the answer, and masks every secret in what it logs. You
+rarely use it directly, but you always configure how it **signs in**: that's the platform's
+`auth`, and most of this page.
+
+<Callout icon="list-checks">
+  **In short**
+
+  - A platform's `auth` says how to sign in: `auth.login`, `bearer`, `apiKey`, `basic`, `oauth2ClientCredentials`, `cookieSession` or `otp`.
+  - Each worker signs in once and keeps its token; `share: "run"` signs in once for the whole run.
+  - Every secret is masked in logs, reports and cURL commands.
+</Callout>
+
+## Choosing how to sign in
+
+Pick the one that matches how your API is called:
+
+| Your API wants                                         | Use                                  |
+| ------------------------------------------------------ | ------------------------------------ |
+| A login (email and password) that returns a token      | `auth.login`                         |
+| A fixed token: `Authorization: Bearer …`               | `auth.bearer(token)`                 |
+| A fixed API key, in a header or the query string       | `auth.apiKey(place, key)`            |
+| A username and password on every request (HTTP Basic)  | `auth.basic(username, password)`     |
+| OAuth 2.0 client credentials                           | `auth.oauth2ClientCredentials({ … })` |
+| A login that sets a session cookie, maybe with CSRF    | `auth.cookieSession({ … })`          |
+| A one-time code, sent by SMS or email                  | `auth.otp({ … })`                    |
+
+Each goes on a platform, with its values from the environment:
+
+```ts
+platforms: {
+  admin: {
+    baseUrl: env.url("ADMIN_API_URL"),
+    auth: auth.login({
+      path: "/auth/login",
+      credentials: { email: env("ADMIN_EMAIL"), password: env.secret("ADMIN_PASSWORD") },
+    }),
+  },
+},
+```
+
+For anything else, implement the `AuthStrategy` interface.
+
+## A login that returns a token
+
+`auth.login` posts the `credentials` to `path` the first time a request needs them, keeps the token,
+and sends it with every request as `Authorization: Bearer <token>`.
+
+- **Finding the token.** It looks in the usual places: `access_token`, `accessToken`, `token` and
+  `access`, each also under `data`. If yours is elsewhere, `token` points to it with a dotted path
+  (`token: "data.data.token"`) or a function (`token: (body) => body.result.jwt`).
+- **Another header.** `header: "x-auth-token"` sends it in another header, and `prefix: ""` drops the
+  `Bearer`.
+- **Expired tokens.** When the API answers 401, it logs in again, once for every request waiting on
+  it, then resends them.
+- **Renewing early.** For APIs that answer an expired token with 403, or tests that mustn't see a
+  failed request, `refreshBeforeMs` logs in again that long before the token expires. The expiry comes
+  from the response's `expires_in` (`expiresIn` points elsewhere), else from the token itself when it
+  is a JWT.
+
+### One login per worker, or per run
+
+Each worker logs in once by default, and keeps its token in memory. When logins are slow (single
+sign-on), rate-limited, or send a "new sign-in" email, `share: "run"` logs in once for the whole run:
+
+```ts
+auth: auth.login({ path: "/auth/login", credentials: { … }, share: "run" }),
+```
+
+The first worker to need a token logs in and the others reuse it; after a 401, one worker logs in
+again for all. The token waits in a file only your user can read, named by a hash, under the
+system's temp folder, and is deleted when the run ends. The Playwright and Vitest runners do that.
+
+When you set `SPECTARUM_RUN_ID` yourself, to share one run across CI shards (letters, digits, `-`,
+`_` and `.`, such as `${{ github.run_id }}-${{ github.run_attempt }}`), the run is yours to end:
+call `clearSharedTokens()` from `@spectarum/core/node` in a last step. See
+[Running in CI](/guides/ci).
+
+## Fixed credentials
+
+```ts
+auth: auth.bearer(env.secret("API_TOKEN")), // Authorization: Bearer …
+auth: auth.apiKey("X-Api-Key", env.secret("API_KEY")), // in a header
+auth: auth.apiKey({ query: "api_key" }, env.secret("API_KEY")), // in every URL
+auth: auth.basic(env("API_USER"), env.secret("API_PASSWORD")), // HTTP Basic
+```
+
+The key, and Basic's password and encoded pair, are masked in logs and reports, including in URLs.
+
+## OAuth 2.0 client credentials
+
+```ts
+auth: auth.oauth2ClientCredentials({
+  tokenUrl: env.url("TOKEN_URL"),
+  clientId: env("CLIENT_ID"),
+  clientSecret: env.secret("CLIENT_SECRET"),
+  scope: ["orders.read", "orders.write"],
+}),
+```
+
+It posts `grant_type=client_credentials` to `tokenUrl` (an identity provider's address, checked
+against `allowedHosts`, or a path on the platform) and sends the access token as a bearer token. It
+fetches a new one 30 s before `expires_in` runs out (`refreshBeforeMs` changes that), or after a
+401. `clientAuth: "basic"` sends the client id and secret as Basic auth instead of form fields, and
+`params` adds fields such as `audience`.
+
+## Cookie sessions
+
+For APIs that keep the session in a cookie, as many server-rendered apps do:
+
+```ts
+auth: auth.cookieSession({
+  path: "/auth/login/",
+  credentials: { username: env("ADMIN_USER"), password: env.secret("ADMIN_PASSWORD") },
+  csrf: { from: "/auth/csrf/", cookie: "csrftoken", header: "X-CSRFToken" },
+}),
+```
+
+It posts the credentials (as a form with `form: true`), keeps the cookies the login sets (a
+redirect's too), and sends them as `Cookie` on every request. A 401 signs in again.
+
+**`csrf`** handles APIs that require a CSRF token: it is read from a cookie or the login's body and
+sent back in its header. `from` loads a page first, for APIs that set the CSRF cookie before they
+accept a login. Cookies and the token are masked.
+
+## One-time codes
+
+`auth.otp` signs in with a code, in three steps: ask the API to send one, get it, and trade it for a
+token:
+
+```ts
+auth: auth.otp({
+  send: { path: "/auth/otp/send", body: { phone: env("CUSTOMER_PHONE") } },
+  code: env.secret("OTP_CODE"),
+  verify: { path: "/auth/otp/verify", body: { phone: env("CUSTOMER_PHONE") } },
+  share: "run",
+}),
+```
+
+- **`code`** is a fixed code the API accepts for test accounts, or a function that reads it: from
+  what `send` answered, a test inbox, or a dev-only endpoint.
+- The code goes in the verify body as `verify.codeField` (`code` by default).
+- Leave out `send` when no code is requested first.
+- It is kept, renewed and shared (`share: "run"`) like `auth.login`.
+
+## The HTTP client
+
+Tests usually call the typed client (`api.products.create(…)`), which uses this one underneath.
+You can use it directly too: `http(platform)` in a [<Tooltip headline="Suite" tip="Which tests to generate. crudSuite turns a resource into tests of its operations; on the web, formSuite, tableSuite and detailSuite turn a spec into tests.">suite</Tooltip>](/glossary#suite) case or `dependsOn` function,
+`scope.http(platform)` in a hand-written test, or `new HttpClient(…)` in a script:
+
+```ts
+import { auth, env, HttpClient, resolveConfig } from "@spectarum/core";
+
+const config = resolveConfig(spectarumConfig);
+const admin = new HttpClient({
+  platform: config.platforms.admin,
+  redactor: config.redactor,
+  auth: auth.login({
+    path: "/auth/login",
+    credentials: { email: "qa@example.com", password: adminPassword }, // a Secret
+  }),
+  response: { unwrap: "data", keys: "camel" }, // { data: { image_url } } → { imageUrl }
+  requestKeys: "snake", // send { imageUrl } as { image_url }
+});
+
+const product = await admin.post("/products", { name: "Desk lamp" }, { expect: 201 });
+product.body; // shaped: unwrapped and camelCased
+product.raw; // exactly what the server sent, e.g. to read `meta`
+```
+
+It builds each URL from `baseUrl + prefix + path`, adds the platform's headers and sign-in, and
+parses the answer. Its options:
+
+| On a request                  | What it does                                                                                 |
+| ----------------------------- | -------------------------------------------------------------------------------------------- |
+| `{ expect: 201 }`             | Throws an `HttpStatusError` on any other status, with the method, URL and masked body        |
+| `{ auth: false }`             | Sends it without credentials. Error bodies are never unwrapped, so they arrive as sent       |
+| `{ query: { … } }`            | Adds query parameters                                                                        |
+| `{ headers: { … } }`          | Adds headers to this request                                                                 |
+| `{ multipart: true }`         | Sends the body as multipart/form-data even without files                                     |
+| `{ form }`                    | Sends a `FormData` you built, as is                                                          |
+| `{ redirect: "none" }`        | Follows no redirect                                                                          |
+
+### Files
+
+A body with a `File` or `Blob` anywhere in it is sent as multipart/form-data:
+`admin.post("/categories/7/image", { image: file })`. Nested fields are flattened as Django REST
+Framework reads them (`address.city`, `items.0.name`, a list as a repeated key) and re-keyed like
+JSON. Reports list the fields, and the cURL command reproduces them with `-F`. `response.bytes` is
+an answer's body as received, for downloads.
+
+### The token, for a browser
+
+`await admin.authHeaders()` gives the headers its sign-in sends (signing in first if it hasn't),
+for example to put the token in a browser.
+
+### Transports
+
+A **transport** is what actually sends a request. `fetchTransport()` is the default. Pass
+`fetch: app.fetch` to test a Hono, Next.js or any other fetch-style app in the same process, with no
+server. The runners use `nodeTransport()` from `@spectarum/core/node`, which applies a platform's
+`tls` and `proxy`; the Playwright runner also records each test's requests, masked, for its report.
+Network failures and timeouts throw a `TransportError`.
+
+<Card title="How do I… sign in and test permissions" icon="circle-question-mark" href="/how-to/sign-in-and-permissions">
+  Short answers to the questions this page raises.
+</Card>

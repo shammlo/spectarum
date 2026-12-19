@@ -1,0 +1,12 @@
+sequenceDiagram
+  participant T as Test
+  participant S as Spectarum
+  participant A as Your API
+  T->>S: create a product
+  S->>S: build a valid payload from the schema
+  S->>A: POST /categories (the product needs one)
+  S->>A: POST /products
+  A-->>S: 201 Created
+  S->>S: check the response against the schema
+  T->>S: the test's own checks
+  S->>A: DELETE /products/7, then /categories/3

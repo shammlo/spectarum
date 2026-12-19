@@ -1,0 +1,446 @@
+---
+title: "Getting started"
+icon: "rocket"
+description: "Your first generated test suite, step by step, with every line explained."
+---
+
+import { ErrorOutput, TestOutput } from "/snippets/test-output.jsx";
+
+This guide takes you from an empty folder to a [<Tooltip headline="Suite" tip="Which tests to generate. crudSuite turns a resource into tests of its operations; on the web, formSuite, tableSuite and detailSuite turn a spec into tests.">suite</Tooltip>](/glossary#suite) of API tests that pass. Nothing is assumed
+beyond some TypeScript: every word Spectarum uses is explained the first time it appears.
+
+**What you need**
+
+- Node.js 20.19 or later.
+- An API you can reach, with a login and one simple **[<Tooltip headline="Resource" tip="One kind of record your API manages at one address, such as products at /products, described once with defineResource.">resource</Tooltip>](/glossary#resource)**: a kind of record you can create,
+  read, change and delete, such as categories, products or users.
+
+The examples use a `/categories` endpoint whose records look like `{ "id": 4, "name": "Lamps" }`.
+Swap in one of yours as you go.
+
+<Note>
+  [`examples/quickstart`](https://github.com/shammlo/spectarum/tree/main/examples/quickstart) holds
+  exactly this guide's code, and CI runs it on both runners.
+</Note>
+
+## What you will build
+
+Four small files, each with one job:
+
+| File                         | Its job                                                             |
+| ---------------------------- | ------------------------------------------------------------------- |
+| `spectarum.config.ts`        | Where your API is and how to log in to it                           |
+| `resources/categories.ts`    | What the `/categories` endpoint accepts and answers                 |
+| `suites/categories.suite.ts` | Which tests to generate for it                                      |
+| A runner file                | Hands the suites to Playwright or Vitest, which run them            |
+
+You never write the tests themselves. Spectarum reads the resource and generates them: one that
+creates a category, one that sends a name that is too long and expects an error, and so on.
+
+<Steps titleSize="h2">
+<Step title="Install">
+
+<CodeGroup>
+```bash pnpm
+pnpm add -D @spectarum/core @spectarum/data @spectarum/playwright @playwright/test zod
+```
+```bash npm
+npm install --save-dev @spectarum/core @spectarum/data @spectarum/playwright @playwright/test zod
+```
+```bash yarn
+yarn add --dev @spectarum/core @spectarum/data @spectarum/playwright @playwright/test zod
+```
+```bash bun
+bun add --dev @spectarum/core @spectarum/data @spectarum/playwright @playwright/test zod
+```
+</CodeGroup>
+
+What each package is for:
+
+| Package                                  | What it does                                                                 |
+| ---------------------------------------- | ---------------------------------------------------------------------------- |
+| `@spectarum/core`                        | The heart: config, resources, suites, the HTTP client, sign-in and cleanup   |
+| `@spectarum/data`                        | Makes valid test data from your schemas, so you don't write payloads by hand |
+| `@spectarum/playwright`                  | Runs the suites on Playwright                                                |
+| `@playwright/test`                       | Playwright itself, the test runner                                           |
+| `zod`                                    | Describes what a request or response looks like (a **schema**)               |
+
+API tests need no browser, so you can skip `npx playwright install`. Prefer Vitest? Install
+`@spectarum/vitest vitest` in place of the two Playwright packages, and pick the Vitest tab in
+step 5.
+
+</Step>
+<Step title="Tell Spectarum where your API is">
+
+Every project has one config file. Its main part is `platforms`: one entry per API you test. A
+**[<Tooltip headline="Platform" tip="One API you test, named in the config's platforms: its address, its prefix and how to sign in to it.">platform</Tooltip>](/glossary#platform)** is a name you choose (`api` below) for one API, and says where it lives and how to log
+in. Most projects have one; a project that tests an admin API and a public API has two.
+
+```ts spectarum.config.ts {7-13}
+import { auth, defineConfig, env } from "@spectarum/core";
+import type * as resources from "./resources/index.ts";
+
+const config = defineConfig({
+  platforms: {
+    api: {
+      baseUrl: env.url("API_URL"),
+      prefix: "/api/v1",
+      auth: auth.login({
+        path: "/auth/login",
+        credentials: { email: env("API_EMAIL"), password: env.secret("API_PASSWORD") },
+      }),
+      response: { unwrap: "data" }, // records arrive as { data: … }
+    },
+  },
+});
+
+export default config;
+
+// Makes platform and resource names known everywhere: typos fail to compile.
+declare module "@spectarum/core" {
+  interface Register {
+    config: typeof config;
+    resources: typeof resources;
+  }
+}
+```
+
+Line by line:
+
+- **`baseUrl`**: the API's address, such as `https://api.example.com`. `env.url("API_URL")` reads
+  it from the `API_URL` environment variable, so the same tests run against your machine, staging
+  or CI without changing the file.
+- **`prefix`**: added after `baseUrl` on every request. With `/api/v1`, the categories endpoint is
+  `https://api.example.com/api/v1/categories`. Leave it out if your paths start at the root.
+- **`auth`**: how to log in. `auth.login` sends the credentials to `/auth/login` once, keeps the
+  token it gets back, and sends it with every request. `env.secret()` marks the password as a
+  secret: it is never printed in logs, reports or errors.
+- **`response.unwrap`**: many APIs wrap every record, as in `{ "data": { "id": 4, … } }`.
+  `unwrap: "data"` takes the record out, so tests see `{ "id": 4, … }`. Leave it out if your API
+  answers with the record itself.
+- **Test data** needs no line here. With `@spectarum/data` installed, every test's payload is
+  built from the schemas you write in step 3. Set `data: false` to turn that off and write every
+  payload yourself.
+- **`declare module`**: optional, but worth its four lines. It tells TypeScript your platform and
+  resource names, so `platform: "api"` autocompletes and a typo such as `platform: "apii"` fails to
+  compile.
+
+### If your login or records are shaped differently
+
+`auth.login` looks for the token in the usual places: `access_token`, `accessToken`, `token` and
+`access`, each also under `data`. If yours is somewhere else, point to it with a dotted path:
+
+```ts
+auth: auth.login({
+  path: "/auth/login",
+  credentials: { email: env("API_EMAIL"), password: env.secret("API_PASSWORD") },
+  token: "data.data.token", // { "data": { "data": { "token": "…" } } }
+}),
+```
+
+`unwrap` takes a dotted path too, for records wrapped twice, such as
+`{ "data": { "data": { … } } }`:
+
+```ts
+response: { unwrap: "data.data" },
+```
+
+For anything a path can't say, give a function that returns the record:
+`unwrap: (body) => …`.
+
+Other ways to log in (a fixed token, an API key, OAuth 2.0, cookies, one-time codes) are in
+[Sign-in and permissions](/how-to/sign-in-and-permissions).
+
+### Error responses
+
+When a test sends something wrong on purpose, Spectarum reads the API's error response to check
+it complains about the right field. It understands the error formats most APIs use without being
+told. Only if a test reports that it cannot read your API's errors do you need the `errors` option:
+see [Error responses](/guides/assertions#error-responses).
+
+</Step>
+<Step title="Describe a resource">
+
+A **resource** is one kind of record your API manages, at one address: categories at
+`/categories`, products at `/products`. You describe it once, and that description is what every
+test is generated from. It says **what the API has, not what to test**.
+
+```ts resources/categories.ts {8-15}
+import { defineResource } from "@spectarum/core";
+import { zod } from "@spectarum/data/zod";
+
+export const categories = defineResource({
+  platform: "api",
+  path: "/categories",
+  // One key per operation the API has; one you leave out does not exist.
+  retrieve: { response: zod.object({ id: zod.number(), name: zod.string() }) },
+  create: {
+    // What a create accepts: test data and invalid cases come from it.
+    // Names must be unique, so each comes from unique(): no clashes between parallel workers.
+    body: zod.object({ name: zod.string({ unique: "category" }).min(1).max(100) }),
+  },
+  update: true, // sends what create accepts
+  delete: true,
+});
+```
+
+Key by key:
+
+- **`platform`**: which API from the config this resource is on.
+- **`path`**: where the resource lives, after the `baseUrl` and `prefix`. `/categories` means the
+  collection is at `/api/v1/categories` and one category at `/api/v1/categories/4`.
+- **The operations**: one key for each thing the API lets you do with the resource. A key you
+  leave out means the API can't do it, and no test is generated for it.
+
+  | Key        | The request                    | What it means                                       |
+  | ---------- | ------------------------------ | --------------------------------------------------- |
+  | `create`   | `POST /categories`             | Make a new record                                   |
+  | `retrieve` | `GET /categories/:id`          | Read one record by its id                           |
+  | `update`   | `PUT /categories/:id`          | Replace a record                                    |
+  | `patch`    | `PATCH /categories/:id`        | Change some fields of a record                      |
+  | `delete`   | `DELETE /categories/:id`       | Remove a record                                     |
+  | `table`    | `GET /categories`              | The main list behind a page: search, filters, sorting, pages |
+  | `list`     | `GET /categories/list`         | A lighter list, such as a dropdown's. It can state search and filters too |
+
+  The table is the collection itself, `GET /categories`; the list is `GET /categories/list`. When
+  your API's list is somewhere else, say where: `list: { endpoint: "GET /all" }`, or
+  `list: { endpoint: "GET /" }` for an API whose only list is the collection. The two at the same
+  request is an error, since it would test one endpoint twice.
+
+  `true` means "it exists, with the defaults". An object says more about it, as below.
+- **`retrieve.response`**: what a record looks like when the API answers. Every successful
+  response is checked against it, so a missing or renamed field fails the test.
+- **`create.body`**: what a create accepts. Two things come from it: the valid payloads tests
+  send, and the invalid ones they send on purpose. `min(1)` and `max(100)` become "rejects blank
+  name" and "rejects name of 101 characters".
+- **`update: true`**: an update sends what a create accepts, so it needs nothing more.
+
+### `zod` and its hints
+
+`zod` describes data: `zod.object({ name: zod.string().min(1).max(100) })` reads "an object whose
+`name` is a string of 1 to 100 characters". It is [Zod](https://zod.dev), the schema library,
+imported from `@spectarum/data/zod`. That version is plain Zod with one addition: its field
+constructors also take **[<Tooltip headline="Hint" tip="An option on a schema's field that says how to make its value: faker, unique, static, password, phone, file.">hints</Tooltip>](/glossary#hint)**, which say what kind of value to make, beyond what the rules
+allow:
+
+| Hint                                     | What it does                                                                                     |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `zod.string({ unique: "category" })`     | Every test gets a different value, so tests running at once don't clash, and a "rejects duplicate" test is added. The text is a label put in the value, so you can tell what made it; `unique: true` works too |
+| `zod.string({ faker: "commerce.productName" })` | A realistic value from the faker library (install `@faker-js/faker`)                     |
+| `zod.string({ static: "EUR" })`          | Always this value                                                                                |
+
+The hints are typed: the editor suggests faker's names as you type, and a misspelled hint fails to
+compile. Every hint is in [Generated data](/guides/generated-data).
+
+So every test sends a valid category with a name of its own, such as
+`{ "name": "sp-tphsnia095ff-w0-4-category" }`. The `sp-…` part marks it as made by a test, which is
+how leftovers are found later.
+
+<Info>
+  **Already using `z` from `zod`?** That works too. Write the same hints with Zod's own `.meta()`:
+  `z.string().min(1).max(100).meta({ unique: "category" })`. We recommend `zod` from
+  `@spectarum/data/zod` for new code, since `.meta()` takes any object and can't catch a typo.
+  Other schema libraries work when they follow [Standard Schema](https://standardschema.dev) and
+  can describe themselves as JSON Schema through it, as Zod 4 does.
+</Info>
+
+For a field no schema can describe, give the resource a `sample: () => ({ … })`. Its fields win
+over generated ones.
+
+Then export every resource from one file, so the config and the runner can find them all:
+
+```ts resources/index.ts
+export { categories } from "./categories.ts";
+```
+
+</Step>
+<Step title="Say what to test">
+
+A **suite** takes a resource and says which of its operations to test. `crudSuite` is the one for
+create, read, update and delete (CRUD):
+
+```ts suites/categories.suite.ts {6}
+import { crudSuite } from "@spectarum/core";
+import { categories } from "../resources/index.ts";
+
+// Every operation the resource has, each with its happy path, the requests its body's rules
+// say must fail, and a missing record. `update: false` would leave one out.
+export default crudSuite(categories);
+```
+
+With no options, a suite tests **every operation the resource has**. To leave one out, set it to
+`false`: `crudSuite(categories, { update: false })`. For each operation, it generates:
+
+- **the happy path**: the operation works, such as "creates a record";
+- **the [<Tooltip headline="Invalid case" tip="A request with one thing wrong, which the API must refuse: a missing field, a value too long, a duplicate.">invalid cases</Tooltip>](/glossary#invalid-case)**, for create: one request for each rule in `create.body`, each expecting the
+  API to refuse it. Here: a missing name, a blank one, one of 101 characters, and a duplicate (from
+  `unique`). An update that sends what create accepts (`update: true`) gets none of its own; give it
+  its own `body` and it gets them too;
+- **"answers 404 for a missing record"**, for retrieve, update and delete: the request sent with an
+  id no record has.
+
+Each test makes its own fresh category first, so no test depends on another. Like resources,
+suites are exported from one file:
+
+```ts suites/index.ts
+export { default as categories } from "./categories.suite.ts";
+```
+
+Suites are plain data: they import nothing from a runner, so the same files run on Playwright and
+on Vitest.
+
+<Info>
+  These files import each other with their `.ts` extension (`"./categories.ts"`). TypeScript allows
+  that with `"allowImportingTsExtensions": true` and `"noEmit": true` in `tsconfig.json`, which suits
+  test projects: the runners run TypeScript directly. If your project compiles to JavaScript
+  instead, write `.js` in the imports.
+</Info>
+
+</Step>
+<Step title="Run it">
+
+A **runner** is the tool that runs tests and reports on them. Spectarum doesn't replace yours: it
+hands its suites to Playwright or Vitest, and you use them as you always do.
+
+<Tabs>
+<Tab title="Playwright" icon="/assets/icons/playwright.svg">
+
+First, add Spectarum to Playwright's config. `spectarum({ config, resources })` gives Playwright
+your config and resources:
+
+```ts playwright.config.ts {6}
+import { defineConfig } from "@playwright/test";
+import { spectarum } from "@spectarum/playwright";
+import * as resources from "./resources/index.ts";
+import config from "./spectarum.config.ts";
+
+export default defineConfig(spectarum({ config, resources }), {
+  testDir: "./tests",
+  fullyParallel: true,
+});
+```
+
+Then one test file registers the suites. `register` turns each suite into a `describe` and each
+generated case into a test:
+
+```ts tests/api.spec.ts {4}
+import { register } from "@spectarum/playwright";
+import * as suites from "../suites/index.ts";
+
+register(suites);
+```
+
+Run it, with your API's address and a test account in the environment:
+
+```bash
+API_URL=https://api.example.com API_EMAIL=qa@example.com API_PASSWORD=… npx playwright test
+```
+
+</Tab>
+<Tab title="Vitest" icon="/assets/icons/vitest.svg">
+
+First, a setup file gives Spectarum your config and resources:
+
+```ts spectarum.setup.ts {5}
+import { configure } from "@spectarum/vitest";
+import * as resources from "./resources/index.ts";
+import config from "./spectarum.config.ts";
+
+configure({ config, resources });
+```
+
+Then add it to Vitest's config:
+
+```ts vitest.config.ts {5}
+import { spectarum } from "@spectarum/vitest/config";
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  test: { ...spectarum("./spectarum.setup.ts"), include: ["unit/**/*.test.ts"] },
+});
+```
+
+Then one test file registers the suites. `register` turns each suite into a `describe` and each
+generated case into a test:
+
+```ts unit/api.test.ts {4}
+import { register } from "@spectarum/vitest";
+import * as suites from "../suites/index.ts";
+
+register(suites);
+```
+
+Run it, with your API's address and a test account in the environment:
+
+```bash
+API_URL=https://api.example.com API_EMAIL=qa@example.com API_PASSWORD=… npx vitest run
+```
+
+</Tab>
+</Tabs>
+
+You see every generated test pass:
+
+<TestOutput>{`✓ categories › create › creates a record
+✓ categories › create › rejects missing name
+✓ categories › create › rejects blank name
+✓ categories › create › rejects name of 101 characters
+✓ categories › create › rejects duplicate name
+✓ categories › retrieve › returns the record
+✓ categories › retrieve › answers 404 for a missing record
+✓ categories › update › replaces the record
+✓ categories › update › answers 404 for a missing record
+✓ categories › delete › removes the record
+✓ categories › delete › answers 404 for a missing record`}</TestOutput>
+
+<Check>
+  11 tests pass. Every test created its own category and deleted it afterwards, even with tests
+  running in parallel.
+</Check>
+
+Instead of typing the variables each time, you can keep them in a `.env` file next to the runner's
+config. The runner reads it before the tests start; variables set in the shell or by CI still win.
+Keep the file out of git. See [Resolving](/guides/configuration#resolving).
+
+</Step>
+</Steps>
+
+## When a test fails
+
+The message says what was expected, what the API answered, and how to send the same request
+yourself. Credentials are masked:
+
+<ErrorOutput>{`SpectarumAssertionError: categories › create › rejects name of 101 characters
+
+\x20\x20Expected 4xx with a "too_long" error on "name", got 201 Created.
+
+\x20\x20The API accepted an invalid payload.
+
+\x20\x20POST https://api.example.com/api/v1/categories  →  201 Created  (4 ms)
+\x20\x20Request:  {"name":"xxxxxxxxxxxxxxxxxxxxxxxx…(101 chars)"}
+\x20\x20Response: {
+\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20"data": { "id": 4, "name": "xxxxxxxxxxxxxxxxxxxxxxxx…(101 chars)" }
+\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20}
+
+\x20\x20Reproduce:
+\x20\x20curl -X POST 'https://api.example.com/api/v1/categories' \\
+\x20\x20\x20\x20-H 'authorization: [redacted]' \\
+\x20\x20\x20\x20-H 'content-type: application/json' \\
+\x20\x20\x20\x20--data-raw '{"name":"xxxx…"}'`}</ErrorOutput>
+
+Here the API accepted a name longer than its own limit: a real bug, found by a test nobody wrote.
+The category it created was deleted anyway.
+
+## Where to go next
+
+- **Questions as they come up**, each answered in a few lines: turn off the invalid tests, use a
+  record that already exists, log in another way. See [How do I…](/how-to/write-tests).
+- **How the pieces fit together**: [How Spectarum works](/overview).
+- **Records that need other records**: a product needs a category. `dependsOn: { categoryId:
+  categories }` makes one for every product. See [Test data](/how-to/test-data).
+- **Your own tests**, with the same helpers: see
+  [Writing tests](/how-to/write-tests#tests-you-write-yourself).
+- **A whole project, step by step**: the [QA walkthrough](/qa-walkthrough).
+- **Running it on every pull request**: [Running in CI](/guides/ci).
+- **Something failed on the first run?** [Troubleshooting](/guides/troubleshooting) lists the usual
+  errors and their fixes.

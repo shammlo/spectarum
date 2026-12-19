@@ -1,0 +1,7 @@
+flowchart LR
+  spec["<b>Spec</b><br/>what the page has"]
+  suite["<b>Suite</b><br/>which tests to run"]
+  pw["<b>Playwright</b><br/>runs them in a browser"]
+  api["<b>Your API</b><br/>optional: records and sign-in"]
+  spec --> suite --> pw
+  api -.-> suite

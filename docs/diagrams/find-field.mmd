@@ -1,0 +1,8 @@
+flowchart TB
+  key["Field key <b>firstName</b>"] --> a{"data-spectarum-field<br/>= firstName?"}
+  a -- "none" --> b{"label<br/>First name?"}
+  b -- "none" --> c{"role and name<br/>textbox First name?"}
+  c -- "none" --> fail(["FormError: lists<br/>what each way found"])
+  a -- "one" --> found(["found"])
+  b -- "one" --> found
+  c -- "one" --> found

@@ -1,0 +1,958 @@
+---
+title: "@spectarum/core: resources"
+sidebarTitle: "core: resources"
+icon: "package"
+description: "What @spectarum/core exports for resources, actions, dependencies, lists and the typed client, from its doc comments."
+---
+
+{/* Written by scripts/api-docs.mjs from the doc comments in the code. Do not edit: run `pnpm api`. */}
+
+<Info>
+  Generated from the code's doc comments: every export, with its signature and types. To find an option and its default, start with [Options](/reference/options).
+</Info>
+
+Part of [@spectarum/core](/reference/packages/core): resources, actions, dependencies, lists and the typed client. An option table lists each key, its type, and what it does; `?` marks an optional key.
+
+Import from `@spectarum/core`.
+
+## Functions
+
+### createClient
+
+```ts
+function createClient<const TResources extends Readonly<Record<string, Resource>>>(config: ResolvedConfig, resources: TResources, options?: CreateClientOptions): TypedClient<TResources>;
+```
+
+Builds a typed client for a set of resources.
+
+**Example**
+
+```ts
+const api = createClient(resolveConfig(config), { products, orders });
+const created = await api.products.create({ name: "Desk lamp" }, { expect: 201 });
+await api.products.retrieve(created.body.id, { expect: 200 });
+```
+
+### defineAction
+
+```ts
+function defineAction<TDef extends ResourceDefinition, const TEndpoint extends EndpointSpec, TBody extends StandardSchemaV1 | undefined = undefined, TResponse extends StandardSchemaV1 | undefined = undefined>(resource: Resource<TDef>, name: string, spec: {
+    readonly endpoint: TEndpoint;
+    readonly body?: TBody;
+    readonly response?: TResponse;
+    readonly permission?: Permission;
+    readonly multipart?: boolean;
+} & ActionTesting<TDef, SpecOf<TEndpoint, TBody, TResponse>>): Action<TDef, SpecOf<TEndpoint, TBody, TResponse>>;
+```
+
+Declares an action of a resource in one place: the call, what it needs, and how to prove it worked. Call it from any test with `call(changePassword, { id, body })`; a `crudSuite` that lists it runs its tests, its invalid cases and its permission tests.
+
+**Example**
+
+```ts staff.actions.ts
+export const changePassword = defineAction(staff, "changePassword", {
+  endpoint: "POST /:id/change-password",
+  body: z.object({ password: z.string().min(8) }),
+  permission: "staff.change_password",
+  tests: {
+    "only the new password signs in": async ({ send, as, record }) => {
+      await send({ body: { password: "N3w-passw0rd!" } }, { expect: 200 });
+      await as({ email: record.email, password: "N3w-passw0rd!" }).signsIn();
+    },
+  },
+});
+```
+
+### defineResource
+
+```ts
+function defineResource<const TDef extends ResourceDefinition>(definition: TDef): Resource<TDef>;
+```
+
+Declares an API resource: one key per operation it has, each with what is true of it. An operation it does not name does not exist: no calls, no cases. Pure data: no I/O, safe to import anywhere.
+
+**Example**
+
+```ts
+export const staff = defineResource({
+  platform: "admin",
+  path: "/staff",
+  dependsOn: { roleId: roles },
+  list: { endpoint: "GET /all", response: StaffOption, permission: "staff.view" },
+  table: { response: StaffRow, permission: "staff.view", search: ["name", "email"] },
+  retrieve: { response: StaffDetail, permission: "staff.view" },
+  create: { body: StaffCreate, permission: ["staff.add", "roles.view"], invalid: [duplicate("email")] },
+  update: { body: StaffUpdate, permission: "staff.change" },
+  delete: { permission: "staff.delete" },
+});
+```
+
+## Classes
+
+### ResponseHeaderError
+
+A successful response without the headers its operation says it has.
+
+Extends `Error`.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `new (target, problems)` |  | Constructs a new instance of the `ResponseHeaderError` class |
+| `name` | `` | Always `"ResponseHeaderError"`. |
+| `problems` | `readonly string[]` | Each header that was missing or wrong. |
+| `target` | `string` | What answered: `POST /api/v1/products`. |
+
+### SchemaValidationError
+
+A response body did not match the resource's schema. When a field is missing, the message lists the keys the object does have and points at a likely match in another casing:
+
+```ts
+GET /api/v1/products/7 does not match its schema:
+  - categoryId: Invalid input: expected number, received undefined
+    (has: id, name, category_id; did you mean "category_id"?)
+```
+
+Extends `Error`.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `new (target, issues, value?)` |  | Constructs a new instance of the `SchemaValidationError` class |
+| `issues` | `readonly StandardSchemaV1.Issue[]` | Every mismatch the schema found. |
+| `name` | `` | Always `"SchemaValidationError"`. |
+| `target` | `string` | What answered: `GET /api/v1/products/7`. |
+
+### SlowResponseError
+
+An operation answered slower than its `maxDurationMs`.
+
+Extends `Error`.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `new (target, responseMs, maxDurationMs)` |  | Constructs a new instance of the `SlowResponseError` class |
+| `maxDurationMs` | `number` | How long it was allowed, in milliseconds. |
+| `name` | `` | Always `"SlowResponseError"`. |
+| `responseMs` | `number` | How long it took, in milliseconds. |
+| `target` | `string` | What answered: `GET /api/v1/products/7`. |
+
+## Constants
+
+### OPERATIONS
+
+```ts
+const OPERATIONS: readonly Operation[]
+```
+
+Every operation, in the order suites and reports list them.
+
+### self
+
+```ts
+const self: Self
+```
+
+The resource whose `dependsOn` this is, which cannot name itself while it is being defined. `self` alone creates one; `self.existing()` picks one.
+
+## Namespaces
+
+### StandardSchemaV1
+
+The Standard Schema spec's types: a validation's result, its issues, and type inference.
+
+Holds `FailureResult`, `InferInput`, `InferOutput`, `Issue`, `PathSegment`, `Props`, `Result`, `SuccessResult`, `Types`.
+
+## Interfaces
+
+### Action
+
+An endpoint beyond create, read, update and delete, with how it is tested.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `body?` | [`StandardSchemaV1`](/reference/packages/core-resources#standardschemav1) | What the request accepts, as a schema. |
+| `kind` | `"spectarum.action"` | Marks an action. |
+| `method` | [`HttpMethod`](/reference/packages/core-http#httpmethod) | The request's method. |
+| `multipart?` | `boolean` | The body is sent as multipart/form-data. |
+| `name` | `string` | Its name in reports and permission tests: `changePassword`. |
+| `path` | `string` | Relative to the resource's path. |
+| `permission?` | `readonly string[]` | What a user needs to call it, for permission tests. |
+| `permissionMode?` | `"all" \| "any"` | `"any"` when one of `permission` is enough (`{ anyOf }`); otherwise all are needed. |
+| `resource` | `Resource<TDef>` | The resource the action belongs to. |
+| `response?` | [`StandardSchemaV1`](/reference/packages/core-resources#standardschemav1) | What a successful answer looks like, as a schema. |
+| `testing` | `ActionTesting<TDef, TSpec>` | How it is tested: its tests, `dependsOn`, and the requests it must reject. |
+
+### ActionContext
+
+What an action's test receives: a case's context, the record it acts on and `send` for this action.
+
+Extends [`CaseContext`](/reference/packages/core-suites#casecontext).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `createdWith` | `Readonly<AnyRecord>` | The payload that created `record`, so a password or any other write-only field is known. Empty when the test did not create it (`dependsOn: { id: self.existing() }`). |
+| `record` | `ItemOf<TDef>` | The record the test acts on: created with its dependencies, deleted afterwards. |
+| `sample()` | `Promise<ActionBodyOf<TSpec>>` | A valid body for the record: the action's `sample`, or one generated from `body`. |
+| `send(input?, options?)` | `Promise<HttpResponse<ActionResponse<TSpec>>>` | Sends this action for the record. Path parameters default to the record's (`:id` is its id), and the body to a valid one (`sample()`): `send({ body: { password: "…" } }, { expect: 200 })`. |
+
+### ActionEndpoint
+
+The call an action makes: what is true of it, whatever tests it has.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `body?` | `StandardSchemaV1 \| undefined` | What it accepts; valid bodies are generated from it, and invalid cases come from its rules. |
+| `endpoint` | [`EndpointSpec`](/reference/packages/core-resources#endpointspec) | The method and path, relative to the resource's path: `"POST /:id/change-password"`. |
+| `response?` | `StandardSchemaV1 \| undefined` | What a successful response holds: checked on every call, and the type of what it returns. |
+
+### ActionTesting
+
+What an action can say besides its endpoint: how it is tested.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `dependsOn?` | [`DependsOn`](/reference/packages/core-resources#dependson) | What its tests and generated cases need, on top of the resource's `dependsOn`. `id` is the record they act on (default: a new one); a function makes one however it must be: `dependsOn: { id: ({ create }) => create(staff, { status: "active" }) }`. |
+| `expect?` | `number \| readonly number[]` | What a successful call answers, for its permission tests. Defaults to any 2xx. |
+| `invalid?` | `readonly InvalidCase[]` | Requests it must reject, besides the generated ones. `data` is set on a valid body. |
+| `negative?` | `boolean \| NegativeOptions` | Cases from `body`'s rules, one per rule. On when it has a body; options as for create. |
+| `sample?` | `(context: CaseContext, record: ItemOf<TDef>) => ActionBodyOf<TSpec> \| Promise<ActionBodyOf<TSpec>>` | A valid body for the record, for the cases it generates and for `send()` without a body. Defaults to one generated from `body` (needs `data` in the config). |
+| `tests?` | `Readonly<Record<string, ActionTest<TDef, TSpec>>>` | How to prove it worked, by title. Each gets a fresh record; check the response, that it was stored, and what it changes: the new password signs in, a suspended user cannot. |
+
+### CleanupContext
+
+What a resource's `cleanup` receives: the record to remove, and ways to call the API.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `call` | [`CleanupCall`](/reference/packages/core-resources#cleanupcall) | Calls an action, e.g. a refund before deleting a paid order. Name an action of this resource, `call("refund", { id })`, so the resource needs no import of its actions file; or pass the action itself. Its response is returned whatever the status, so a step that does not apply (refunding an order that was never paid) does not stop the cleanup. |
+| `http` | [`HttpClient`](/reference/packages/core-http#httpclient) | The platform's client; paths are relative to its prefix. |
+| `id` | `string \| number` | The created record's id. |
+| `record` | `unknown` | The created record, as the create response returned it. |
+
+### CreateClientOptions
+
+What `createClient` takes.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `auth?` | `Readonly<Record<string, AuthStrategy>>` | Per platform, credentials to use instead of the config's, e.g. a provisioned user's. |
+| `cleanupWith?` | `(platform: string) => HttpClient` | The client that deletes tracked records. Defaults to the one that created them; sessions pass the default-credentials client, so a user without delete permission can still create. |
+| `headers?` | `Readonly<Record<string, string \| Secret>>` | Headers every request of these clients sends, after the platform's: one test's tenant id or `Accept-Language`. Read on each request, so changes to the object apply from then on. |
+| `latency?` | [`LatencyRecorder`](/reference/packages/core-sessions#latencyrecorder) | Records how long each operation's requests take, as `<resource>.<operation>`. |
+| `ledger?` | [`CleanupLedger`](/reference/packages/core-sessions#cleanupledger) | Records every successful `create` here so it can be deleted after the test, and takes records off again when `delete` removes them. Sessions set this for you. |
+| `transport?` | [`Transport`](/reference/packages/core-http#transport) | Defaults to `fetchTransport()`. Runner adapters pass their own. |
+| `validate?` | `boolean` | Validates successful response bodies against the resources' schemas and throws `SchemaValidationError` on mismatch. Defaults to `true` (when schemas exist). |
+
+### CreateOptions
+
+What a create can say.
+
+Extends [`WriteOptions`](/reference/packages/core-resources#writeoptions).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `idempotency?` | `boolean \| IdempotencyOptions` | The API takes an idempotency key, so a create sent twice makes one record. `true` sends it in `Idempotency-Key`. Its suite then checks that a replay with the same key answers with the same record, and with `conflict`, that the same key with another body is refused with it. |
+
+### DeleteOptions
+
+What a delete can say.
+
+Extends [`OperationOptions`](/reference/packages/core-resources#operationoptions).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `allowDelete?` | `boolean` | Lets its tests delete a record no test made: one an `id` function finds, or picks with `existing()`. Off by default: deleting someone's data is rarely what a test means. |
+| `soft?` | `boolean \| SoftDelete` | The API keeps deleted records, marked as deleted. Its delete test then also checks that the record left the table (or list), and, with `includeDeleted`, that the table still shows it when asked: `soft: { includeDeleted: { include_deleted: true } }`. Both look for the record by its first `search` field. |
+
+### DependsOnContext
+
+What a `dependsOn` function receives: ways to make, find and call things.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `call` | [`CallAction`](/reference/packages/core-sessions#callaction) | Calls an action, e.g. to publish what you created: `call(publish, { id: product.id })`. |
+| `create(resource, overrides?)` | `Promise<ItemOfDefinition<TDef>>` | Creates a record (with its own dependencies), cleaned up with the test. |
+| `existing(resource, options?)` | `Promise<ItemOfDefinition<TDef>>` | Picks a random existing record, as `resource.existing()` does. |
+| `find(resource, where, options?)` | `Promise<ItemOfDefinition<TDef>>` | The row whose fields match `where`, made by a test or not; fails when there is none. For a record another one brings with it: `find(priceList, { productId: product.id })`. |
+| `find(resource, where, options?)` | `Promise<Record<string, unknown>>` | The same, on the resource being defined: `find(self, { productId: product.id })`. |
+| `http(platform)` | [`HttpClient`](/reference/packages/core-http#httpclient) | A platform's HTTP client, for steps no resource or action describes. Records made this way are not tracked; prefer `create`. |
+| `unique(label?)` | `string` | A value unique across the run and its workers. |
+
+### ExistingOptions
+
+What `existing()` takes: where to pick from, and what the record must hold.
+
+Extends [`FindOptions`](/reference/packages/core-resources#findoptions).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `allowDelete?` | `boolean` | Lets a delete test delete a record it did not make, as `id` of `delete`. Off by default: deleting someone's data is rarely what a test means. |
+| `allowUnmarked?` | `boolean` | Picks even though a record a test made cannot be told apart from one the API had (the resource's `sample` and body give it no `unique()` value). Only for a resource no test creates while others pick it: otherwise a test can pick a record another is deleting. |
+| `orCreate?` | `boolean` | Create one (from its `sample`) when no record matches, instead of failing. |
+| `where?` | `Partial<TItem>` | Fields the picked record must have, compared leniently (`"10.50"` matches `10.5`, `ACTIVE` matches `active`). |
+
+### FilterOptions
+
+A filter with options: its kind, the field it filters on, and its values or range parameters.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `day?` | `boolean` | For `date-range`: the parameters take a day (`2026-01-31`), not a timestamp, so the record's own value is sent as its day. |
+| `field?` | `string` | The record field it filters on, when it differs from the parameter: `role_id` → `roleId`. |
+| `kind` | [`FilterKind`](/reference/packages/core-resources#filterkind) | What kind of filter it is. |
+| `max?` | `string` | For ranges: the upper bound's parameter name. |
+| `min?` | `string` | For ranges: the parameter names. Default `<param>__gte` and `<param>__lte`. |
+| `values?` | `readonly (string \| number \| boolean)[]` | For `choices`: the values to try. Defaults to the response schema's enum. |
+
+### FindOptions
+
+Where `existing()` and `find()` read from.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `from?` | `"list" \| "table"` | Where to pick from: the plain `list` (the default), or the `table`, whose rows have more fields to match with `where`. With a `query`, the table is the default when there is one. |
+| `params?` | `Readonly<Record<string, string \| number>>` | The parent of a nested resource (`/pricing-profiles/:profileId/details`): `{ profileId: 3 }`. Defaults to what its `dependsOn` gives the path. |
+| `query?` | `Readonly<Record<string, string \| number \| boolean>>` | Query parameters for the request, e.g. `{ search: "viewer", is_active: true }`. |
+
+### IdempotencyOptions
+
+The idempotency key's header, and what reusing it with another body answers.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `conflict?` | `number \| readonly number[]` | What reusing a key with a different body answers, e.g. `[409, 422]`; unchecked when left out. |
+| `header?` | `string` | Defaults to `Idempotency-Key`. |
+
+### ListFeatures
+
+What a list or a table can search, filter, sort and page. Each one stated is tested; a suite picks among those checks with `checks` and `except`.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `defaultOrdering?` | `string` | The order without an `ordering` parameter: `"-created_at"`. |
+| `filters?` | `Readonly<Record<string, FilterSpec>>` | Filters by query parameter: `{ status: "choices", role_id: { kind: "id", field: "roleId" } }`. |
+| `meta?` | `string \| MetaSource` | A document describing the search, filter and ordering fields, relative to the resource: `"/meta"` (read with GET). Its fields are checked as if they were stated here. For another method or format, a `MetaSource`: `{ endpoint: "OPTIONS /", read: (body) => ({ … }) }`. |
+| `ordering?` | `readonly string[]` | Fields it can be ordered by, each checked both ways: `["name", "created_at"]`. |
+| `pagination?` | [`Pagination`](/reference/packages/core-resources#pagination) | How it pages: `true` or `"page"` (`?page=2&page_size=20`), `"offset"` (`?offset=40&limit=20`), `"cursor"` (`?cursor=…&limit=20`, the next cursor read from each response), or options that say where the next page, the previous page and the total are, which are then checked: `{ style: "cursor", next: "meta.next", total: "meta.total" }`. |
+| `params?` | [`ListParams`](/reference/packages/core-resources#listparams) | The query parameter names it uses, when they differ from the defaults. |
+| `rejects?` | `boolean \| { readonly status?: number \| readonly number[]; }` | Checks that it rejects what it cannot do: ordering by an unknown field, a filter value of the wrong type, a page past the end. Off by default, since many APIs ignore them instead. |
+| `search?` | `readonly string[]` | Fields the `search` parameter looks in: `["name", "email"]`. |
+
+### ListMeta
+
+What a list's meta document says it can do.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `defaultOrdering?` | `string \| undefined` | The order without an `ordering` parameter. |
+| `filters?` | `Readonly<Record<string, { readonly type?: string \| undefined; readonly choices?: readonly string[] \| undefined; }>> \| undefined` | By field or parameter: a filter with `choices` is checked with each, a `boolean` one both ways. |
+| `ordering?` | `readonly string[] \| undefined` | Fields it can be ordered by. |
+| `search?` | `readonly string[] \| undefined` | Fields the search looks in. |
+
+### ListOptions
+
+The lighter list: records with few fields (`id`, `name`, `photo`). What dropdowns call, and what `existing()` picks dependencies from. Most have no search or pages; one that has them states them as a table does, and they are tested the same way.
+
+Extends [`ReadOptions`](/reference/packages/core-resources#readoptions), [`ListFeatures`](/reference/packages/core-resources#listfeatures).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `items?` | `string \| ((body: unknown) => unknown)` | Where the rows are in the response, after shaping: a key or a dotted path (`"data.results"`), or a function. Defaults to the body when it is an array. |
+| `response?` | [`StandardSchemaV1`](/reference/packages/core-resources#standardschemav1) | One item, when it differs from a retrieved record: `z.object({ id, name })`. |
+
+### ListParams
+
+Query parameter names, when the API's differ from these defaults.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `cursor?` | `string` | For `pagination: "cursor"`. Defaults to `cursor`. |
+| `direction?` | `string` | For APIs that send the direction apart from the field: `sortBy=name&order=desc` is `{ ordering: "sortBy", direction: "order" }`. Without it, descending is `-name`. |
+| `directions?` | `readonly [ascending: string, descending: string]` | The direction's two values, ascending then descending. Defaults to `["asc", "desc"]`. |
+| `filter?` | `string` | Filter parameters built from the field and an operator, for APIs such as `filter[status][eq]=active`: `"filter[{field}][{op}]"`. Filters are then keyed by field (`filters: { status: "choices" }`). Operators come from the filter's kind; see `operators`. |
+| `limit?` | `string` | The page size of `"offset"` and `"cursor"` pagination. Defaults to `limit`. |
+| `offset?` | `string` | For `pagination: "offset"`. Defaults to `offset`. |
+| `operators?` | `Readonly<Partial<Record<FilterKind \| "min" \| "max", string>>>` | The operator `{op}` stands for, by filter kind, when the API's differ from these: `eq` for `exact`, `choices`, `boolean` and `id`; `ilike` for `contains`; `gte` and `lte` for a range's `min` and `max`. |
+| `ordering?` | `string` | The field to order by. Defaults to `ordering`, with a leading `-` for descending. |
+| `page?` | `string` | Defaults to `page`. |
+| `pageSize?` | `string` | Defaults to `page_size`. |
+| `search?` | `string` | Defaults to `search`. |
+
+### MetaSource
+
+Where a list's meta document is and how to read it, for any format: an `OPTIONS` route, or a shape other than `{ search, ordering, filters, default_ordering }`.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `endpoint` | [`EndpointSpec`](/reference/packages/core-resources#endpointspec) | Method and path relative to the resource: `"OPTIONS /"`, `"GET /meta"`. |
+| `read?` | `(body: unknown) => ListMeta` | Turns the response body into what the list can do. Defaults to the built-in reading. |
+
+**Example**
+
+```ts
+meta: {
+  endpoint: "OPTIONS /",
+  read: (body) => ({
+    ordering: body.sortFields,
+    filters: Object.fromEntries(body.filters.map((f) => [f.field, { choices: f.values }])),
+  }),
+}
+```
+
+### OperationOptions
+
+What every operation can say.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `dependsOn?` | [`DependsOn`](/reference/packages/core-resources#dependson) | What this operation needs, on top of the resource's `dependsOn`: a key here adds a field or replaces the resource's, and `false` drops one. The `id` key is the record it works on: `update: { dependsOn: { id: self.existing({ orCreate: true }), roleId: roles.existing() } }`. |
+| `endpoint?` | [`EndpointSpec`](/reference/packages/core-resources#endpointspec) | The method and path, relative to the resource's path, for APIs that are not plain REST: `"POST /create/"`, `"POST /:id/edit/"`. Defaults to REST: `POST /`, `GET /:id`, `PUT /:id`… |
+| `maxDurationMs?` | `number` | The slowest this operation may answer, in milliseconds (the request alone: no sign-in or retries). A slower answer fails the call with a `SlowResponseError`, in every test that makes it. Overrides the platform's `maxDurationMs`. |
+| `permission?` | [`Permission`](/reference/packages/core-resources#permission) | What the user needs, for permission tests: `"staff.add"` or `["staff.add", "roles.view"]`. |
+| `responseHeaders?` | [`ResponseHeaders`](/reference/packages/core-resources#responseheaders) | Headers a successful response must have, checked on every call: a value to equal, a pattern to match, `true` for present, `false` for absent (a header that leaks a server version). Adds to the resource's own `responseHeaders`, a header here winning. |
+
+### OperationSpec
+
+One operation of a resource, with its defaults filled in.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `body?` | [`StandardSchemaV1`](/reference/packages/core-resources#standardschemav1) | What the request accepts, as a schema. |
+| `method` | [`HttpMethod`](/reference/packages/core-http#httpmethod) | The request's method. |
+| `options` | `CreateOptions & TableOptions & DeleteOptions` | What was written for it, `{}` for `true`. |
+| `path` | `string` | Relative to the resource's path; `""` is the collection itself. |
+| `permission?` | `readonly string[]` | What a user needs to call it. |
+| `permissionMode?` | `"all" \| "any"` | `"any"` when one of `permission` is enough (`{ anyOf }`); otherwise all are needed. |
+| `response?` | [`StandardSchemaV1`](/reference/packages/core-resources#standardschemav1) | What a successful answer looks like, as a schema. |
+
+### PaginationOptions
+
+How a list pages, and where the next page, the previous page and the total are in its response.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `next?` | [`ResponseLocator`](/reference/packages/core-resources#responselocator) | Where the next page is in the response: a cursor, a page number or offset, or a link (`links.next`, `"/products?cursor=abc"`, whose query is sent as is). Empty or `null` means the last page. Required for `"cursor"`, which looks at `next_cursor`, `nextCursor`, `meta.next_cursor`, `links.next` and `next` when it is left out. Stated, it is also checked: a first page with more after it has one, the last page has none. |
+| `prev?` | [`ResponseLocator`](/reference/packages/core-resources#responselocator) | Where the previous page is; stated, a first page must have none, and a second page one. |
+| `style?` | [`PaginationStyle`](/reference/packages/core-resources#paginationstyle) | Defaults to `"page"`. |
+| `total?` | [`ResponseLocator`](/reference/packages/core-resources#responselocator) | Where the number of rows across every page is: `"count"`, `"meta.total"`. Stated, it is checked. |
+
+### PaginationParams
+
+The query parameter names pagination uses.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `cursor?` | `string` | The cursor's parameter: `cursor` by default. |
+| `limit?` | `string` | The limit's parameter: `limit` by default. |
+| `offset?` | `string` | The offset's parameter: `offset` by default. |
+| `page?` | `string` | The page number's parameter: `page` by default. |
+| `pageSize?` | `string` | The page size's parameter: `page_size` by default. |
+
+### Paging
+
+How to walk a list page by page, with every default filled in.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `after(query, raw)` | `Query \| undefined` | The query for the page after `query`, or `undefined` when `raw` says it was the last. |
+| `first(size)` | [`Query`](/reference/packages/core-http#query) | The query that asks for the first page of `size` rows. |
+| `linked` | `boolean` | Whether the response says where the next page is (a stated or a cursor's `next`). |
+| `nextOf(raw)` | `unknown` | The response's next page (cursor, number or link), when the list says where it is. |
+| `params` | `readonly string[]` | The query parameters that only paging uses: left out of a link's query when it is read. |
+| `prevOf(raw)` | `unknown` | The response's previous page, when `prev` is stated. |
+| `states` | `{ readonly next: boolean; readonly prev: boolean; readonly total: boolean; }` | Which of `next`, `prev` and `total` were stated, and so are checked. |
+| `style` | [`PaginationStyle`](/reference/packages/core-resources#paginationstyle) | How the list asks for its pages. |
+| `totalOf(raw)` | `unknown` | The response's total, when `total` is stated. |
+
+### ReadOptions
+
+An operation that returns a record (or rows of them).
+
+Extends [`OperationOptions`](/reference/packages/core-resources#operationoptions).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `response?` | [`StandardSchemaV1`](/reference/packages/core-resources#standardschemav1) | What a successful response holds, after the platform's response shaping: checked on every call, and the type of what the call returns. Defaults to `retrieve`'s. |
+| `strict?` | `boolean` | Fails a successful response that has a field `response` does not describe, at any depth, instead of letting it through: for APIs that must not leak fields (a password hash, an internal id). A schema that allows extra fields (`z.looseObject`) still allows them. Defaults to the resource's `strict`. |
+
+### ResourceDefinition
+
+What `defineResource` takes: where the resource lives, its operations, and what its records need.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `cleanup?` | `false \| ((context: CleanupContext) => Promise<unknown>)` | How to remove a record after a test when there is no `delete` operation, or deleting is not how it is removed (archive, soft delete). Return the response to have its status judged. `false` keeps its records: they are reported as `kept`, not left behind. Records it depends on are still deleted, if the API lets them go. |
+| `create?` | `true \| CreateOptions` | `POST /`. |
+| `delete?` | `true \| DeleteOptions` | `DELETE /:id`. |
+| `dependsOn?` | [`DependsOn`](/reference/packages/core-resources#dependson) | What every operation needs: each key is a blank to fill. A map, keyed by the field (`{ categoryId: categories }` creates a category and sends its id as `categoryId`), or a function for anything a map cannot say, returning the fields to set: |
+| `idField?` | `string` | Field holding a record's id. Defaults to `id`. |
+| `list?` | `true \| ListOptions` | The lighter list, `GET /list`: records with a few fields, for dropdowns and for picking existing records. Elsewhere, give its `endpoint`: `"GET /all"`, or `"GET /"` when the collection is the only list. It and the `table` at the same request is an error. It can state search, filters, ordering and pages too, when it has them. |
+| `multipart?` | `boolean` | Send create, update and patch bodies as multipart/form-data, for APIs that accept nothing else. Bodies that hold a file are sent as multipart either way. |
+| `patch?` | `true \| WriteOptions` | `PATCH /:id`. |
+| `path` | `string` | Collection path relative to the platform prefix, e.g. `/products` or `/orders/:orderId/items`. |
+| `platform` | [`PlatformName`](/reference/packages/core-config#platformname) | A platform from the config; typed when `Register` is augmented. |
+| `responseHeaders?` | [`ResponseHeaders`](/reference/packages/core-resources#responseheaders) | Headers every operation's successful response must have; see each operation's. |
+| `retrieve?` | `true \| ReadOptions` | One record: `GET /:id`. |
+| `sample?` | `(context: SampleContext) => Readonly<Record<string, unknown>>` | One valid create payload. Use `unique()` for fields with unique constraints so parallel workers never collide. Fields filled by `dependsOn` can be left out. Without it, payloads are generated from `create.body` (with `data` in the config). |
+| `strict?` | `boolean` | Every operation's `strict`: fail a response with fields its schema does not describe. |
+| `table?` | `true \| TableOptions` | The main data table: the collection, `GET /`. Its rows, and its search, filters, ordering and pages, each tested. |
+| `update?` | `true \| WriteOptions` | `PUT /:id`. |
+
+### SampleContext
+
+What a `sample` function receives.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `unique(label?)` | `string` | A value unique across the run and its workers, e.g. `unique("lamp")`. |
+
+### SoftDelete
+
+How a soft-deleted record is still found.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `includeDeleted?` | `Readonly<Record<string, string \| number \| boolean>>` | The query that asks the table (or list) for deleted records too. |
+
+### SpecOf
+
+The endpoint, body and response a `defineAction` call names, as one type.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `body` | `TBody` | What the request accepts, as a schema. |
+| `endpoint` | `TEndpoint` | The method and path: `"POST /:id/publish"`. |
+| `response` | `TResponse` | What a successful answer looks like, as a schema. |
+
+### StandardSchemaV1
+
+The Standard Schema interface (https://standardschema.dev), implemented by Zod, Valibot, ArkType and others. Copied as the spec recommends, so Spectarum depends on no schema library.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `"~standard"` | `StandardSchemaV1.Props<Input, Output>` | What the library implements of the spec: its name, and how to validate a value. |
+
+### TableOptions
+
+The main data table: its rows, and what it can search, filter, sort and page.
+
+Extends [`ListOptions`](/reference/packages/core-resources#listoptions).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `response?` | [`StandardSchemaV1`](/reference/packages/core-resources#standardschemav1) | A row of the table, when it differs from a retrieved record. |
+
+### WriteOptions
+
+An operation that sends a body: create, update, patch.
+
+Extends [`ReadOptions`](/reference/packages/core-resources#readoptions).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `body?` | [`StandardSchemaV1`](/reference/packages/core-resources#standardschemav1) | What the API accepts. Payloads are generated from it, and invalid cases come from its rules. `update` defaults to `create`'s, `patch` to `update`'s. |
+| `invalid?` | `readonly InvalidCase[]` | Requests the API must reject, besides the generated ones (see `negative`). A case with the title of a generated one replaces it, e.g. to expect a status or an exact message. |
+| `negative?` | `boolean \| NegativeOptions` | The invalid cases generated for this write, one per rule of `body` (required, lengths, ranges, enums, formats, patterns), plus `rejects duplicate X` for each field marked `.meta({ unique: true })` and `rejects unknown X` for each field `dependsOn` fills. On for create, and for update and patch when they state their own `body`; without one they share create's rules and its cases. Options narrow them or add to every expectation: `{ except: ["avatar"], expect: { status: 422 } }`; `false` turns them off. |
+| `sample?` | `(context: SampleContext) => Readonly<Record<string, unknown>>` | One valid payload for this write, when it differs from the resource's `sample`: an update that takes other fields than create, e.g. `patch: { sample: () => ({ nickname: "Sam" }) }`. Without it, update and patch use the resource's `sample`, keeping only the fields their `body` takes. |
+
+## Types
+
+### ActionArgs
+
+```ts
+type ActionArgs<TDef extends ResourceDefinition, TSpec extends ActionEndpoint> = Empty extends ActionInput<TDef, TSpec> ? [input?: ActionInput<TDef, TSpec>, options?: CallOptions] : [input: ActionInput<TDef, TSpec>, options?: CallOptions];
+```
+
+What calling an action takes: its path parameters and body, typed from its definition, then the call's options.
+
+### ActionBodyOf
+
+```ts
+type ActionBodyOf<TSpec extends ActionEndpoint> = TSpec["body"] extends StandardSchemaV1 ? StandardSchemaV1.InferInput<TSpec["body"]> : Readonly<AnyRecord>;
+```
+
+What the action's body takes, typed from `body`.
+
+### ActionInput
+
+```ts
+type ActionInput<TDef extends ResourceDefinition, TSpec extends ActionEndpoint> = ParamsOf<TDef, TSpec> & BodyOf<TSpec>;
+```
+
+What a call to the action takes: its path parameters, and its body when it has one.
+
+### ActionResponse
+
+```ts
+type ActionResponse<TSpec extends ActionEndpoint> = Output<TSpec["response"], unknown>;
+```
+
+What a successful call returns, typed from `response`.
+
+### ActionTest
+
+```ts
+type ActionTest<TDef extends ResourceDefinition, TSpec extends ActionEndpoint> = ActionTestBody<TDef, TSpec> | (NodeOptions & {
+    readonly dependsOn?: DependsOn;
+    readonly run: ActionTestBody<TDef, TSpec>;
+});
+```
+
+One test of an action: a function, or one with its own `dependsOn` and options.
+
+### ActionTestBody
+
+```ts
+type ActionTestBody<TDef extends ResourceDefinition, TSpec extends ActionEndpoint> = (context: ActionContext<TDef, TSpec>) => unknown;
+```
+
+A test of an action: a function, or one with options. It gets one object: the case's context with `record`, `createdWith`, `send` and `sample`.
+
+**Example**
+
+```ts
+"the new password signs in": async ({ send, record, createdWith, as }) => { … }
+```
+
+### CallOptions
+
+```ts
+type CallOptions = Omit<RequestOptions, "body">;
+```
+
+One call's options: query, headers, and the statuses to expect.
+
+### CleanupCall
+
+```ts
+type CleanupCall = CallAction & ((action: string, input?: Readonly<Record<string, unknown>>, options?: CallOptions) => Promise<HttpResponse>);
+```
+
+`call` in a cleanup: an action, or the name of one of the resource's actions.
+
+### CreateBodyOf
+
+```ts
+type CreateBodyOf<TDef> = SchemaIn<OptionsOf<TDef, "create">, "body">;
+```
+
+The schema of `create`'s body.
+
+### CreateInputOf
+
+```ts
+type CreateInputOf<TDef> = Input<CreateBodyOf<TDef>, AnyRecord>;
+```
+
+What `create` takes, typed from `create`'s body.
+
+### DependencyFunction
+
+```ts
+type DependencyFunction = (context: DependsOnContext) => Promise<unknown>;
+```
+
+Computes one key: `id: async ({ create, find }) => find(priceList, { productId: (await create(products)).id })`.
+
+### DependencyRef
+
+```ts
+type DependencyRef = (RefBase & {
+    readonly mode: "create" | "shared";
+}) | (RefBase & {
+    readonly mode: "existing";
+    readonly options: ExistingOptions;
+});
+```
+
+A resource's `shared()` or `existing()`: how a dependency is provided.
+
+### DependencySource
+
+```ts
+type DependencySource = Resource | DependencyRef;
+```
+
+A dependency given by a resource or one of its modes (see `DependencyValue`).
+
+### DependencyValue
+
+```ts
+type DependencyValue = DependencySource | DependencyFunction | false;
+```
+
+One key of a `dependsOn` map: where its value comes from. - a resource (`categories`): a new record for each test, deleted after it. - `categories.shared()`: one record per worker, reused by its tests. - `categories.existing()`: a random record the API already has (`{ orCreate: true }` makes one  when there is none). - `self`, `self.existing()`: the same, for the resource being defined. - a function returning the value; for `id`, the record (or its id). - `false`: leave out a key the resource's `dependsOn` has, for one operation.
+
+### DependsOn
+
+```ts
+type DependsOn = Readonly<Record<string, DependencyValue>> | DependsOnFunction;
+```
+
+A `dependsOn` map, or a function returning the fields to set.
+
+### DependsOnFunction
+
+```ts
+type DependsOnFunction = (context: DependsOnContext) => Promise<Record<string, unknown>>;
+```
+
+Resolves dependencies in code: create or pick records, return the fields to set.
+
+### EndpointSpec
+
+```ts
+type EndpointSpec = `${HttpMethod} /${string}`;
+```
+
+An HTTP method and a path relative to the resource, e.g. `"POST /:id/edit/"`.
+
+### FilterKind
+
+```ts
+type FilterKind = 
+/** `?status=draft`: every row has that value. */
+"exact"
+/** Each value in the response schema's enum (or `values`) in turn. */
+ | "choices"
+/** `true`, then `false`. */
+ | "boolean"
+/** An id of a related record: the fresh record's. */
+ | "id"
+/** `?price__gte=` and `?price__lte=` around the fresh record's value. */
+ | "range"
+/** As `range`, for dates and times. */
+ | "date-range"
+/** Part of the fresh record's value; every row contains it, ignoring case. */
+ | "contains";
+```
+
+How a list filter matches, and so how it is checked.
+
+### FilterSpec
+
+```ts
+type FilterSpec = FilterKind | FilterOptions;
+```
+
+A filter by its kind, or with options.
+
+### ItemOf
+
+```ts
+type ItemOf<TDef> = Output<RecordSchemaOf<TDef>, AnyRecord>;
+```
+
+A record of this resource, typed from `retrieve`'s response (else `create`'s, `update`'s).
+
+### Operation
+
+```ts
+type Operation = "list" | "table" | "retrieve" | "create" | "update" | "patch" | "delete";
+```
+
+An operation a resource can have.
+
+### Pagination
+
+```ts
+type Pagination = boolean | PaginationStyle | PaginationOptions;
+```
+
+`true` (pages by number), a style, or its options.
+
+### PaginationStyle
+
+```ts
+type PaginationStyle = 
+/** `?page=2&page_size=20`. */
+"page"
+/** `?offset=40&limit=20`. */
+ | "offset"
+/** `?cursor=abc&limit=20`, the next cursor read from each response. */
+ | "cursor";
+```
+
+How a list asks for its pages.
+
+### PatchBodyOf
+
+```ts
+type PatchBodyOf<TDef> = Either<SchemaIn<OptionsOf<TDef, "patch">, "body">, UpdateBodyOf<TDef>>;
+```
+
+The schema of `patch`'s body, else `update`'s.
+
+### PatchInputOf
+
+```ts
+type PatchInputOf<TDef> = Partial<Input<PatchBodyOf<TDef>, AnyRecord>>;
+```
+
+What `patch` takes: part of its body, else of `update`'s.
+
+### PathParamNames
+
+```ts
+type PathParamNames<TPath extends string> = TPath extends `${string}:${infer Param}/${infer Rest}` ? Param | PathParamNames<`/${Rest}`> : TPath extends `${string}:${infer Param}` ? Param : never;
+```
+
+`"/orders/:orderId/items/:id"` → `"orderId" | "id"`.
+
+### PathParams
+
+```ts
+type PathParams<TPath extends string> = {
+    readonly [K in PathParamNames<TPath>]: PathParamValue;
+};
+```
+
+Values for every `:param` in `TPath`; `{}` when there are none.
+
+### Permission
+
+```ts
+type Permission = PermissionName | readonly PermissionName[] | {
+    readonly anyOf: readonly PermissionName[];
+};
+```
+
+What a request needs: one permission, several when the API checks all of them, or `{ anyOf: [...] }` when any one of them is enough.
+
+### RecordId
+
+```ts
+type RecordId = string | number;
+```
+
+A record's id.
+
+### RecordSchemaOf
+
+```ts
+type RecordSchemaOf<TDef> = Either<SchemaIn<OptionsOf<TDef, "retrieve">, "response">, Either<SchemaIn<OptionsOf<TDef, "create">, "response">, SchemaIn<OptionsOf<TDef, "update">, "response">>>;
+```
+
+The schema of a record: `retrieve`'s response, else `create`'s, else `update`'s.
+
+### Resource
+
+```ts
+type Resource<TDef extends ResourceDefinition = ResourceDefinition> = TDef & {
+    readonly kind: "spectarum.resource";
+    readonly operations: Readonly<Partial<Record<Operation, OperationSpec>>>;
+    shared(): DependencyRef;
+    existing(options?: ExistingOptions<ItemOfDefinition<TDef>>): DependencyRef;
+};
+```
+
+A resource as `defineResource` returns it: its definition, its operations with defaults filled, and its dependency modes.
+
+### ResourceClient
+
+```ts
+type ResourceClient<TDef extends ResourceDefinition> = Pick<CrudMethods<TDef>, OperationsOf<TDef>> & ScopeMethod<TDef> & {
+    readonly definition: Resource<TDef>;
+    readonly http: HttpClient;
+    idOf(response: HttpResponse): RecordId | undefined;
+    adopt(id: RecordId, record?: unknown): void;
+};
+```
+
+Typed methods for one resource: only the operations it names.
+
+### ResponseHeaders
+
+```ts
+type ResponseHeaders = Readonly<Record<string, string | RegExp | boolean | ((value: string) => boolean)>>;
+```
+
+What a response's headers must hold, by name (any case).
+
+### ResponseLocator
+
+```ts
+type ResponseLocator = string | ((body: unknown) => unknown);
+```
+
+Where a value is in a list response as the API sends it: a dotted path, or a function.
+
+### RowOf
+
+```ts
+type RowOf<TDef> = Output<RowSchemaOf<TDef>, AnyRecord>;
+```
+
+An item of its plain list, typed from `list`'s response, else a record's.
+
+### RowSchemaOf
+
+```ts
+type RowSchemaOf<TDef> = Either<SchemaIn<OptionsOf<TDef, "list">, "response">, RecordSchemaOf<TDef>>;
+```
+
+The schema of a list item: `list`'s response, else a record's.
+
+### Self
+
+```ts
+type Self = DependencyRef & {
+    existing(options?: ExistingOptions): DependencyRef;
+};
+```
+
+The resource being defined, in its own `dependsOn`: `id: self.existing({ orCreate: true })`.
+
+### SendInput
+
+```ts
+type SendInput<TDef extends ResourceDefinition, TSpec extends ActionEndpoint> = Partial<ParamsOf<TDef, TSpec>> & {
+    readonly body?: TSpec["body"] extends StandardSchemaV1 ? StandardSchemaV1.InferInput<TSpec["body"]> : unknown;
+};
+```
+
+In an action's own test, `send` fills the path from the record (`:id` is its id), and sends a valid body (its `sample`, or one generated from `body`) unless you give one.
+
+### TableRowOf
+
+```ts
+type TableRowOf<TDef> = Output<TableRowSchemaOf<TDef>, AnyRecord>;
+```
+
+A row of its data table, typed from `table`'s response, else a record's.
+
+### TableRowSchemaOf
+
+```ts
+type TableRowSchemaOf<TDef> = Either<SchemaIn<OptionsOf<TDef, "table">, "response">, RecordSchemaOf<TDef>>;
+```
+
+The schema of a data table row: `table`'s response, else a record's.
+
+### TypedClient
+
+```ts
+type TypedClient<TResources extends Readonly<Record<string, Resource>>> = {
+    readonly [K in keyof TResources]: TResources[K] extends Resource<infer TDef> ? ResourceClient<TDef> : never;
+} & {
+    platform(name: string): HttpClient;
+    call<TDef extends ResourceDefinition, TSpec extends ActionEndpoint>(action: Action<TDef, TSpec>, ...args: ActionArgs<TDef, TSpec>): Promise<HttpResponse<ActionResponse<TSpec>>>;
+};
+```
+
+The typed client: one entry per resource (`api.products`), plus `platform()` and `call()`.
+
+### UpdateBodyOf
+
+```ts
+type UpdateBodyOf<TDef> = Either<SchemaIn<OptionsOf<TDef, "update">, "body">, CreateBodyOf<TDef>>;
+```
+
+The schema of `update`'s body, else `create`'s.
+
+### UpdateInputOf
+
+```ts
+type UpdateInputOf<TDef> = Input<UpdateBodyOf<TDef>, AnyRecord>;
+```
+
+What `update` takes, typed from its body, else `create`'s.

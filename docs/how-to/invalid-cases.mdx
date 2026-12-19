@@ -1,0 +1,199 @@
+---
+title: "How do I… invalid cases"
+sidebarTitle: "Invalid cases"
+icon: "circle-x"
+description: "The requests your API must reject: get them, add to them, change them, turn them off."
+---
+
+An [<Tooltip headline="Invalid case" tip="A request with one thing wrong, which the API must refuse: a missing field, a value too long, a duplicate.">invalid case</Tooltip>](/glossary#invalid-case) sends a valid payload with one thing wrong, and expects the API to refuse it. Most
+come from your schema without a line of code. These answers add to them or change them.
+
+Two keys come up throughout, and they do different things:
+
+- **`negative`** controls the cases **generated from the schema**: which fields, which kinds, what
+  answer to expect, or `false` for none.
+- **`invalid`** is a list of cases **you write**, for what a schema can't know.
+
+Both go on an operation in the [<Tooltip headline="Resource" tip="One kind of record your API manages at one address, such as products at /products, described once with defineResource.">resource</Tooltip>](/glossary#resource). A [<Tooltip headline="Suite" tip="Which tests to generate. crudSuite turns a resource into tests of its operations; on the web, formSuite, tableSuite and detailSuite turn a spec into tests.">suite</Tooltip>](/glossary#suite) can also pass `invalid`, to add to or replace
+the resource's for that suite only.
+
+## What you get for free
+
+### Where do invalid cases come from?
+
+From the rules in `create.body`. Each rule gives one case:
+
+```ts
+create: {
+  body: zod.object({
+    name: zod.string().min(1).max(150), // rejects missing name, blank name, name of 151 characters
+    sku: zod.string({ unique: true }), // rejects duplicate sku
+    price: zod.number().min(0), // rejects price of -1
+  }),
+},
+```
+
+A `dependsOn` field also gives "rejects unknown categoryId": an id no record has. The full list is
+in [Cases from the schema](/guides/invalid-cases#cases-from-the-schema).
+
+### Does it matter which backend I use?
+
+No. Errors are checked by kind (`required`, `too_long`, `duplicate`…), read from Django REST
+Framework, NestJS, Laravel, Rails, RFC 9457 and other common shapes. If yours is different, see
+[Error responses](/guides/assertions#error-responses).
+
+### Do update and patch get them too?
+
+Only when they have a `body` of their own. `update: true` sends what create accepts and gets no
+invalid cases, since create already tests those rules. To test them on update anyway, turn them
+on with `negative: true`:
+
+```ts
+update: { negative: true }, // create's rules, tested on update too
+update: { body: ProductUpdate }, // its own rules, its own cases
+```
+
+## Adding cases
+
+### How do I add a case the schema can't know?
+
+Put it in `invalid` on the operation, next to the body it is about. Every suite runs it:
+
+```ts
+create: {
+  body: ProductCreate,
+  invalid: [
+    {
+      title: "rejects an empty body",
+      data: {},
+      defaults: false, // send `data` alone: no sample, no dependencies
+      expect: { status: 422, errors: { name: "required" } },
+    },
+  ],
+},
+```
+
+### Are there shortcuts for common cases?
+
+Yes: `missing`, `blank`, `nullValue`, `tooLong`, `tooShort`, `tooSmall`, `tooLarge`,
+`invalid(field, value, kind)`, `duplicate` and `unknownReference`:
+
+```ts
+import { duplicate, missing, unknownReference } from "@spectarum/core";
+
+update: { invalid: [unknownReference("categoryId"), missing("name")] },
+```
+
+### How do I test a field inside an object or a list?
+
+Use a dotted name. The rest of the body stays valid:
+
+```ts
+invalid: [
+  missing("shippingAddress.city"),
+  {
+    title: "rejects an item with quantity 0",
+    data: { "items.0.quantity": 0 },
+    expect: { status: 422, errors: { "items.0.quantity": "too_small" } },
+  },
+],
+```
+
+### How do I add a case for one suite only?
+
+`invalid` on the suite's operation adds to the resource's for that suite:
+
+```ts
+crudSuite(products, { create: { invalid: [missing("sku")] } });
+```
+
+### How do I give a case my own test id?
+
+`id` shows after the title in reports, and `message` explains the failure:
+
+```ts
+{ ...missing("name"), id: "PROD-IV-POST-02", message: "A product needs a name." }
+```
+
+## Changing what is expected
+
+### My API answers 422, not just any 4xx. How do I check that?
+
+`negative.expect` adds it to every generated case of that operation:
+
+```ts
+create: { body: ProductCreate, negative: { expect: { status: 422 } } },
+```
+
+By default a case accepts any 4xx with the right error.
+
+### My API answers duplicates with 409. How do I change one case?
+
+Write a case with the same title as the generated one; it replaces it:
+
+```ts
+invalid: [{ ...duplicate("sku"), expect: { status: 409 } }],
+```
+
+For every duplicate case at once: `negative: { duplicates: { expect: { status: 409 } } }`.
+
+### How do I check the exact error message?
+
+Give the message instead of the kind:
+
+```ts
+expect: { errors: { name: { message: "This field is required." } } },
+```
+
+`expect.message` and `expect.body` check the rest of the response.
+
+## Turning cases off
+
+### How do I turn off all invalid cases for one operation in a suite?
+
+```ts
+crudSuite(products, { create: { invalid: false } });
+```
+
+### How do I stop the schema generating them at all?
+
+`negative: false` on the operation, in the resource. Your own `invalid` list still runs:
+
+```ts
+create: { body: ProductCreate, negative: false },
+```
+
+### How do I keep the cases for only some fields?
+
+```ts
+create: { body: ProductCreate, negative: { fields: ["name", "price"] } },
+// or all but some:
+create: { body: ProductCreate, negative: { except: ["sku"] } },
+```
+
+An object's name covers its fields: `{ except: ["address"] }`.
+
+### How do I drop the duplicate or unknown-reference cases?
+
+```ts
+negative: { duplicates: false }, // a field unique only to keep tests apart
+negative: { references: false },
+```
+
+### How do I run only some cases in a suite?
+
+`invalid: { only: [...] }` runs those cases alone, for that suite:
+
+```ts
+crudSuite(products, { create: { invalid: { only: [missing("name"), duplicate("sku")] } } });
+```
+
+### How do I skip one case because of a known bug?
+
+`skip` with a reason. It still shows in the report, as skipped:
+
+```ts
+invalid: [{ ...duplicate("name"), skip: "API bug 123" }],
+```
+
+`only: true` on a case runs it alone while you debug it.

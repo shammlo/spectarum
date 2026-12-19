@@ -1,0 +1,4 @@
+flowchart TB
+  g["<b>1. Generated</b><br/>from create.body"] --> s["<b>2. sample</b><br/>fields a schema can't say"]
+  s --> d["<b>3. dependsOn</b><br/>ids of records made first"] --> o["<b>4. Overrides</b><br/>what the test passes"]
+  o --> p(["the payload sent: a later layer wins, field by field"])

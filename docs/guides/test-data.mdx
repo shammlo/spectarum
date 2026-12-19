@@ -1,0 +1,369 @@
+---
+title: "Test data"
+icon: "database"
+description: "Where each test's payload and records come from: generated data, samples, dependencies and existing records."
+---
+
+Every test needs data. A create test needs a valid payload to send; an update test needs a record
+to update; a product needs a category to belong to. Spectarum makes all of it for each test, and
+deletes it when the test ends. This page explains where that data comes from, and how to change
+it.
+
+**On this page**
+
+- [Payloads](#payloads): the body a test sends, from the schema, a `sample`, or your own values.
+- [Dependencies](#dependencies-records-a-resource-needs): records a [<Tooltip headline="Resource" tip="One kind of record your API manages at one address, such as products at /products, described once with defineResource.">resource</Tooltip>](/glossary#resource) needs first, such as
+  the category of a product.
+- [The record each operation works on](#the-record-each-operation-works-on): what an update,
+  delete or action acts on, and when to use a record that already exists.
+- [When something cannot be made](#when-something-cannot-be-made): the errors, and what each asks
+  you to add.
+
+Two words come up throughout:
+
+- A **payload** is the body a request sends, such as `{ "name": "Lamps" }` for a create.
+- A **dependency** is a record another one needs first, such as the category a product points at.
+
+<Callout icon="list-checks">
+  **In short**
+
+  - A payload is built in layers, each winning over the one before: generated from the schema, then `sample`, then `dependsOn`, then what the test passes.
+  - `dependsOn` makes the records a resource needs first; `.shared()` shares one per worker, `.existing()` picks one the API already has.
+  - Every record a test makes is deleted after it, dependencies too.
+</Callout>
+
+## Payloads
+
+A payload is built in layers. Each layer can set fields, and a later layer wins field by field:
+
+1. **Generated** from the resource's `create.body` schema.
+2. **`sample`**: fields you give on the resource.
+3. **`dependsOn`**: fields that point at other records.
+4. **Overrides**: what one test passes, as in `create(products, { price: 10 })`.
+
+So a payload can be entirely generated, entirely written by you, or any mix.
+
+<Frame caption="How a payload is built">
+  <img className="diagram block dark:hidden" src="/assets/diagrams/payload.svg" alt="Four layers: generated, sample, dependsOn, overrides; a later one wins field by field" />
+  <img className="diagram hidden dark:block" src="/assets/diagrams/payload-dark.svg" alt="Four layers: generated, sample, dependsOn, overrides; a later one wins field by field" />
+</Frame>
+
+### Generated from the schema
+
+With `@spectarum/data` installed, every payload is generated from the resource's `create.body`:
+valid for its rules, and unique where the schema says so. Nothing to set up.
+
+```ts
+const ProductCreate = zod.object({
+  name: zod.string({ faker: "commerce.productName" }).min(2).max(150),
+  sku: zod.string({ unique: true }).regex(/^[A-Z0-9][A-Z0-9-]{2,31}$/),
+  price: zod.number().min(0).max(10_000),
+  categoryId: zod.int(),
+});
+
+// create(products) sends:
+// { name: "Awesome Wooden Pants", sku: "SP-TPHSNIA095FF-W0-4", price: 474.05, categoryId: 311 }
+```
+
+`zod`, from `@spectarum/data/zod`, is Zod with **[<Tooltip headline="Hint" tip="An option on a schema's field that says how to make its value: faker, unique, static, password, phone, file.">hints</Tooltip>](/glossary#hint)** in its constructors: what the rules alone
+can't say, such as a realistic value (`faker`) or a value no other test uses (`unique`). With plain
+Zod, the same hints go in `.meta({ … })`. [Generated data](/guides/generated-data) explains every
+hint.
+
+Generated data is **the same on every replay**. Each test's values come from the run's [<Tooltip headline="Seed" tip="The number a run's test data is made from. A failure prints it, and running again with SPECTARUM_SEED set to it makes the same data.">seed</Tooltip>](/glossary#seed) and the
+test's id, so they don't depend on which worker ran it. A failed test prints what it generated and
+its seed: `Replay with SPECTARUM_SEED=81723: - products: generated`. Run again with that variable
+set to get the same values.
+
+`data: false` in the config turns generated data off. `data` also takes a source of your own:
+anything with a `generate(schema, context)` method that returns the fields, where
+`context.omit` lists the fields set elsewhere. The same source fills action bodies.
+
+### `sample`: fields you choose
+
+A `sample` gives a resource one valid payload, or the fields a schema can't describe. It is a
+function, so each call can make new values:
+
+```ts
+export const categories = defineResource({
+  platform: "admin",
+  path: "/categories",
+  sample: ({ unique }) => ({ name: unique("category") }),
+});
+```
+
+- **`unique(label?)`** returns a value no other test or worker in the run produces, such as
+  `sp-tphsnia095ff-w0-4-category`. Use it for every field the API keeps unique, so tests running at
+  the same time never clash. The label is put in the value, so you can tell what made it.
+- With generated data on, `sample` only needs the fields the schema can't say:
+  `sample: () => ({ status: "draft" })`. The rest is still generated.
+- Without generated data, `sample` must give the whole payload.
+
+### Overrides: what one test passes
+
+In a test, `create(resource, overrides)` makes a record. Fields you pass win over everything else:
+
+```ts
+const product = await create(products, { price: 10 }); // typed from retrieve's response
+```
+
+A dependency field you pass is used as is, and its record isn't created:
+`create(products, { categoryId: 3 })` makes no category.
+
+### Getting a payload without sending it
+
+`build` gives the payload `create` would send, with its dependencies created, so you can change it
+and send it yourself, such as an invalid one:
+
+```ts
+const { body, dependencies } = await build(products, { name: "" });
+// dependencies: { categoryId: { resource: categories, id: 3 } }
+```
+
+## Dependencies: records a resource needs
+
+### Creating them
+
+`dependsOn` maps a field of the payload to the resource that fills it. For every product, a
+category is created first and its id is sent as `categoryId`:
+
+```ts
+export const products = defineResource({
+  platform: "admin",
+  path: "/products",
+  retrieve: { response: Product },
+  create: { body: ProductCreate },
+  dependsOn: { categoryId: categories },
+});
+```
+
+The category is deleted after the test, after the product. Spectarum handles the rest:
+
+- **Chains**: dependencies of dependencies are created first.
+- **Path parameters**: a key that names a parameter of the path fills it. With
+  `path: "/orders/:orderId/items"` and `dependsOn: { orderId: orders }`, each test gets its own
+  order and sends to `/orders/41/items`.
+- **Every key is checked**: a key that is no field of any body sent, no path parameter and not `id`
+  is an error that names the fields there are. A typo like `roleld`, or `role_id` for a body's
+  `roleId`, can't be skipped silently.
+
+### Sharing one between tests
+
+`shared()` creates one record per worker, reused by its tests and deleted when the worker ends:
+
+```ts
+dependsOn: { categoryId: categories.shared() },
+```
+
+Use it only for records tests read and never change. A test that edits a shared record changes it
+for the next test too.
+
+### Using records that already exist
+
+Some records shouldn't be created by tests: roles, currencies, a warehouse that takes an hour to
+set up. `existing()` picks one the API already has:
+
+```ts
+dependsOn: {
+  categoryId: categories.existing(), // any category
+  roleId: roles.existing({ query: { search: "viewer" }, where: { isActive: true } }),
+  warehouseId: warehouses.existing({ orCreate: true }), // create one if none matches
+},
+```
+
+- **`query`** is sent with the list request; **`where`** filters what comes back. `where` is
+  lenient: `"10.50"` matches `10.5`, and `ACTIVE` matches `active`.
+- **Pages**: a list that has `pagination: true` is asked for 100 rows a page, and up to five pages
+  are read while none matches. A list without pages is read once. Use `query` to narrow a large
+  collection.
+- **`orCreate: true`** creates one when none matches. A run never falls back the other way: a test
+  that needs its own record fails when creating it fails, instead of quietly testing an old one.
+- **Picks are random, and seeded.** A failure prints what was picked and the seed to repeat it:
+  `products.categoryId: picked categories 12 (3 of 40), seed 81723`. `describeReplay()` on a test
+  scope says the same.
+- **Nothing to pick** stops the test before its request, naming the endpoint, the filter and the
+  fix.
+
+There are no fixed ids, on purpose: ids differ between environments and seeded records change,
+so a hard-coded `3` is a flaky test waiting to happen.
+
+#### `existing()` never picks a test's record
+
+A record another test made might be changed or deleted at any moment. So `existing()` skips every
+record that holds a `unique()` value, which is how test records are told apart. That only works if
+the resource's test records carry one: `existing()` refuses a resource whose `sample` and body
+make no `unique()` value. Give one field a `unique()` value
+(`sample: ({ unique }) => ({ name: unique("role") })`, or `zod.string({ unique: true })` in the schema),
+or pass `allowUnmarked: true` for a resource no test ever creates.
+
+#### Nested resources
+
+`existing()` on a nested resource, such as `/pricing-profiles/:profileId/details`, first fills the
+path from the resource's `dependsOn`, then picks from the list under it. Pass
+`params: { profileId: 3 }` to choose the parent yourself.
+
+#### Picking first, everywhere
+
+`dependencies: "existing-or-create"` on a [<Tooltip headline="Platform" tip="One API you test, named in the config's platforms: its address, its prefix and how to sign in to it.">platform</Tooltip>](/glossary#platform) makes every plain dependency
+(`categoryId: categories`) pick first, and create only when nothing matches: useful against a shared
+staging API. `"existing"` always picks. `shared()` and `existing()` written on a resource still
+win.
+
+### Dependencies a map can't describe
+
+When the records need business steps, make `dependsOn` a function. It creates or picks what it
+needs, and returns the fields to set. Everything it creates is cleaned up with the test:
+
+```ts
+dependsOn: async ({ create, existing, http }) => {
+  const category = await create(categories);
+  const sub = await create(subcategories, { parentId: category.id }); // under that category
+  const product = await create(products, { categoryId: sub.id });
+  await http("admin").post(`/products/${product.id}/publish`); // a step no resource has
+  return { items: [{ productId: product.id, quantity: 2 }] };
+},
+```
+
+The function gets the same helpers a test does: `create`, `existing`, `call` (for actions),
+`http(platform)` and `find`. Fields the test passes still win over what it returns.
+
+## The record each operation works on
+
+### Each operation's own `dependsOn`
+
+`dependsOn` on the resource applies to every operation. An operation can add its own: a new key is
+added, the same key replaces the resource's, and `false` drops one for that operation.
+
+```ts
+import { defineResource, self } from "@spectarum/core";
+
+export const staff = defineResource({
+  platform: "admin",
+  path: "/staff",
+  dependsOn: { roleId: roles.existing() }, // every operation
+  create: { body: StaffCreate },
+  update: {
+    body: StaffProfile,
+    dependsOn: {
+      roleId: roles.existing({ where: { name: "Viewer" } }), // update's own
+      id: self.existing({ orCreate: true }), // which member to update
+    },
+  },
+  delete: true,
+});
+```
+
+A key is only filled for an operation that uses it: one in its path, or a field of the body it
+sends. A patch whose body has no `categoryId` doesn't make a category. A body that allows extra
+fields, or can't be read as JSON Schema, takes every key.
+
+### `id`: the record itself
+
+The key **`id`** is special: it is the record an operation works on. Retrieve, update, patch,
+delete, actions, flows and a list's "includes the record" test all act on the record `id` gives,
+and the test gets it whole as `record`. Without an `id`, it is a new record, made by `create`.
+
+**`self`** is the resource being defined, which can't name itself yet. Import it from
+`@spectarum/core`:
+
+| Write                         | The record                                  |
+| ----------------------------- | ------------------------------------------- |
+| nothing                       | a new one, made by `create` (the default)   |
+| `id: self.existing()`         | one the API already has                     |
+| `id: self.existing({ orCreate: true })` | one that exists, or a new one     |
+| `id: async ({ create, find }) => …` | whatever your function returns        |
+
+An `id` function returns the record, or just its id, which is then read back. A price list has a
+row for every product and no `create`, so its tests make a product and find that product's row:
+
+```ts
+export const priceList = defineResource({
+  platform: "admin",
+  path: "/price-list",
+  dependsOn: {
+    id: async ({ create, find }) => find(self, { productId: (await create(products)).id }),
+  },
+  list: { response: PriceRow },
+  update: { body: zod.object({ price: zod.number().min(0) }) },
+});
+```
+
+`find(resource, where)` returns the first row matching `where` from the resource's list, made by a
+test or not. It's on the context a `dependsOn` function receives.
+
+### A parent for every operation
+
+On a nested resource, a path parameter key fills the path for every operation, and can differ per
+operation:
+
+```ts
+export const pricingDetails = defineResource({
+  platform: "admin",
+  path: "/pricing-profiles/:profileId/details",
+  dependsOn: {
+    profileId: pricingProfiles.existing({ orCreate: true }), // the table, retrieve…
+    id: self.existing(), // one of that profile's rows
+  },
+  list: { response: PricingDetail },
+  retrieve: { response: PricingDetail },
+  update: {
+    body: zod.object({ price: zod.number().min(0) }),
+    dependsOn: { profileId: pricingProfiles }, // change prices on a profile made for the test
+  },
+});
+```
+
+### Tests never delete what they didn't make
+
+`id: self.existing()` on `delete` is an error unless the operation says `allowDelete: true`, and
+an `id` function on `delete` must make the record with `create`: deleting someone's data is rarely
+what a test means. `delete: { allowDelete: true }`, on the resource or in a [<Tooltip headline="Suite" tip="Which tests to generate. crudSuite turns a resource into tests of its operations; on the web, formSuite, tableSuite and detailSuite turn a spec into tests.">suite</Tooltip>](/glossary#suite), allows both.
+
+A resource without `create` has no record of its own to change, so its update, patch, delete and
+action tests stop with an error asking for an `id`.
+
+### Suites and cases add a layer
+
+Suites, single cases and actions take `dependsOn` too, with the same rules, on top of the
+resource's and the operation's:
+
+```ts
+crudSuite(staff, { retrieve: { dependsOn: { id: self.existing() } } });
+```
+
+An [<Tooltip headline="Invalid case" tip="A request with one thing wrong, which the API must refuse: a missing field, a value too long, a duplicate.">invalid case</Tooltip>](/glossary#invalid-case) can bring its own record, such as an action refusing a record in the wrong state:
+
+```ts
+{
+  title: "refuses an archived product",
+  dependsOn: {
+    id: async ({ create, call }) => {
+      const product = await create(products);
+      await call(archive, { id: product.id }, { expect: 200 });
+      return product;
+    },
+  },
+  expect: { status: 409 },
+}
+```
+
+The order is: the resource's, then the operation's, then the suite's or case's.
+
+## When something cannot be made
+
+Errors say what's missing and what to do:
+
+```text
+products.categoryId: cannot create categories because it has no `sample`. Give categories a `sample`, or pass `categoryId` yourself.
+products.categoryId: could not create categories. POST …/categories → 422 Unprocessable Content
+  - name: This field may not be blank.
+Circular dependency: a → b → a.
+```
+
+More first-run errors, with fixes, are in [Troubleshooting](/guides/troubleshooting#test-data).
+
+**Reference:** [`defineResource`](/reference/packages/core-resources#defineresource), [`DependsOn`](/reference/packages/core-resources#dependson): every option and type, from the code.
+
+<Card title="How do I… test data" icon="circle-question-mark" href="/how-to/test-data">
+  Short answers to the questions this page raises.
+</Card>

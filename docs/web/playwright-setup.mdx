@@ -1,0 +1,111 @@
+---
+title: "Playwright for the browser"
+icon: "/assets/icons/playwright.svg"
+description: "The Playwright config web tests need: where your app is, which browsers to run, and Spectarum's config for pages that use your API."
+---
+
+Web tests run in Playwright. This page covers its config for them: where your app is, how to start
+it, which browsers to use, and when to add Spectarum's own config.
+
+## The minimum: where your app is
+
+```ts playwright.config.ts
+import { defineConfig } from "@playwright/test";
+
+export default defineConfig({
+  testDir: "./tests",
+  fullyParallel: true,
+  use: { baseURL: "http://localhost:3000", trace: "retain-on-failure" },
+});
+```
+
+- **`baseURL`**: where your app runs. Every [<Tooltip headline="Spec" tip="A description of one web page, as plain data: a form's fields and rules (formSpec), a data table's columns (tableSpec), or a record's values (detailSpec).">spec</Tooltip>](/glossary#spec)'s `url` is relative to it: `url: "/app/signup"`
+  opens `http://localhost:3000/app/signup`. Read it from the environment to test staging too:
+  `baseURL: process.env.APP_URL ?? "http://localhost:3000"`.
+- **`fullyParallel`**: runs every test at once, across workers. Spectarum's tests are built for it:
+  each opens its own page and makes its own records.
+- **`trace: "retain-on-failure"`**: keeps a trace of each failed test, to replay it step by step in
+  Playwright's trace viewer.
+
+That is enough for forms that don't use your API, such as a sign-up form with its own validation.
+
+## Starting the app
+
+`webServer` starts your app before the tests and stops it after:
+
+```ts
+webServer: {
+  command: "npm run dev",
+  url: "http://localhost:3000",
+  reuseExistingServer: !process.env.CI, // use one already running, except in CI
+},
+```
+
+Leave it out when the app is already running, such as a staging server.
+
+## Browsers
+
+`npx playwright install chromium` downloads Chromium, the browser tests run in by default. To run
+in several, give Playwright **projects**, one per browser:
+
+```ts
+import { defineConfig, devices } from "@playwright/test";
+
+export default defineConfig({
+  use: { baseURL: "http://localhost:3000" },
+  projects: [
+    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+    { name: "firefox", use: { ...devices["Desktop Firefox"] } },
+    { name: "webkit", use: { ...devices["Desktop Safari"] } },
+  ],
+});
+```
+
+Install each one you list: `npx playwright install chromium firefox webkit`. For a phone size, a
+right-to-left layout or another time zone within one browser, use a [<Tooltip headline="Suite" tip="Which tests to generate. crudSuite turns a resource into tests of its operations; on the web, formSuite, tableSuite and detailSuite turn a spec into tests.">suite</Tooltip>](/glossary#suite)'s `browser` and `matrix`
+options instead: see [Browsers, clocks and mocks](/web/browsers).
+
+## Forms that use your API
+
+Tables, detail pages, and forms bound to a [resource](/guides/resources) use your API: to make the
+records each test needs, to sign the browser in, and to delete what was created. For those, add
+Spectarum's config to Playwright's with `spectarum()`, exactly as for API tests:
+
+```ts playwright.config.ts
+import { defineConfig } from "@playwright/test";
+import { spectarum } from "@spectarum/playwright";
+import * as resources from "./resources/index.ts";
+import config from "./spectarum.config.ts";
+
+export default defineConfig(spectarum({ config, resources }), {
+  testDir: "./tests",
+  fullyParallel: true,
+  use: { baseURL: "http://localhost:3000", trace: "retain-on-failure" },
+});
+```
+
+`spectarum.config.ts` says where the API is and how to sign in; `resources` are your API's
+[<Tooltip headline="Resource" tip="One kind of record your API manages at one address, such as products at /products, described once with defineResource.">resources</Tooltip>](/glossary#resource). Both are explained in [Getting started](/getting-started) for API tests, and work the
+same here. API tests and web tests can share them, and run in the same Playwright project.
+
+`spectarum()` also reads `.env` files next to the config, and checks that `baseURL` is in the
+config's `allowedHosts`, so a wrong address can't point the browser at production.
+
+## Registering the suites
+
+Suites are handed to Playwright in a test file with `register`. One file can hold several:
+
+```ts tests/forms.spec.ts
+import { register } from "@spectarum/playwright";
+import { detailSuite, formSuite, tableSuite } from "@spectarum/playwright/forms";
+
+register([
+  formSuite(signupForm),
+  tableSuite(staffTable, { signIn }),
+  detailSuite(staffDetail, { signIn }),
+]);
+```
+
+Each suite becomes a `describe`, and each case a test, so Playwright's filters work as usual:
+`npx playwright test -g "signup form"` runs one form's tests. See
+[Running and failures](/web/running).

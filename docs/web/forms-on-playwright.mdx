@@ -1,0 +1,259 @@
+---
+title: "Form suites"
+icon: "list-checks"
+description: "Filling and checking forms, a suite per form, and the cases they run."
+---
+
+import { ErrorOutput } from "/snippets/test-output.jsx";
+
+A [form spec](/web/forms) says what a form has. This page is about running it in a browser, with
+Playwright. There are two ways:
+
+- **A [<Tooltip headline="Suite" tip="Which tests to generate. crudSuite turns a resource into tests of its operations; on the web, formSuite, tableSuite and detailSuite turn a spec into tests.">suite</Tooltip>](/glossary#suite) per form**: `formSuite(spec)` turns the [<Tooltip headline="Spec" tip="A description of one web page, as plain data: a form's fields and rules (formSpec), a data table's columns (tableSpec), or a record's values (detailSpec).">spec</Tooltip>](/glossary#spec) into tests, one per rule, with no test code
+  to write. Most forms need only this. See [A suite per form](#a-suite-per-form).
+- **The form in your own test**: `openForm(page, spec)` gives an object that fills, submits and
+  checks the form, for a test you write yourself. See [The form in your own test](#the-form-in-your-own-test).
+
+Both come from `@spectarum/playwright/forms`. Neither needs a locator: fields are found from the
+spec.
+
+<CodeGroup>
+```bash pnpm
+pnpm add -D @spectarum/ui @spectarum/data
+```
+```bash npm
+npm install --save-dev @spectarum/ui @spectarum/data
+```
+```bash yarn
+yarn add --dev @spectarum/ui @spectarum/data
+```
+```bash bun
+bun add --dev @spectarum/ui @spectarum/data
+```
+</CodeGroup>
+
+<Callout icon="list-checks">
+  **In short**
+
+  - `formSuite(spec)` turns a form spec into tests: one valid submission, one case per rule. Most forms need only this.
+  - `openForm(page, spec)` fills, submits and checks the form in a test you write.
+  - Extra cases (a server error, unsaved changes, keyboard use, accessibility, a screenshot) are options of the suite.
+</Callout>
+
+## The form in your own test
+
+```ts
+import { test } from "@playwright/test";
+import { openForm } from "@spectarum/playwright/forms";
+import { signupForm } from "../forms/signup.form.ts";
+
+test("signs up on the Team plan", async ({ page }) => {
+  const form = await openForm(page, signupForm, { seed: 1 });
+  await form.fill({ plan: "Team", email: "alex@example.test" }); // the rest is generated
+  await form.submit();
+  await form.expectAccepted();
+});
+
+test("rejects a short password", async ({ page }) => {
+  const form = await openForm(page, signupForm);
+  await form.fill({ password: "short" });
+  await form.submit();
+  await form.expectError("password"); // read from the password field only
+});
+```
+
+`openForm` goes to the spec's `url` and returns a **driver** for the form. `fill` fills every
+field with a valid value, except the ones you give; `submit` sends it; and `expectAccepted` or
+`expectError` checks what happened. Its methods:
+
+| Method                                      | What it does                                                                                           |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `openForm(page, spec, options?)`            | Goes to the spec's `url` and returns the driver. Options below                                         |
+| `fill(set?)`                                | Fills every field in order: generated values, or the ones `set` gives. Skips fields whose `when` fails |
+| `submit()`                                  | Clicks the submit control, or presses the spec's key                                                   |
+| `expectAccepted()`                          | Waits for the spec's signs of success, with `logic: "and"` or `"or"`                                   |
+| `expectError(field, message?, timeout?)`    | Waits for the error the spec expects on that field (below); a failure lists what each rule found       |
+| `expectRejected(field, message?, timeout?)` | As `expectError`, and fails if the form accepts the value instead (a `FormAcceptedError`)              |
+| `errorOf(field)`                            | Reads a field's error now, without waiting                                                             |
+| `field(key)`                                | The field's control, as a Playwright `Locator`                                                         |
+| `acceptedResponse`                          | The response `success.response` waited for: read the created record from it                            |
+| `responses`                                 | Every response to the request `success.response` describes, in order                                   |
+
+| Option     | What it does                                                                                   |
+| ---------- | ---------------------------------------------------------------------------------------------- |
+| `seed`     | The same seed fills the same values (`"spectarum"`)                                            |
+| `unique`   | Makes run-unique values: pass `run.unique` in a test                                           |
+| `faker`    | For `faker` fields: the installed `@faker-js/faker` by default; `false`: none                  |
+| `timeout`  | Milliseconds to wait for each field (5000)                                                     |
+| `params`   | Values for the `:name` parts of the url: `{ id: 42 }` opens `/products/:id/edit` for record 42 |
+| `response` | The request the form sends, when the spec's `success` names none; the success when it has none |
+| `values`   | Values `fill()` uses instead of generating them; `fill(set)` still wins                        |
+
+`expectError` without a message expects what the spec says for the value filled: the message of
+the constraint it breaks (`minLength(8, "At least 8 characters")`), else the field's `message`.
+A message is the page's own text and must show. An error the browser shows itself is matched by
+its validity state (`tooShort` for `minLength`, `valueMissing` for `required`), never by its text,
+which is in the browser's language; so do not write the browser's messages in a spec.
+
+When a form is not accepted, the failure lists every sign of success, each marked as shown or
+not, and the errors the fields show.
+
+The driver reads what each control is from the page: native inputs, selects (with option groups),
+radio groups, checkboxes and switches (native or `role="switch"`), ARIA comboboxes and listboxes
+(options that load late included), trees and menus by `path`, date, time and color inputs, file
+inputs, and upload buttons that open the file chooser. A builder that does not fit the element is
+an error naming both. Custom `fill` functions, hooks and locator functions receive Playwright
+locators. A custom `fill` also gets `{ key, values, page, api }`: `values` holds every field's
+value in this fill (a case's wrong one included), so one widget can set several fields, such as a
+map pin that is the `latitude` field's fill and reads `values.longitude`.
+
+## A suite per form
+
+`formSuite(spec)` turns a spec into one test per case: the valid submission, one [<Tooltip headline="Invalid case" tip="A request with one thing wrong, which the API must refuse: a missing field, a value too long, a duplicate.">invalid case</Tooltip>](/glossary#invalid-case) per
+constraint written on its fields, and the cases you add. Each case runs on its own page.
+A number field whose input drops keystrokes it won't take (a minus, letters) passes its
+"rejects … of -1" case when the input holds another number than the one typed: the field enforces
+the rule as it is typed, and the case's last step says what it holds.
+
+```ts tests/forms.spec.ts
+import { expect, type Page } from "@playwright/test";
+import { register } from "@spectarum/playwright";
+import { type FormDriver, formSuite } from "@spectarum/playwright/forms";
+import { productForm } from "../forms/product.form.ts";
+import { signupForm } from "../forms/signup.form.ts";
+
+/** Signs the browser in: your own login, as the app keeps its session. */
+async function signIn(page: Page): Promise<void> {
+  const token = await login(page.request); // your own login call
+  await page.addInitScript((value) => sessionStorage.setItem("token", value), token);
+}
+
+/** Deletes the product the form created, through your API. */
+async function deleteCreated(form: FormDriver): Promise<void> {
+  const created = await form.acceptedResponse?.json();
+  if (created) await deleteProduct(created.id); // your own delete call
+}
+
+register([
+  formSuite(signupForm),
+  formSuite(productForm, {
+    beforeOpen: signIn, // (page, context) => …: runs before the form opens
+    afterAccepted: deleteCreated, // (form, context) => …: read form.acceptedResponse, delete it
+    cases: [
+      {
+        title: "rejects a taken SKU",
+        set: { sku: "TAKEN-1" },
+        error: { field: "sku", message: /taken/ },
+      },
+      { title: "accepts a price of 0", set: { price: 0 } },
+      {
+        title: "keeps the values after an error",
+        async run(form, { page }) {
+          await form.fill({ name: null });
+          await form.submit();
+          await expect(page.getByLabel("SKU")).not.toHaveValue("");
+        },
+      },
+    ],
+  }),
+]);
+```
+
+```
+product form › submits a valid form
+product form › rejects missing name
+product form › rejects name of 151 characters
+product form › rejects sku of "!!!"
+product form › rejects price of -0.01
+product form › rejects a taken SKU
+product form › accepts a price of 0
+product form › keeps the values after an error
+```
+
+A scripted case (`{ title, run }`) gets the opened form and the case's context: `page`, `create`,
+`call`, and `api`, typed by the [<Tooltip headline="Resource" tip="One kind of record your API manages at one address, such as products at /products, described once with defineResource.">resources</Tooltip>](/glossary#resource) your config registers (`api.products.retrieve(id)`). An
+option the suite does not know, such as a misspelled one, is an error that names it.
+
+An invalid case passes when the field it is about shows an error, read from that field only. It
+fails when the error does not show, and also when the form accepts the value: the request
+`success.response` describes succeeds, or a sign of success shows. Either way the failure says
+what was filled and what the form's request returned, and a screenshot is attached:
+
+<ErrorOutput>{`FormAcceptedError: product form › price: expected an error after filling -0.01, but the form
+accepted it: POST /api/v1/products returned 201 and text /saved/ showed.
+Filled:
+\x20\x20- name: "Cobalt saffron pebble"
+\x20\x20- sku: "SP-4X2"
+\x20\x20- price: -0.01
+\x20\x20- category: "Tools"`}</ErrorOutput>
+
+| Option              | What it does                                                                                       |
+| ------------------- | -------------------------------------------------------------------------------------------------- |
+| `cases`             | Cases you write: `{ title, set, error? }` (no `error`: must be accepted), or `{ title, run }`      |
+| `fields`, `except`  | Invalid cases only for these fields, or none for these                                             |
+| `valid`             | `false` leaves out the valid submission                                                            |
+| `generated`         | `false` runs only your own `cases`: no valid submission, no invalid cases                          |
+| `skip`              | `{ "<title or id>": "why" }`: a known bug, still listed in the report as skipped                   |
+| `tags`              | Tags for every case: `["forms"]` lets `--grep @forms` pick them                                    |
+| `signIn`            | Signs the browser in through the API first: see below                                              |
+| `beforeOpen`        | Runs on the page before the form opens: sign in, set a cookie, mock a request                      |
+| `afterLoad`         | Runs once the page has loaded (and is `ready`), before the form opens: close a tour or banner      |
+| `a11y`              | Adds an accessibility case (axe): `true`, or `{ impact, disable, tags, include, exclude }`         |
+| `afterAccepted`     | Runs after the form accepted a submission, also one it should have rejected: clean up              |
+| `faker`, `timeout`  | As for `openForm`                                                                                  |
+| `errorTimeout`      | How long an invalid case waits for its error, in milliseconds (5000)                               |
+| `serverError`       | Adds a case where the form's request answers 500: see [More cases](#more-cases)                    |
+| `unsavedChanges`    | Adds a case that leaves a filled form and expects to be asked first                                |
+| `keyboard`          | Adds a case that fills and submits the form with the keyboard                                      |
+| `visual`            | Adds a screenshot comparison of the open form                                                      |
+| `browser`, `matrix` | The browser the cases run in, or one suite per browser: see [Browsers](/web/browsers) |
+| `clock`, `mock`     | A fixed time for the page, and requests answered without the server                                |
+
+## More cases
+
+Each of these adds one case to the form's suite. They are off by default.
+
+```ts
+formSuite(staffForm, {
+  serverError: true, // or { request: "POST /api/staff", status: 503, text: /try again/i }
+  unsavedChanges: true, // or { leave: { role: "link", name: "Back" }, text: "Discard changes?" }
+  keyboard: true,
+  visual: { mask: ".last-saved", maxDiffPixelRatio: 0.01 },
+});
+```
+
+```
+staff form › shows an error when the server fails
+staff form › warns before leaving with unsaved changes
+staff form › fills and submits with the keyboard
+staff form › looks as it did
+```
+
+- **`serverError`** fills the form with valid values, makes its request (the spec's
+  `success.response`, or `request`) answer 500, and expects an error to show: `text`, or any
+  `role="alert"`, `role="status"` or `aria-live` element with text. It fails when the page says
+  nothing, or shows success anyway.
+- **`unsavedChanges`** fills the form, then leaves. `true` closes the page and expects the browser's
+  "Leave site?" (`beforeunload`). For a guard of the app's own, `leave` is what navigates away and
+  `text` what its dialog says (any dialog by default), and the page must not have moved.
+- **`keyboard`** reaches each field with Tab, in order, types the text fields, and submits with
+  Enter on the submit button. A field that Tab never reaches fails the case and is named: a keyboard
+  user cannot get to it.
+- **`visual`** compares a screenshot of the open form with the one accepted before
+  (`toHaveScreenshot`). Run with `--update-snapshots` to accept a new look; `mask` paints over what
+  changes on every run. Screenshots differ between operating systems, and Playwright keeps one
+  baseline per platform (`…-linux.png`, `…-darwin.png`): take and commit the baselines where the
+  suite runs for real, usually CI, and keep other platforms' out of the repository.
+
+## Also on suites
+
+- [Browsers, clocks and mocks](/web/browsers): run the cases in several browsers, with a fixed
+  clock or mocked requests.
+- [Signing in](/web/signing-in): `signIn`, and `signInSuite` for the login page itself.
+- [Forms and the API](/web/forms-and-the-api): forms bound to a resource.
+
+**Reference:** [`formSuite`](/reference/packages/playwright#formsuite), [`openForm`](/reference/packages/playwright#openform), [`FormSuiteOptions`](/reference/packages/playwright#formsuiteoptions): every option and type, from the code.
+
+<Card title="How do I… forms" icon="circle-question-mark" href="/how-to/web">
+  Short answers to the questions this page raises.
+</Card>

@@ -1,0 +1,42 @@
+{
+  "name": "spectarum-monorepo",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "pnpm -r --filter \"./packages/*\" run build",
+    "typecheck": "pnpm -r run typecheck",
+    "test": "pnpm -r run test",
+    "test:e2e": "pnpm -r run test:e2e",
+    "lint": "biome check . && node scripts/check-guide.mjs && node scripts/diagrams.mjs --check && node packages/data/scripts/faker-paths.mjs --check",
+    "api": "node scripts/api-report.mjs && node scripts/api-docs.mjs",
+    "api:check": "node scripts/api-report.mjs --check && node scripts/api-docs.mjs --check",
+    "pack:check": "node scripts/pack-check.mjs",
+    "docs:screens": "node scripts/docs-screens.mjs",
+    "format": "biome check --write .",
+    "demo:api": "pnpm --filter @spectarum-examples/demo-api run dev",
+    "qa": "pnpm --filter @spectarum-examples/demo-qa run qa",
+    "qa:api": "pnpm --filter @spectarum-examples/demo-qa run qa:api",
+    "qa:admin": "pnpm --filter @spectarum-examples/demo-qa run qa:admin",
+    "qa:partner": "pnpm --filter @spectarum-examples/demo-qa run qa:partner",
+    "qa:web": "pnpm --filter @spectarum-examples/demo-qa run qa:web",
+    "qa:smoke": "pnpm --filter @spectarum-examples/demo-qa run qa:smoke",
+    "qa:ui": "pnpm --filter @spectarum-examples/demo-qa run qa:ui",
+    "qa:report": "pnpm --filter @spectarum-examples/demo-qa run qa:report",
+    "changeset": "changeset",
+    "release": "pnpm build && node scripts/publish.mjs"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@changesets/cli": "3.1.0",
+    "@microsoft/api-extractor": "7.60.2",
+    "@microsoft/api-extractor-model": "7.33.17",
+    "@types/node": "26.6.11",
+    "pele": "1.13.0",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

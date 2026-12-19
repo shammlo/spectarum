@@ -1,0 +1,401 @@
+---
+title: "QA walkthrough: own tests, permissions and web pages"
+sidebarTitle: "Own tests, permissions, web"
+icon: "users"
+description: "Part 5: tests of your own across resources, permissions and users, and the web app's forms and staff page."
+---
+
+import { WalkthroughNext, WalkthroughParts } from "/snippets/walkthrough.jsx";
+
+<WalkthroughParts part={5} />
+
+The code is the
+[`examples/demo-qa`](https://github.com/shammlo/spectarum/tree/main/examples/demo-qa) project; every
+snippet that names its file is an excerpt of that file, checked by `pnpm lint`.
+
+## 10. Tests of your own
+
+Some flows span several [<Tooltip headline="Resource" tip="One kind of record your API manages at one address, such as products at /products, described once with defineResource.">resources</Tooltip>](/glossary#resource). Write them as ordinary Playwright (or Vitest) tests with the same
+fixtures the generated tests use:
+
+```ts api/admin/orders/orders.spec.ts
+// besides register({ orders: ordersSuite })
+import { expect, register, test } from "@spectarum/playwright";
+import { publish } from "../products/products.actions.ts";
+import { products } from "../products/products.resource.ts";
+import { cancel, pay, refund } from "./orders.actions.ts";
+import { orders } from "./orders.resource.ts";
+
+test("paying reserves stock, refunding returns it", async ({ api, call, create }) => {
+  const product = await create(products, { stock: 5 }); // its category is created too
+  await call(publish, { id: product.id }, { expect: 200 });
+
+  const order = await api.orders.create(
+    { items: [{ productId: product.id, quantity: 2 }] },
+    { expect: 201 },
+  );
+  expect(order.body.total).toBeCloseTo(product.price * 2);
+
+  await test.step("pay", async () => {
+    await call(pay, { id: order.body.id }, { expect: 200 });
+    expect((await api.products.retrieve(product.id)).body.stock).toBe(3);
+  });
+  await test.step("refund", async () => {
+    await call(refund, { id: order.body.id }, { expect: 200 });
+    expect((await api.products.retrieve(product.id)).body.stock).toBe(5);
+  });
+});
+
+test("a paid order cannot be cancelled", async ({ call, create }) => {
+  const order = await create(orders); // a published product in stock is made for it
+  await call(pay, { id: order.id }, { expect: 200 });
+  await call(cancel, { id: order.id }, { expect: 409 });
+});
+```
+
+| Fixture  | What it does                                                                               |
+| -------- | ------------------------------------------------------------------------------------------ |
+| `api`    | A typed client per resource: `api.products.list()`                                         |
+| `create` | Builds a valid record and its parents through the API; all of it is deleted after the test |
+| `build`  | Builds the payload only, without sending it                                                |
+| `call`   | Calls an action: `call(publish, { id })`                                                   |
+| `as`     | Acts as another user: `as(["products.view"])` or `as({ email, password })`                 |
+
+`call` and `as` are the same ones an action's tests get, so a test moves between the two unchanged.
+
+Orders show how to describe business rules once, so that every test benefits:
+
+```ts api/admin/orders/orders.resource.ts
+export const orders = defineResource({
+  platform: "admin",
+  path: "/orders",
+  retrieve: { response: Order },
+  create: {
+    body: zod.object({
+      items: zod.array(zod.object({ productId: zod.number(), quantity: zod.number() })),
+      shippingAddress: Address.optional(),
+    }),
+  },
+  delete: true,
+  // An order needs a published product in stock.
+  dependsOn: async ({ create, call }) => {
+    const product = await create(products, { stock: 10 });
+    await call(publish, { id: product.id }, { expect: 200 });
+    return { items: [{ productId: product.id, quantity: 1 }] };
+  },
+  // A paid order cannot be deleted: refund it first. Refunding any other order answers 409,
+  // which `call` returns without failing, so the delete still runs.
+  cleanup: async ({ id, call, http }) => {
+    await call("refund", { id });
+    return http.delete(`/orders/${id}`);
+  },
+});
+```
+
+The cleanup names the action instead of importing it, because the actions file imports this one.
+A name is found once the file that defines the action has been imported, which any test that
+creates orders does; if not, the cleanup reports the actions orders has.
+
+### Endpoints a suite does not cover alone
+
+`crudSuite` tests what a resource states. Some endpoints need a little more.
+
+**A nested resource.** An order's notes live under the order: `/orders/:orderId/notes`. The
+resource names its parent in `path`, and `dependsOn` makes the parent:
+
+```ts api/admin/orders/notes.resource.ts
+export const orderNotes = defineResource({
+  platform: "admin",
+  path: "/orders/:orderId/notes",
+  dependsOn: { orderId: orders },
+  list: { response: OrderNote },
+  retrieve: { response: OrderNote },
+  create: { body: zod.object({ text: zod.string().max(500) }) },
+  update: true,
+  patch: true,
+  delete: true,
+});
+```
+
+- `path` holds `:orderId`, the parent's id.
+- `dependsOn: { orderId: orders }` makes an order for each test, and its id fills the path.
+- `crudSuite(orderNotes)` then runs every operation on notes of that order.
+
+**A read-only endpoint.** The activity log has no create, so there is nothing for a suite to
+make. A test makes a change of its own, then finds it:
+
+```ts api/admin/activity/activity.spec.ts
+test("logs a change: what was done, to what, by whom", async ({ api, create }) => {
+  const category = await create(categories);
+  const { body } = await api.platform("admin").get("/activity", {
+    query: { search: category.name, resource: "categories" },
+    expect: 200,
+  });
+```
+
+`api.platform("admin")` is the platform's HTTP client: signed in, with the platform's base URL
+and its key casing. It reaches endpoints no resource describes.
+
+**The signed-in user's own account.** `/auth/me` acts on whoever is signed in. The test makes a
+user, then signs in as that user with `as({ email, password })`:
+
+```ts api/admin/me/me.spec.ts
+test("changes your password only with the current one", async ({ as, create }) => {
+  const user = await create(users, { password: PASSWORD });
+  const me = (await as({ email: user.email, password: PASSWORD })).http();
+  await me.post(
+    "/auth/me/password",
+    { currentPassword: "not-it", password: "N3w-passw0rd!" },
+    { expect: 422 },
+  );
+```
+
+A user of its own, not a shared one: the test changes the password, which would lock every other
+test out of a shared account.
+
+**Records the API makes itself.** A CSV import creates products that no fixture made, so the
+run's cleanup does not know them. The test deletes them itself, in a `finally`, so they go even
+when a check fails:
+
+```ts api/admin/products/products.spec.ts
+    const imported = await api
+      .platform("admin")
+      .post("/products/import", { file }, { multipart: true, expect: 201 });
+    const { created, ids } = imported.body as { created: number; ids: number[] };
+    try {
+      expect(created).toBe(2);
+    } finally {
+      // Made by the import, not through the client: deleted here, whatever the checks said.
+      for (const id of ids) await api.products.delete(id, { expect: 204 });
+    }
+```
+
+`multipart: true` sends the body as a form, with the file as a part.
+
+## 11. Permissions and users
+
+Say once how to get a user with given permissions. Spectarum creates such users as tests need them,
+once per worker for each permission set, and deletes them at the end:
+
+```ts access.ts
+const PASSWORD = "Pa55word!"; // demo only: provisioned users live in the demo's memory
+
+export const access = defineAccess({
+  platform: "admin",
+  permissions: async ({ http }) => {
+    const res = await http.get("/permissions", { expect: 200 });
+    return (res.body as { codename: string }[]).map((p) => p.codename);
+  },
+  provision: async ({ create, permissions, unique }) => {
+    const role = await create(roles, { name: unique("role"), permissions: [...permissions] });
+    const email = `${unique("user")}@example.test`;
+    await create(users, { email, password: PASSWORD, roleId: role.id });
+    return { email, password: PASSWORD };
+  },
+  login: (credentials) => auth.login({ path: "/auth/login", credentials }),
+});
+```
+
+Then, in a hand-written test:
+
+```ts
+test("a viewer can list products but not create them", async ({ as, build }) => {
+  const viewer = await as(["products.view"]);
+  await viewer.client(products).table({ expect: 200 });
+  const { body } = await build(products);
+  await viewer.client(products).create(body, { expect: 403 });
+});
+```
+
+To have permission names checked as you type, register them next to the config. A misspelt one in
+an operation's `permission` or in `as([...])` is then a type error that suggests the right one:
+
+```ts access.ts
+export type AdminPermission =
+  | `${"categories" | "products" | "orders" | "customers" | "roles" | "users" | "staff"}.${"view" | "add" | "change" | "delete"}`
+  | "staff.change_password"
+  | "staff.assign_role"
+  | "staff.change_status"
+  | "price_list.view"
+  | "price_list.change"
+  | `pricing_profiles.${"view" | "add" | "change" | "delete"}`
+  | "activity.view";
+```
+
+```ts spectarum.config.ts
+declare module "@spectarum/core" {
+  interface Register {
+    config: typeof config;
+    resources: typeof resources;
+    permissions: AdminPermission; // "staff.veiw" → Did you mean "staff.view"?
+  }
+}
+```
+
+### When users cannot be created through the API
+
+Many systems sign people in through single sign-on, or manage accounts somewhere tests cannot
+reach. Then list fixed test accounts as `personas`, each signed in like the admin, with its
+credentials from the environment:
+
+```ts
+export const access = defineAccess({
+  platform: "admin",
+  personas: {
+    viewer: auth.login({
+      path: "/auth/login",
+      credentials: { email: env("VIEWER_EMAIL"), password: env.secret("VIEWER_PASSWORD") },
+    }),
+  },
+});
+```
+
+and say in the [<Tooltip headline="Suite" tip="Which tests to generate. crudSuite turns a resource into tests of its operations; on the web, formSuite, tableSuite and detailSuite turn a spec into tests.">suite</Tooltip>](/glossary#suite) what each one may do:
+
+```ts
+crudSuite(products, {
+  actions: [publish],
+  personas: { viewer: { list: 200, create: 403, publish: 403 } },
+});
+```
+
+In a hand-written test, `as("viewer")` acts as that account.
+
+## 12. Web forms
+
+A form bound to a resource takes its rules from the API's body, so the page is held to the same rules
+as the API:
+
+```ts web/products/products.form.ts
+import { formSpec, number, radio, select, text } from "@spectarum/ui";
+import { products } from "../../api/admin/products/products.resource.ts";
+
+// The product page of the demo web app, bound to the `products` resource: its create schema gives
+// the fields' rules, so the form's invalid cases are the API's, and each case fills the form with a
+// payload built through the API, the category it needs created first.
+
+const fields = {
+  name: text(),
+  sku: text({ label: "SKU" }),
+  price: number(),
+  stock: number({ label: "Stock (optional)" }),
+  // Picked in the dropdown by the name of the category the case created.
+  categoryId: select({ label: "Category", optionLabel: (category) => category.name }),
+  status: radio().options(["Draft", "Published"]),
+};
+
+export const productForm = formSpec({
+  name: "product form",
+  url: "/app/products/new",
+  resource: products,
+  fields,
+  submit: { name: "Save" },
+  success: { text: /^Product ".+" saved\.$/ },
+});
+
+/** The same form editing a product each case creates through the API first. */
+export const productEditForm = formSpec({
+  name: "product edit form",
+  url: "/app/products/:id/edit",
+  resource: products,
+  fields,
+  submit: { name: "Save changes" },
+  success: { text: /^Product ".+" updated\.$/ },
+});
+```
+
+```ts web/products/products.spec.ts
+import { register } from "@spectarum/playwright";
+import { formSuite } from "@spectarum/playwright/forms";
+import { products } from "../../api/admin/products/products.resource.ts";
+import { signIn } from "../sign-in.ts";
+import { productEditForm, productForm } from "./products.form.ts";
+
+// Every case of each form, one test per case. The browser is signed in through the API, values
+// come from payloads built through the API, and what a form creates is deleted after its case.
+register([
+  formSuite(productForm, {
+    signIn,
+    tags: ["forms"],
+    cases: [
+      {
+        title: "rejects a SKU another product has",
+        async run(form, { create, api }) {
+          const taken = await create(products);
+          // `api` is typed by the registered resources: `api.products` needs no check.
+          const { body } = await api.products.retrieve(taken.id);
+          await form.fill({ sku: body.sku });
+          await form.submit();
+          await form.expectRejected("sku");
+        },
+      },
+    ],
+  }),
+  formSuite(productEditForm, {
+    signIn,
+    tags: ["forms"],
+    skip: {
+      "rejects missing categoryId": "a product always has a category; the page cannot clear it",
+    },
+  }),
+]);
+```
+
+Each case opens the page and fills it with a payload built through the API, creating the category
+it picks first. It then checks either the success message or that the right field shows an error
+(`rejects name of 151 characters`, `rejects sku of "!!!"`…). Whatever the form saved is deleted
+afterwards.
+
+### The staff page: data table, dialogs and detail page
+
+Most of an admin app is list pages. The staff page has a data table (search, filters, sort headers,
+pages), Add and Edit in a dialog, Delete behind a confirm dialog, and buttons shown only to users
+with the permission they need. What the table can do is already in the `staff` resource's `table`,
+so the page spec only says what the page looks like:
+
+```ts web/staff/staff.pages.ts
+export const staffTable = tableSpec({
+  url: "/app/staff",
+  resource: staff,
+  row: "email",
+  columns: {
+    name: "Name",
+    email: "Email",
+    roleId: { label: "Role", text: roleName as never },
+    status: { label: "Status", text: status },
+    createdAt: { label: "Created", text: (member) => String(member.createdAt).slice(0, 10) },
+  },
+  filters: {
+    status: select({ label: "Status" }),
+    roleId: select({ label: "Role", optionLabel: (role) => String(role.name) }),
+  },
+  detail: "/app/staff/:id",
+  delete: { success: { text: "Staff member deleted." } },
+  permissions: { "Add staff": "staff.add", Edit: "staff.change", Delete: "staff.delete" },
+  denied: { text: /do not have permission/ },
+});
+
+export const staffAddForm = formSpec({
+  name: "staff add form",
+  url: "/app/staff",
+  open: { name: "Add staff" },
+  resource: staff,
+  fields: { ...profile, password: password() },
+  submit: { name: "Save" },
+  success: { text: "Staff member added." },
+});
+```
+
+```ts web/staff/staff.spec.ts
+register([
+  tableSuite(staffTable, { signIn, tags: ["pages"], a11y: true }),
+  detailSuite(staffDetail, { signIn, tags: ["pages"], a11y: true }),
+  formSuite(staffAddForm, { signIn, tags: ["forms"], a11y: true }),
+```
+
+That is 39 tests: the record in its row, a search per search field, a filter per filter, sorting
+by each sortable column both ways, moving between pages, the detail page, delete confirmed and
+cancelled, each button shown with its permission and hidden without, the page refused without
+`staff.view`, and every case of both dialogs. Each makes its own records, so they run in parallel.
+
+<WalkthroughNext part={5} />

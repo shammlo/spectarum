@@ -1,0 +1,186 @@
+---
+title: "Troubleshooting"
+icon: "life-buoy"
+description: "The errors a first run usually hits, what each means, and the fix."
+---
+
+import { ErrorOutput } from "/snippets/test-output.jsx";
+
+Spectarum's errors name what went wrong and usually the fix. This page covers the ones a new
+project meets first, by the message you see.
+
+## Before any test runs
+
+### `ConfigError: Invalid Spectarum config`
+
+<ErrorOutput>{`ConfigError: Invalid Spectarum config (2 problems):
+\x20\x20- platforms.admin.baseUrl: environment variable ADMIN_API_URL is not set
+\x20\x20- platforms.partner.timeoutMs: environment variable PARTNER_TIMEOUT_MS must be a number`}</ErrorOutput>
+
+Every problem is listed with its path. The usual cause is a variable that isn't set: export it, or
+keep it in a `.env` file next to the runner's config, which the runners read for you. With
+`SPECTARUM_ENV=staging`, they also read `.env.staging`. See [Resolving](/guides/configuration#resolving).
+
+### `… is not in allowedHosts`
+
+```
+staging.example.com is not in allowedHosts (localhost, /\.test$/); nothing runs against it
+```
+
+The config's `allowedHosts` doesn't list the host a `baseUrl`, or one request, points at. Nothing
+is sent. Add the host if it is one you mean to test; otherwise the guard just saved you from
+running against the wrong server.
+
+### An option "did you mean …?"
+
+```
+products.update: unknown option `dependOn`: did you mean `dependsOn`?
+```
+
+[<Tooltip headline="Resource" tip="One kind of record your API manages at one address, such as products at /products, described once with defineResource.">Resources</Tooltip>](/glossary#resource), operations, actions and [<Tooltip headline="Suite" tip="Which tests to generate. crudSuite turns a resource into tests of its operations; on the web, formSuite, tableSuite and detailSuite turn a spec into tests.">suites</Tooltip>](/glossary#suite) refuse options they don't know, so a typo can't skip
+tests silently. Fix the name. The [Options](/reference/options) page lists every one.
+
+### Imports of `.ts` files fail to compile
+
+The examples import local files with their `.ts` extension. That needs
+`"allowImportingTsExtensions": true` and `"noEmit": true` in `tsconfig.json`. If your project
+compiles to JavaScript, write `.js` in the imports instead.
+
+## Signing in
+
+### `Login at /auth/login succeeded but no token was found`
+
+The login answered 2xx, but the token isn't where Spectarum looked (`access_token`, `accessToken`,
+`token`, `access`, each also under `data`). Point to it:
+
+```ts
+auth: auth.login({ path: "/auth/login", credentials: { … }, token: "data.data.token" }),
+```
+
+`token` also takes a function: `token: (body) => body.result.jwt`.
+
+### `Login at /auth/login failed with 401`
+
+The credentials were refused. Check the variables hold the right account for this environment,
+and that `credentials` uses the field names the login expects (`email` or `username`). The
+password is masked in the message, so print the variable yourself if in doubt.
+
+### Every test fails with 401 or 403
+
+The login works but requests aren't accepted. The usual causes:
+
+- The API wants the token in another header or without `Bearer`: `auth.login({ …, header:
+  "x-auth-token", prefix: "" })`.
+- The API uses a session cookie, not a token: use `auth.cookieSession`.
+- The test account lacks permissions: use one that may create and delete the resource.
+
+## Responses
+
+### `… does not match its schema`
+
+```
+GET /api/v1/products/7 does not match its schema:
+  - categoryId: Invalid input: expected number, received undefined
+    (has: id, name, category_id; did you mean "category_id"?)
+```
+
+The answer doesn't look like the resource's `response`. Either the schema is wrong, or the API
+changed: both worth knowing. Common causes:
+
+- **Wrapped records**: the body is `{ "data": { … } }`. Set `response: { unwrap: "data" }` on the
+  [<Tooltip headline="Platform" tip="One API you test, named in the config's platforms: its address, its prefix and how to sign in to it.">platform</Tooltip>](/glossary#platform); for deeper wrapping, a path: `unwrap: "data.data"`.
+- **Another casing**: the API sends `category_id`, the schema says `categoryId`. Set
+  `response: { keys: "camel" }` on the platform, or write the schema in the API's casing.
+- **A field that can be null**: write `.nullable()` in the schema.
+
+To see a run through without these checks while you fix the schemas, pass `validate: false` to the
+runner. Turn it back on: it is what catches an API that drifts.
+
+### A "rejects …" test fails: the API accepted the invalid request
+
+```
+Expected 4xx with a "too_long" error on "name", got 201 Created.
+```
+
+Either the API has a bug (it accepts what its own rules forbid), or the schema states a rule the
+API doesn't have. Check the API's validation. If the schema is wrong, fix it; if it is a known bug,
+skip that case with a reason so it stays visible: `{ ...tooLong("name"), skip: "API bug 123" }`.
+
+### A "rejects …" test fails: the error is on another field, or unreadable
+
+The API refused the request, but Spectarum couldn't find the error on the field it broke. Look at
+the response in the failure. If the error is there in a shape Spectarum doesn't read, set the
+platform's `errors` to the adapter for your framework (see
+[Error responses](/guides/assertions#error-responses)). If the API reports another field, or
+reports the wrong kind, the case found a real difference.
+
+## Test data
+
+### `cannot create categories because it has no sample`
+
+With `@spectarum/data` installed, the message reads:
+
+```
+products.categoryId: cannot create categories because it has no `sample` and no `create: { body }`. Give categories a `sample`, or pass `categoryId` yourself.
+```
+
+Without it, it ends at `has no \`sample\``. A product needs a category, and Spectarum can't make
+one. Give `categories` a `create: { body }`, from which payloads are generated (with
+`@spectarum/data` installed), or give it a `sample`.
+
+### `created categories, but its response has no id`
+
+```
+products.categoryId: created categories, but its response has no id. Set `idField` on categories.
+```
+
+The create succeeded, but Spectarum can't tell which record it made, so it can't use or delete it.
+It looks for `id` in the body and in `data.id`, then in the `x-content-id` and `location`
+headers. When the API names the field otherwise, say which: `idField: "uuid"` on the resource.
+
+### `generating test data from its schema needs @spectarum/data`
+
+A resource has a `create.body` but no `sample`, and `@spectarum/data` isn't installed. Install it,
+or give the resource a `sample`.
+
+### `could not create categories … 422`
+
+Making a [<Tooltip headline="Dependency" tip="A record another one needs first, such as the category of a product, stated with dependsOn.">dependency</Tooltip>](/glossary#dependency) failed; the API's errors follow. The generated payload is missing something
+the API requires but the schema doesn't say. Add that field to the schema, or set it in `sample`.
+
+### A value can't be generated (`GenerateError`)
+
+```
+products.code: the unique value "sp-tphsnia095ff-w0-4" cannot be shaped to fit a string of at most 4 characters.
+```
+
+The field's rules leave no room for what was asked, here a unique value in 4 characters. Set the
+field in `sample`, where you choose the value.
+
+### `existing()` finds nothing to pick
+
+The test stops before its request and names the endpoint and the filter. The API has no record
+matching, or every match was made by a test (those are never picked). Loosen `where`, use
+`existing({ orCreate: true })`, or create one in the environment.
+
+## Cleanup
+
+### `Cleanup: 1 deleted, 1 left behind`
+
+```
+- orders 7: DELETE …/orders/7 → 409 Conflict: Paid orders cannot be deleted; refund them instead.
+```
+
+The API refused to delete a record the test made. Give the resource a `cleanup` that does what the
+API needs first (here, refund it), or `cleanup: false` if such records can't be removed at all.
+Records an earlier run left after a crash can be removed with
+[`sweep`](/guides/cleanup#sweeping-what-earlier-runs-left).
+
+## Still stuck?
+
+- Run one test to see its full failure: `npx playwright test -g "rejects blank name"`, or
+  `npx vitest run -t "rejects blank name"`.
+- The failure has a cURL command that sends the same request. Replace `[redacted]` with the real
+  value and run it, to see the API's answer outside Spectarum.
+- A failure that generated data prints its [<Tooltip headline="Seed" tip="The number a run's test data is made from. A failure prints it, and running again with SPECTARUM_SEED set to it makes the same data.">seed</Tooltip>](/glossary#seed): run again with `SPECTARUM_SEED` set to replay it
+  exactly.

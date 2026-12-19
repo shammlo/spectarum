@@ -1,0 +1,141 @@
+---
+title: "How do I… run and clean up"
+sidebarTitle: "Run and clean up"
+icon: "play"
+description: "Environments, CI, safety switches, leftovers and reports."
+---
+
+## Environments
+
+### How do I point tests at staging instead of my machine?
+
+Keep each environment's values in its own file next to the runner's config, and choose with
+`SPECTARUM_ENV`:
+
+```bash
+SPECTARUM_ENV=staging npx playwright test # reads .env, then .env.staging
+```
+
+The runners read `.env`, `.env.local`, `.env.<SPECTARUM_ENV>` and `.env.<SPECTARUM_ENV>.local`, in
+that order. Real environment variables win over the files. Keep `*.local` files out of git.
+`envFiles: false` on the runner turns this off.
+
+### How do I make sure tests never call the wrong server?
+
+`allowedHosts` lists the only hosts a run may reach. Any other `baseUrl` is a config error, so
+nothing runs:
+
+```ts
+defineConfig({ allowedHosts: ["localhost", /\.test$/, /^staging\./], platforms: { … } });
+```
+
+### How do I run against production without changing anything?
+
+`readOnly: true` on the [<Tooltip headline="Platform" tip="One API you test, named in the config's platforms: its address, its prefix and how to sign in to it.">platform</Tooltip>](/glossary#platform) refuses every request but GET, HEAD and OPTIONS before it is sent.
+Sign-ins still go out.
+
+## Flaky or slow APIs
+
+### My API rate-limits me. How do I retry?
+
+```ts
+admin: { baseUrl: env.url("ADMIN_API_URL"), retry: { on: [429, 503], times: 3 } },
+```
+
+It waits what `Retry-After` says. A POST is never sent twice unless you add it to `methods`.
+
+### How do I limit parallel requests?
+
+`maxConcurrency: 4` on the platform: at most four requests at once in a worker.
+
+### How do I fail when a call is too slow?
+
+`maxDurationMs` on the platform, or on one operation: `retrieve: { maxDurationMs: 300 }`.
+
+### How do I see how fast each operation is?
+
+`latency: true` on the runner prints p50, p95 and the slowest time per operation at the end:
+
+<Tabs>
+  <Tab title="Playwright" icon="/assets/icons/playwright.svg">
+    ```ts
+    export default defineConfig(spectarum({ config, resources, latency: true }), { … });
+    ```
+  </Tab>
+  <Tab title="Vitest" icon="/assets/icons/vitest.svg">
+    ```ts
+    configure({ config, resources, latency: true });
+    ```
+  </Tab>
+</Tabs>
+
+## CI
+
+### How do I share one run across CI shards?
+
+Set `SPECTARUM_RUN_ID` yourself, the same on every shard:
+
+```bash
+SPECTARUM_RUN_ID=${{ github.run_id }}-${{ github.run_attempt }}
+```
+
+If logins use `share: "run"`, end the run with `clearSharedTokens()` from
+`@spectarum/core/node` in a last step.
+
+### How do I replay a failure?
+
+Copy the [<Tooltip headline="Seed" tip="The number a run's test data is made from. A failure prints it, and running again with SPECTARUM_SEED set to it makes the same data.">seed</Tooltip>](/glossary#seed) from the failure (`Replay with SPECTARUM_SEED=81723`) and run that test again with it
+set. It generates the same data and picks the same records.
+
+### How do I see what a failed test sent?
+
+<Tabs>
+  <Tab title="Playwright" icon="/assets/icons/playwright.svg">
+    A failed test gets a `spectarum: requests` attachment: every request with its answer, secrets
+    masked. `requestLog: { har: true }` adds a HAR file too.
+  </Tab>
+  <Tab title="Vitest" icon="/assets/icons/vitest.svg">
+    The failure message shows the request, the response and a cURL command to reproduce it, secrets
+    masked. Records it picked are in a `spectarum: replay` annotation.
+  </Tab>
+</Tabs>
+
+## Cleanup
+
+### Do I need to delete what tests create?
+
+No. Every record a test creates is deleted when the test ends, children before parents, even when
+tests run in parallel. Anything that could not be deleted is reported with the reason.
+
+### Records are archived, not deleted. How do I clean them up?
+
+Give the [<Tooltip headline="Resource" tip="One kind of record your API manages at one address, such as products at /products, described once with defineResource.">resource</Tooltip>](/glossary#resource) its own `cleanup`:
+
+```ts
+defineResource({
+  cleanup: ({ id, http }) => http.post(`/products/${id}/archive`),
+});
+```
+
+`cleanup: false` keeps a resource's records, for an API that cannot remove them.
+
+### How do I fail a test that leaves records behind?
+
+`strictCleanup: true` on the runner. By default leftovers are only noted on the test.
+
+### A crashed run left records. How do I remove them?
+
+`sweep` finds records that hold a `unique()` value and removes them. Try it with `dryRun: true`
+first, which only lists them:
+
+```ts
+import { resolveConfig, sweep } from "@spectarum/core";
+
+const report = await sweep(resolveConfig(config), resources, {
+  dryRun: true,
+  olderThan: 3_600_000, // leave runs from the last hour alone
+});
+console.log(report.found);
+```
+
+See [Sweeping what earlier runs left](/guides/cleanup#sweeping-what-earlier-runs-left).

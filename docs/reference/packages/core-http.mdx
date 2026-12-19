@@ -1,0 +1,566 @@
+---
+title: "@spectarum/core: HTTP and sign-in"
+sidebarTitle: "core: HTTP and sign-in"
+icon: "package"
+description: "What @spectarum/core exports for the HTTP client, sign-in strategies, transports and responses, from its doc comments."
+---
+
+{/* Written by scripts/api-docs.mjs from the doc comments in the code. Do not edit: run `pnpm api`. */}
+
+<Info>
+  Generated from the code's doc comments: every export, with its signature and types. To find an option and its default, start with [Options](/reference/options).
+</Info>
+
+Part of [@spectarum/core](/reference/packages/core): the HTTP client, sign-in strategies, transports and responses. An option table lists each key, its type, and what it does; `?` marks an optional key.
+
+Import from `@spectarum/core`.
+
+## Functions
+
+### apiKey
+
+```ts
+function apiKey(place: ApiKeyPlace, key: Value<Credential>): AuthStrategy;
+```
+
+A fixed key in a header of your choice, e.g. `apiKey("X-Api-Key", env.secret("PARTNER_KEY"))`, or in a query parameter: `apiKey({ query: "api_key" }, env.secret("MAPS_KEY"))`. The key is masked in every URL, log and report.
+
+### basic
+
+```ts
+function basic(username: Value<Credential>, password: Value<Credential>): AuthStrategy;
+```
+
+HTTP Basic auth: `Authorization: Basic <base64(username:password)>`, e.g. `basic(env("STAGING_USER"), env.secret("STAGING_PASSWORD"))`. The password and the encoded pair are masked everywhere.
+
+### bearer
+
+```ts
+function bearer(token: Value<Credential>): AuthStrategy;
+```
+
+A fixed token: `Authorization: Bearer <token>`.
+
+### cookieSession
+
+```ts
+function cookieSession(options: CookieSessionOptions): AuthStrategy;
+```
+
+Cookie sessions: posts the credentials to a login endpoint, keeps the `Set-Cookie` it answers (a redirect's too), and sends them back as `Cookie` on every request, with the CSRF token in its header when the API checks one. Signs in again after a 401. Cookie values and the CSRF token are masked everywhere.
+
+**Example**
+
+```ts
+auth.cookieSession({
+  path: "/auth/login/",
+  credentials: { username: env("ADMIN_USER"), password: env.secret("ADMIN_PASSWORD") },
+  csrf: { from: "/auth/csrf/", cookie: "csrftoken", header: "X-CSRFToken" },
+})
+```
+
+### expectStatus
+
+```ts
+function expectStatus(response: HttpResponse, expected: number | readonly number[], redactor?: Redactor): void;
+```
+
+Throws `HttpStatusError` (with secrets masked) unless `response.status` is expected.
+
+### fetchTransport
+
+```ts
+function fetchTransport(options?: FetchTransportOptions): Transport;
+```
+
+A transport built on the standard Fetch API (Node ≥ 20, browsers, edge runtimes).
+
+### login
+
+```ts
+function login(options: LoginOptions): AuthStrategy;
+```
+
+Logs in on first use, caches the token, and logs in again (once, shared by all in-flight requests) when the API answers 401 because the token expired or was revoked.
+
+### oauth2ClientCredentials
+
+```ts
+function oauth2ClientCredentials(options: OAuth2ClientCredentialsOptions): AuthStrategy;
+```
+
+OAuth 2.0 client credentials (machine to machine): posts `grant_type=client_credentials` to the token endpoint, sends the access token as a bearer token, and fetches a new one before it expires (`expires_in`) or after a 401. The client secret, the token and the encoded pair are masked everywhere.
+
+**Example**
+
+```ts
+auth.oauth2ClientCredentials({
+  tokenUrl: env.url("TOKEN_URL"),
+  clientId: env("CLIENT_ID"),
+  clientSecret: env.secret("CLIENT_SECRET"),
+  scope: ["orders.read", "orders.write"],
+})
+```
+
+### otp
+
+```ts
+function otp(options: OtpOptions): AuthStrategy;
+```
+
+Signs in with a one-time code: asks the API to send one (`send`), gets it (`code`), and trades it for a token (`verify`). Cached, refreshed on a 401 and shareable like `login`; each sign-in asks for a new code.
+
+**Example**
+
+```ts
+auth.otp({
+  send: { path: "/auth/otp/send", body: { phone: env("CUSTOMER_PHONE") } },
+  code: env.secret("OTP_CODE"),
+  verify: { path: "/auth/otp/verify", body: { phone: env("CUSTOMER_PHONE") } },
+  share: "run",
+})
+```
+
+## Classes
+
+### AuthError
+
+Logging in (or refreshing a token) failed, so the request could not be authenticated.
+
+Extends `Error`.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `name` | `` | Always `"AuthError"`. |
+
+### HostNotAllowedError
+
+A request, or a redirect it was sent, aims at a host `allowedHosts` does not list.
+
+Extends `Error`.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `name` | `` | Always `"HostNotAllowedError"`. |
+
+### HttpClient
+
+Sends requests to one platform: builds URLs, applies auth (with re-login on 401), parses and shapes responses, and keeps every secret out of error messages.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `new (options)` |  | Constructs a new instance of the `HttpClient` class |
+| `authHeaders()` | `Promise<Readonly<Record<string, string>>>` | The headers the client's auth strategy adds to a request now, signing in first if it has to; `{}` without one. Hand them to a browser so it starts signed in. |
+| `delete(path, options?)` | `Promise<HttpResponse<T>>` | Sends a DELETE to `path`. |
+| `get(path, options?)` | `Promise<HttpResponse<T>>` | Sends a GET to `path`. |
+| `patch(path, body?, options?)` | `Promise<HttpResponse<T>>` | Sends a PATCH to `path` with `body`. |
+| `platform` | [`ResolvedPlatform`](/reference/packages/core-config#resolvedplatform) | The platform requests go to. |
+| `post(path, body?, options?)` | `Promise<HttpResponse<T>>` | Sends a POST to `path` with `body`. |
+| `put(path, body?, options?)` | `Promise<HttpResponse<T>>` | Sends a PUT to `path` with `body`. |
+| `redactor` | [`Redactor`](/reference/packages/core-config#redactor) | What masks this client's secrets in messages. |
+| `request(method, path, options?)` | `Promise<HttpResponse<T>>` | Sends a request to `path`, relative to the platform's prefix, and returns the response whatever its status, unless `expect` says otherwise. |
+| `withAuth(auth)` | [`HttpClient`](/reference/packages/core-http#httpclient) | A client for the same platform with a different auth strategy, or `null` for none. |
+
+### HttpStatusError
+
+A response arrived, but not with a status the test expected.
+
+Extends `Error`.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `new (message, response, expected)` |  | Constructs a new instance of the `HttpStatusError` class |
+| `expected` | `readonly number[]` | The statuses the test expected. |
+| `name` | `` | Always `"HttpStatusError"`. |
+| `response` | [`HttpResponse`](/reference/packages/core-http#httpresponse) | The response, with its status and body. |
+
+### ReadOnlyError
+
+A request was refused before it was sent: a write on a `readOnly` platform.
+
+Extends `Error`.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `name` | `` | Always `"ReadOnlyError"`. |
+
+### TransportError
+
+The request could not complete: network failure, DNS, refused connection or timeout.
+
+Extends `Error`.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `new (message, request, timedOut, options?)` |  | Constructs a new instance of the `TransportError` class |
+| `name` | `` | Always `"TransportError"`. |
+| `request` | `{ readonly method: HttpMethod; readonly url: string; }` | The request that failed: its method and URL. |
+| `timedOut` | `boolean` | It ran out of time, rather than failing to connect. |
+
+## Constants
+
+### auth
+
+```ts
+const auth: { readonly bearer: typeof bearer; readonly apiKey: typeof apiKey; readonly basic: typeof basic; readonly login: typeof login; readonly otp: typeof otp; readonly oauth2ClientCredentials: typeof oauth2ClientCredentials; readonly cookieSession: typeof cookieSession; }
+```
+
+The built-in sign-in strategies for a platform's `auth`: `bearer`, `apiKey`, `basic`, `login`, `otp`, `oauth2ClientCredentials` and `cookieSession`. Implement `AuthStrategy` for anything else.
+
+## Interfaces
+
+### AuthContext
+
+What a strategy can do while authenticating: send unauthenticated requests on the same platform.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `origin?` | `string` | The platform's base URL and prefix, so a shared token is never used on another API. |
+| `redactor` | [`Redactor`](/reference/packages/core-config#redactor) | Register every credential or token here so it never shows up in errors or reports. |
+| `send(request)` | `Promise<AuthResponse>` | Sends a request without any auth strategy applied: `path` relative to the platform prefix, or an absolute URL (an identity provider's token endpoint), still checked against `allowedHosts`. `body` goes as JSON, `form` as `application/x-www-form-urlencoded`. |
+| `tokens?` | [`TokenStore`](/reference/packages/core-http#tokenstore) | Where tokens are shared across the run's workers; set by the Playwright and Vitest packages. |
+
+### AuthRequest
+
+A request a strategy sends while signing in.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `body?` | `unknown` | Sent as JSON. |
+| `followRedirects?` | `boolean` | `false` returns a redirect as the 3xx it is, with its cookies. Default: followed. |
+| `form?` | `Readonly<Record<string, string>>` | Sent as `application/x-www-form-urlencoded` instead of a JSON `body`. |
+| `headers?` | `Readonly<Record<string, string>>` | Headers to add to the request. |
+| `method` | `"GET" \| "POST"` | The request's method. |
+| `path` | `string` | Relative to the platform prefix (`/auth/login`), or an absolute http(s) URL. |
+
+### AuthResponse
+
+What a sign-in request answered.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `body` | `unknown` | The parsed body. |
+| `cookies?` | `readonly string[]` | Each `Set-Cookie` header, as sent. |
+| `headers?` | `Readonly<Record<string, string>>` | Lowercase names. |
+| `status` | `number` | The response's status. |
+
+### AuthStrategy
+
+Adds credentials to requests. A strategy is shared by every client built from it, so a login strategy logs in once per worker, not once per test.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `bind?(read, path)` | [`AuthStrategy`](/reference/packages/core-http#authstrategy) | Resolves `env()` values in the strategy's options. `resolveConfig` calls it so missing credentials are reported at startup with the rest of the config. Strategies without `env()` values don't need it. |
+| `headers(context)` | `Promise<Readonly<Record<string, string>>>` | Headers (lowercase names) to add to the next request. |
+| `kind` | `string` | Names the strategy in messages: `"login"`, `"bearer"`… |
+| `query?(context)` | `Promise<Readonly<Record<string, string>>>` | Query parameters to add to the next request, for keys sent in the URL (`?api_key=`). |
+| `refresh?(context, rejected)` | `Promise<boolean>` | Called after a 401 with the headers that were rejected. Resolve `true` to retry the request once with fresh headers. Concurrent calls for the same stale credentials must share one refresh. |
+
+### CookieSessionOptions
+
+What `auth.cookieSession` takes: where to log in, with what, and the CSRF token the API expects.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `credentials` | `BodyValues` | Sent as the body. Secrets are revealed only on the wire. |
+| `csrf?` | [`CsrfOptions`](/reference/packages/core-http#csrfoptions) | For APIs that check a CSRF token on writes; sent with every request after login. |
+| `form?` | `boolean` | Send the credentials as `application/x-www-form-urlencoded` (a classic login form). |
+| `path` | `string` | The login endpoint, relative to the platform prefix: `/auth/login/`. |
+| `share?` | [`LoginShare`](/reference/packages/core-http#loginshare) | Who logs in: each worker, or once for the run. See `auth.login`. |
+
+### CsrfOptions
+
+Where a session's CSRF token comes from, and the header that carries it back.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `body?` | [`TokenLocator`](/reference/packages/core-http#tokenlocator) | Or where the login response's body holds it: `"csrfToken"`, or a function. |
+| `cookie?` | `string` | The cookie that holds it: `"csrftoken"` (Django), `"XSRF-TOKEN"` (Laravel, Angular). |
+| `from?` | `string` | A page to GET first, for APIs that set the CSRF cookie before they accept a login (Django's `/auth/csrf/`, Laravel Sanctum's `/sanctum/csrf-cookie`): relative to the prefix, or absolute. |
+| `header` | `string` | The header the API wants it in: `"X-CSRFToken"`, `"X-XSRF-TOKEN"`. |
+
+### FetchTransportOptions
+
+What `fetchTransport` takes.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `fetch?` | [`FetchLike`](/reference/packages/core-http#fetchlike) | The fetch implementation. Defaults to the global `fetch`. Pass an in-process handler such as a Hono or Next.js app's `fetch` to test without a server. |
+
+### HttpClientOptions
+
+What `HttpClient` takes: the platform, and settings that override the platform's own.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `auth?` | `AuthStrategy \| null` | The options below override the platform's own settings from the config. `auth: null` sends requests without the platform's auth strategy. |
+| `errors?` | [`ErrorAdapter`](/reference/packages/core-assertions#erroradapter) | How this API reports errors; fills `response.error`. Defaults to `errorAdapters.auto` (problem+json, then class-validator, then common shapes, then DRF). Name the format when you know it. |
+| `headers?` | `Readonly<Record<string, string \| Secret>>` | Headers sent with every request after the platform's own, before the auth strategy's and a request's own: one test's tenant id or `Accept-Language`. Read on each request, so a test can change them as it goes. |
+| `platform` | [`ResolvedPlatform`](/reference/packages/core-config#resolvedplatform) | The platform to send requests to. |
+| `redactor?` | [`Redactor`](/reference/packages/core-config#redactor) | Shared redactor, normally `resolvedConfig.redactor`. |
+| `requestKeys?` | [`KeyCase`](/reference/packages/core-http#keycase) | Re-keys JSON request bodies before sending, e.g. `"snake"` so tests can write camelCase against a snake_case API. With `"snake"`, query parameter names are re-keyed too (`categoryId` → `category_id`). Defaults to `"preserve"`. |
+| `response?` | [`ResponseOptions`](/reference/packages/core-http#responseoptions) | How response bodies are unwrapped and re-keyed. |
+| `tokens?` | [`TokenStore`](/reference/packages/core-http#tokenstore) | Where logins with `share: "run"` share their token, normally `resolvedConfig.tokens`. |
+| `transport?` | [`Transport`](/reference/packages/core-http#transport) | Defaults to `fetchTransport()`. Runner adapters pass their own. |
+
+### HttpResponse
+
+A response, whatever its status: the body as tests read it, the body as received, and the request that got it.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `body` | `T` | Parsed, key-transformed and (for 2xx) unwrapped body. |
+| `bytes` | `Uint8Array` | The body as received, byte for byte: for a download (a PDF, an image, a CSV export) that `body` and `raw`, read as text, would corrupt. Empty for no content. |
+| `durationMs` | `number` | Round trip in milliseconds, including auth retries. |
+| `error` | `ApiErrorReport \| undefined` | For 4xx/5xx: the error, normalized by the client's error adapter. |
+| `headers` | `Readonly<Record<string, string>>` | The response's headers, with lowercase names. |
+| `ok` | `boolean` | True for 2xx. |
+| `raw` | `unknown` | Parsed body exactly as the server sent it (JSON, text, or `null` when empty). |
+| `request` | [`SentRequest`](/reference/packages/core-http#sentrequest) | The request as sent, with secrets already masked (safe to log or attach to reports). |
+| `responseMs` | `number` | The last request alone, in milliseconds: no sign-in, no earlier tries. What budgets judge. |
+| `status` | `number` | The response's status. |
+
+### LoginOptions
+
+What `auth.login` takes: where to log in, with what, and where the token is in the answer.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `credentials` | `Readonly<Record<string, Value<Credential> \| number \| boolean>>` | Sent as the JSON body. Secrets are revealed only on the wire. |
+| `expiresIn?` | [`TokenLocator`](/reference/packages/core-http#tokenlocator) | Where the token's lifetime, in seconds, is in the response: a dotted path or a function. Defaults to `expires_in` or `expiresIn`, each also under `data`. |
+| `header?` | `string` | Header that carries the token. Defaults to `authorization`. |
+| `path` | `string` | Login endpoint, relative to the platform prefix, e.g. `/auth/login`. |
+| `refreshBeforeMs?` | `number` | Signs in again this long (in milliseconds) before the token expires, instead of waiting for a 401: for APIs that answer an expired token with 403, or tests that must not see a failed request. The expiry comes from the response's `expiresIn` (seconds), else from the token's own `exp` when it is a JWT. Left out, a token is replaced only after a 401. |
+| `scheme?` | `string` | Prefix before the token. Defaults to `Bearer`; use `""` for none. |
+| `share?` | [`LoginShare`](/reference/packages/core-http#loginshare) | Who logs in. `"worker"` (the default): each worker logs in once and keeps its own token. `"run"`: the first worker to need a token logs in, the others reuse it, and a 401 makes one worker log in again for all. For APIs that rate-limit logins or make them slow (single sign-on); the token is kept in a file only the current user can read until the run ends. Without a runner (a plain script) it works as `"worker"`. |
+| `token?` | [`TokenLocator`](/reference/packages/core-http#tokenlocator) | Where the token is in the login response: a dotted path such as `data.token`, or a function. By default the common shapes are tried: `access_token`, `accessToken`, `token`, `access`, each also under `data`. |
+
+### OAuth2ClientCredentialsOptions
+
+What `auth.oauth2ClientCredentials` takes: the token endpoint and the client's credentials.
+
+Extends `Pick<TokenSettings, "header" | "scheme" | "share" | "expiresIn">`.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `clientAuth?` | `"body" \| "basic"` | How the client authenticates: `"body"` (default) sends `client_id` and `client_secret` as form fields; `"basic"` sends them as HTTP Basic auth (`client_secret_basic`). |
+| `clientId` | `Value<Credential>` | The client's id. |
+| `clientSecret` | `Value<Credential>` | The client's secret. Masked everywhere. |
+| `params?` | `Readonly<Record<string, Value<string>>>` | Further form fields some providers ask for: `{ audience: "https://api.example" }`. |
+| `refreshBeforeMs?` | `number` | Fetches a new token this long (ms) before the current one expires, by its `expires_in`. Defaults to 30 000; a 401 still fetches a new one. |
+| `scope?` | `Value<string> \| readonly string[]` | Space-separated scopes, or a list: `["orders.read", "orders.write"]`. |
+| `tokenUrl` | `Value<string>` | The token endpoint: an absolute URL (an identity provider such as Keycloak, Auth0 or Entra ID), or a path relative to the platform prefix. Its host must pass `allowedHosts`. |
+
+### OtpOptions
+
+What `auth.otp` takes: how to ask for a one-time code, read it, and exchange it for a token.
+
+Extends `TokenSettings`.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `code` | `Value<Credential> \| ((sent: { readonly body: unknown; readonly send: AuthContext["send"]; }) => Promise<string> \| string)` | The code: a fixed one the API accepts for test accounts (`env.secret("OTP_CODE")`), or a function that reads it (a test inbox, a dev-only endpoint), given what `send` answered. |
+| `send?` | `{ readonly path: string; readonly body: BodyValues; }` | Asks the API to send a code: `{ path: "/auth/otp/send", body: { phone: env("PHONE") } }`. Leave it out when no code is requested first (an authenticator app). |
+| `token?` | [`TokenLocator`](/reference/packages/core-http#tokenlocator) | Where the token is in the verify response; see `login`'s `token`. |
+| `verify` | `{ readonly path: string; readonly body: BodyValues; readonly codeField?: string; }` | Trades the code for the token: `{ path: "/auth/otp/verify", body: { phone } }`. The code is added to the body as `codeField` (default `code`). |
+
+### RequestOptions
+
+One request's options: query, body, headers, and the statuses to expect.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `auth?` | `boolean` | `false` sends the request without the client's auth strategy (to test 401s). |
+| `body?` | `unknown` | Serialized as JSON, or as multipart when it holds a file (see `multipart`). |
+| `expect?` | `number \| readonly number[]` | Throws `HttpStatusError` unless the response status is one of these. |
+| `form?` | `FormData` | A ready-made multipart body, sent as is. Mutually exclusive with `body`. |
+| `headers?` | `Readonly<Record<string, string \| Secret>>` | Headers for this request, after the client's own. |
+| `multipart?` | `boolean` | Send `body` as multipart/form-data, nested fields flattened per the platform's `multipart.notation`. Defaults to `true` when `body` holds a `File` or `Blob`. |
+| `query?` | [`Query`](/reference/packages/core-http#query) | Query parameters, added to the URL. |
+| `redirect?` | [`RedirectMode`](/reference/packages/core-config#redirectmode) | Which redirects this request follows; the platform's `redirect` otherwise. |
+| `timeoutMs?` | `number` | This request's timeout, in milliseconds, instead of the platform's. |
+
+### ResponseOptions
+
+How a platform's successful bodies are unwrapped and re-keyed: `{ unwrap: "data", keys: "camel" }`.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `keys?` | [`KeyCase`](/reference/packages/core-http#keycase) | Rewrites keys of the parsed body (`raw` stays as received). Defaults to `"preserve"`. |
+| `unwrap?` | [`Unwrap`](/reference/packages/core-http#unwrap) | Applied to 2xx responses whose body has that key or path. Error bodies are never unwrapped. |
+
+### SentRequest
+
+A request as it was sent, with secrets masked: safe to log or attach to a report.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `body?` | `string` | Serialized body with secrets masked. For a multipart body, a summary: `multipart: name="Lamp", image=@photo.png (image/png, 67 bytes)`. |
+| `form?` | `readonly SentFormField[]` | The fields of a multipart body, text values masked. |
+| `headers` | `Readonly<Record<string, string>>` | Lowercase names; sensitive values masked. |
+| `method` | [`HttpMethod`](/reference/packages/core-http#httpmethod) | The request's method. |
+| `url` | `string` | The full URL, query included. |
+
+### TokenStore
+
+Shares tokens between the workers of one run, for logins with `share: "run"`. `fileTokenStore()` from `@spectarum/core/node` keeps them in files.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `obtain(key, login, rejected?)` | `Promise<string>` | The token saved under `key`, unless it is `rejected` (the API refused it). Otherwise `login` runs once across every worker, and what it returns is saved for the others. `key` holds the credentials: a store must hash it, never write it. |
+
+### Transport
+
+Sends requests over the wire. `fetchTransport()` works everywhere; runner adapters provide their own (e.g. Playwright's request context) so traces and reports show every call.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `send(request)` | `Promise<TransportResponse>` | Sends `request` and returns what came back, whatever its status; throws `TransportError` when nothing came back. |
+
+### TransportRequest
+
+A fully built HTTP request. Runner adapters translate it into their own client.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `body?` | [`TransportBody`](/reference/packages/core-http#transportbody) | The body, already serialized. |
+| `headers` | `Readonly<Record<string, string>>` | Lowercase header names. |
+| `method` | [`HttpMethod`](/reference/packages/core-http#httpmethod) | The request's method. |
+| `proxy?` | `string` | The platform's `proxy`, credentials included: only a transport that can apply it may send. |
+| `timeoutMs` | `number` | How long to wait for the response, in milliseconds. |
+| `tls?` | [`TransportTls`](/reference/packages/core-http#transporttls) | The platform's `tls`, its secrets revealed: only a transport that can apply it may send. |
+| `url` | `string` | Absolute URL, query string included. |
+
+### TransportResponse
+
+What a transport received.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `body` | `string` | The raw body as text; empty for no content. |
+| `bytes?` | `Uint8Array` | The raw body as received, for files and other binary bodies that text would corrupt. The built-in transports set it; without it, `HttpResponse.bytes` is `body` encoded as UTF-8. |
+| `cookies?` | `readonly string[]` | Each `Set-Cookie` header as sent, which `headers` may have joined into one. |
+| `headers` | `Readonly<Record<string, string>>` | Lowercase header names. |
+| `status` | `number` | The response's status. |
+
+### TransportTls
+
+TLS settings a transport applies to one request.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `ca?` | `string \| readonly string[]` | Certificate authorities to trust, PEM. |
+| `cert?` | `string` | Client certificate for mutual TLS, PEM. |
+| `key?` | `string` | Its private key, PEM. |
+| `passphrase?` | `string` | The key's passphrase. |
+| `rejectUnauthorized?` | `boolean` | `false` accepts any server certificate. Default true. |
+
+## Types
+
+### ApiKeyPlace
+
+```ts
+type ApiKeyPlace = string | {
+    readonly query: string;
+};
+```
+
+Where an API key goes: a header's name, or `{ query: "api_key" }` for a query parameter.
+
+### FetchLike
+
+```ts
+type FetchLike = (input: Request) => Promise<Response>;
+```
+
+A `fetch` function: the global one, or an app's own handler.
+
+### FormNotation
+
+```ts
+type FormNotation = "dot" | "brackets";
+```
+
+How nested fields are named in a multipart body: - `dot`: `address.city`, `items.0.name`, and a list of plain values or files as the same key  repeated, `tags=a&tags=b` (Django REST Framework) - `brackets`: `address[city]`, `items[0][name]`, `tags[]=a&tags[]=b` (Rails, Laravel, PHP, `qs`)
+
+### HttpMethod
+
+```ts
+type HttpMethod = "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE" | "OPTIONS";
+```
+
+An HTTP method.
+
+### KeyCase
+
+```ts
+type KeyCase = "camel" | "snake" | "preserve";
+```
+
+How object keys are rewritten between the wire format and your tests.
+
+### LoginShare
+
+```ts
+type LoginShare = "worker" | "run";
+```
+
+Who shares a login's token: each worker logs in itself, or the whole run logs in once.
+
+### Query
+
+```ts
+type Query = Readonly<Record<string, QueryValue | readonly QueryValue[]>>;
+```
+
+Query parameters by name; a list repeats the name.
+
+### QueryValue
+
+```ts
+type QueryValue = string | number | boolean | null | undefined;
+```
+
+One query parameter's value; `null` and `undefined` are left out.
+
+### SentFormField
+
+```ts
+type SentFormField = {
+    readonly name: string;
+    readonly value: string;
+} | {
+    readonly name: string;
+    readonly file: {
+        readonly name: string;
+        readonly type: string;
+        readonly size: number;
+    };
+};
+```
+
+One field of a sent multipart body, for reports and cURL.
+
+### TokenLocator
+
+```ts
+type TokenLocator = string | ((body: unknown) => unknown);
+```
+
+Where a token is in a response: a dotted path such as `data.token`, or a function that returns it.
+
+### TransportBody
+
+```ts
+type TransportBody = string | Uint8Array<ArrayBuffer> | FormData;
+```
+
+Request body as handed to a transport: already serialized.
+
+### Unwrap
+
+```ts
+type Unwrap = string | ((body: unknown) => unknown);
+```
+
+Where the payload lives inside a successful response: a key, e.g. `"data"` for `{ data: {...}, meta: {...} }`; a dotted path, e.g. `"data.data"` for records wrapped twice; or a function for anything more involved.

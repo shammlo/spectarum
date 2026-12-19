@@ -1,0 +1,100 @@
+---
+title: "Selects, files and dialogs"
+icon: "list"
+description: "Choice fields of any UI kit, file uploads, and forms that open behind a button."
+---
+
+Most fields are filled by typing. Three kinds need more: **choice fields** (selects, radios,
+multiselects, comboboxes), **file uploads**, and **forms that open in a dialog**. This page covers
+each.
+
+## Selects, radios and multiselects
+
+```ts
+role: select().options(["Admin", "Editor", "Viewer"]),        // fixed: one is picked per case
+city: select(),                                               // any option the page shows
+team: select().exclude(["Archived", /^test/i]),               // any but these
+manager: select().options(async ({ api }) => {                // loaded, e.g. from the API
+  const { items } = await api.users.list({ query: { role: "manager" } });
+  return items.map((user) => user.name);
+}),
+country: select().options(["Iraq", "Germany"]),
+region: select().value(({ values, random }) =>                // depends on an earlier field
+  random.pick(values.country === "Iraq" ? ["Baghdad", "Erbil"] : ["Berlin"]),
+),
+category: select().value({ path: ["Electronics", "Phones", "Android"] }), // nested
+```
+
+An option is `"Admin"` (its text), `{ label }`, `{ value }` (its value attribute), `{ index }`,
+`{ match: /regex/ }`, or `{ path: [...] }` for nested options: a group, a submenu, a cascader or a
+tree, opened level by level. A select with no options picks any option the page offers, so
+options the page loads from an API need nothing in the [<Tooltip headline="Spec" tip="A description of one web page, as plain data: a form's fields and rules (formSpec), a data table's columns (tableSpec), or a record's values (detailSpec).">spec</Tooltip>](/glossary#spec).
+
+A multiselect that already holds an option (one the form preselects) keeps it: an option already
+chosen is never clicked again, which would remove it. A multiselect can also be a group of
+checkboxes (a `<fieldset>` or a `role="group"`): the boxes of the options named are ticked, and the
+others cleared, so the group holds exactly those.
+
+A combobox that searches as you type gets the option's label typed into it. An option that shows
+more than its label (a name and an email) is picked by the label when it is the only option that
+starts with it.
+
+A UI kit's select (MUI, Vuetify, Ant Design, shadcn/ui…) is filled the same way when it follows
+the ARIA pattern. How to tell, and what to give one that doesn't, is in
+[Choice fields in UI kits](/web/ui-kits).
+
+## Files
+
+```ts
+avatar: file().accept(["image/png", "image/jpeg"]).maxSize(2 * 1024 * 1024),
+documents: file().accept([".pdf"]).maxFiles(5),
+```
+
+To upload a file of your own, give it as the value: a path relative to where the tests run, a
+`URL` relative to the spec file, a `File`, or a list of them:
+
+```ts
+contract: file({ value: "fixtures/contract.pdf" }),
+avatar: file({ value: new URL("./fixtures/avatar.png", import.meta.url) }),
+photos: file().multiple().value([makeFile("image"), "fixtures/beach.jpg"]),
+```
+
+Without a value, the valid value is a small, real file of an accepted type (one or two for multiple files). Each
+constraint is a case: a file of another type, one byte over the size, one file too many.
+
+<Warning>
+  Browsers do not enforce `accept` when a test sets the files, so the "file of another type" case
+  passes only when the app checks the type itself, as it must for a user who drags any file in.
+</Warning>
+
+## Forms in dialogs
+
+A form behind a button, such as an "Add" button that opens a dialog, says what to click. The form is
+then the dialog (or the `scope` you give):
+
+```ts
+export const staffAddForm = formSpec({
+  url: "/app/staff",
+  open: { name: "Add staff" }, // or open: { locate: … }
+  resource: staff,
+  fields: { name: text(), email: email(), roleId: select({ label: "Role" }), password: password() },
+  submit: { name: "Save" },
+});
+
+// An edit form opened from a data table's row: each case creates the record through the API, finds
+// its row by the record's email (searching for it when it is on another page), and clicks Edit there.
+export const staffEditForm = formSpec({
+  url: "/app/staff",
+  open: { name: "Edit", row: "email" },
+  resource: staff,
+  fields: { name: text(), email: email(), roleId: select({ label: "Role" }) },
+  submit: { name: "Save" },
+});
+
+// The same, with Edit inside the row's "⋮" menu: the menu's button is clicked first, then its item.
+// open: { row: "email", menu: "Actions", name: "Edit" }
+```
+
+<Card title="How do I… forms" icon="circle-question-mark" href="/how-to/web">
+  Short answers to the questions this page raises.
+</Card>

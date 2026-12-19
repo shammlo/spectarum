@@ -1,0 +1,116 @@
+---
+title: "Joining a project with API tests"
+icon: "users"
+description: "Your team already tests its API with Spectarum and you add the web pages: what is already there, what you add, and what to ask."
+---
+
+This page is for a QA who joins a project where the API is **already described**: someone wrote
+the config and the resources, and API suites run. You add tests for the web app on top of it.
+Most of the work is done: a web test reuses the API's resources to make its records, sign in and
+take its rules, so you write only the pages' specs.
+
+New to Spectarum and starting from nothing? Start with [Getting started](/web/getting-started)
+instead.
+
+## What is already there
+
+| File                    | What it gives your web tests                                                     |
+| ----------------------- | -------------------------------------------------------------------------------- |
+| `spectarum.config.ts`   | Where the API is and how to sign in: how each test makes and deletes its records |
+| The resources           | What each page shows: its columns' data, what it searches and filters, its rules |
+| `access` in the config  | Users with exact permissions, for the "hides Delete without…" cases (if present) |
+| `playwright.config.ts`  | Present when the API tests run on Playwright; if they run on Vitest only, you add one |
+
+Open the resources' index file (often `resources.ts` or `resources/index.ts`): every resource a
+page can use is exported there.
+
+## What you add
+
+<Steps>
+  <Step title="Install the web packages and a browser">
+    ```bash
+    npm install --save-dev @spectarum/ui
+    npx playwright install chromium
+    ```
+    `@spectarum/core`, `@spectarum/data` and `@spectarum/playwright` are installed already when
+    the API tests run on Playwright. If they run on Vitest, add `@spectarum/playwright` and
+    `@playwright/test` too.
+  </Step>
+  <Step title="Give Playwright the web app's address">
+    The Playwright config already passes the Spectarum config with `spectarum({ config, resources })`.
+    Add a project for the web tests, with `baseURL` set to where the **web app** runs. It is often
+    not the API's address:
+
+    ```ts
+    export default defineConfig(spectarum({ config, resources }), {
+      projects: [
+        { name: "api", testDir: "./api" },
+        { name: "web", testDir: "./web", use: { baseURL: process.env.WEB_URL } },
+      ],
+    });
+    ```
+
+    The API tests keep running on their own with `--project=api`. See
+    [Playwright for the browser](/web/playwright-setup).
+  </Step>
+  <Step title="Sign the browser in">
+    Sign in to the app by hand, open the browser's developer tools, and find where it keeps the
+    session: a token in local or session storage, or a cookie. Then tell the suites:
+
+    ```ts web/sign-in.ts
+    import type { SuiteSignIn } from "@spectarum/playwright/forms";
+
+    export const signIn: SuiteSignIn = { storage: "sessionStorage", key: "spectarum-demo-token" };
+    ```
+
+    The token comes from the config's `auth`, so no test goes through the login page. See
+    [Signing in](/web/signing-in).
+  </Step>
+  <Step title="Describe a page, pointing at its resource">
+    A table spec names the resource behind it and each column by its header. Everything the
+    resource says the table can do (search, filters, sorting, pages) becomes a test:
+
+    ```ts
+    export const staffTable = tableSpec({
+      url: "/app/staff",
+      resource: staff,
+      row: "email",
+      columns: { name: "Name", email: "Email" },
+    });
+    ```
+
+    [Your first table and detail page](/web/first-table#describe-the-pages-and-sign-the-browser-in)
+    explains each key; [Forms and the API](/web/forms-and-the-api) does the same for a form.
+  </Step>
+  <Step title="Register it and run">
+    ```ts web/staff.spec.ts
+    register([tableSuite(staffTable, { signIn })]);
+    ```
+
+    ```bash
+    npx playwright test --project=web
+    ```
+  </Step>
+</Steps>
+
+<Warning>
+  A resource whose `table` names a `permission` always gets the case "refuses a user without" it,
+  and that case needs `access` in the config. If the project has none, it fails with "Permission
+  tests need `access` in the config": ask whoever wrote the config, or see
+  [Permissions](/guides/permissions#fixed-accounts-instead) for fixed accounts.
+</Warning>
+
+## What to ask the team
+
+- **Which platform** in the config the web app talks to, when the config has several.
+- **Where the web app runs** in each environment: the `baseURL` above.
+- **Where the app keeps its session**, if you can't find it in the developer tools.
+- **Whether `access` is set up**, and which permissions each page needs.
+- **Which records are safe to touch**: tests make and delete their own, but a shared environment
+  may have rules.
+
+## See it whole
+
+The demo project has an API and a web app tested together. [One page, API and web](/api-and-web)
+puts the staff page's API tests next to its web tests; [A whole page: staff](/web/example) is the
+complete web side.

@@ -1,0 +1,136 @@
+---
+title: "How Spectarum works"
+icon: "layers"
+description: "The layers, the pieces in each, and what happens when a test runs."
+---
+
+Spectarum separates three questions that a hand-written test mixes together: **where is the API**,
+**what does it have**, and **what should be tested**. Each has its own file, and each layer builds
+on the one before it.
+
+## The layers
+
+<Frame caption="Each layer builds on the one before it">
+  <img className="diagram block dark:hidden" src="/assets/diagrams/layers.svg" alt="Config, then resources, then suites, then the test plan, then the runner" />
+  <img className="diagram hidden dark:block" src="/assets/diagrams/layers-dark.svg" alt="Config, then resources, then suites, then the test plan, then the runner" />
+</Frame>
+
+### 1. Config: where the API is
+
+One file, `spectarum.config.ts`, lists your **platforms**. A platform is one API you test, under a
+name you choose: its address (`baseUrl`), a `prefix` added to every path, how to log in (`auth`),
+and how its responses are shaped. Values come from environment variables, so the same tests run
+against your machine, staging or CI.
+
+The config also holds what applies to the whole project: how to make test data (`data`), how to
+make users with given permissions (`access`), and which hosts tests may reach (`allowedHosts`).
+
+See [Configuration](/guides/configuration).
+
+### 2. Resources: what the API has
+
+A **resource** is one kind of record the API manages at one address, such as categories at
+`/categories`. Its description lists:
+
+- its **operations**: what the API lets you do with it, one key each: `create`, `retrieve`,
+  `update`, `patch`, `delete`, `table` (the main list, with search and pages) and `list` (a lighter
+  list);
+- for each operation, what it **accepts** (`body`) and **answers** (`response`), as schemas;
+- what it **needs**: the records it depends on (`dependsOn`), and the permission each operation
+  requires (`permission`).
+
+A resource says what is true of the API, not what to test. Everything else is generated from it.
+Endpoints beyond create, read, update and delete (publish, refund, change a password) are
+**actions**, declared next to the resource with `defineAction`.
+
+See [Resources](/guides/resources).
+
+### 3. Suites: what to test
+
+A **suite** takes a resource and says which tests to generate: `crudSuite(products, { … })`. With
+no options, every operation gets its tests. Options turn parts off, add your own cases, or change
+what one test does. A suite never repeats what the resource says.
+
+See [CRUD suites](/guides/suites).
+
+### 4. The test plan
+
+A suite produces a **test plan**: a tree of suites and test cases, as plain data. Building it sends
+no requests and needs no runner. That is why the same suite files run on Playwright and Vitest, and
+why every case has a stable id, the same on every machine.
+
+See [Test plans](/guides/test-plans).
+
+### 5. Runners: running and reporting
+
+A **runner** is the tool that runs tests: Playwright or Vitest. `register(suites)` turns each suite
+into a `describe` and each case into a test. You keep the runner's own features: filtering, retries,
+parallel workers, reports, CI integration.
+
+See [Playwright](/runners/playwright) and [Vitest](/runners/vitest).
+
+## What happens when a test runs
+
+Every generated test, and every test you write with Spectarum's helpers, goes through the same
+steps:
+
+<Frame caption="What happens when one test runs">
+  <img className="diagram block dark:hidden" src="/assets/diagrams/test-run.svg" alt="A test asks Spectarum for a product; Spectarum builds the payload, creates the category and the product, checks the answer, and deletes both after the test" />
+  <img className="diagram hidden dark:block" src="/assets/diagrams/test-run-dark.svg" alt="A test asks Spectarum for a product; Spectarum builds the payload, creates the category and the product, checks the answer, and deletes both after the test" />
+</Frame>
+
+1. **Data.** A valid payload is built from the resource's schema, with values no other test uses.
+2. **Dependencies.** Records it needs are created first (or picked from existing ones, if you say
+   so).
+3. **The request**, signed in, with every secret masked in what is logged.
+4. **Checks.** The response is checked against the resource's schema, then by the test.
+5. **Cleanup.** Every record the test made is deleted, newest first, whether the test passed or
+   not. What could not be deleted is reported.
+
+Each worker of a parallel run has its own **session**: its sign-in, its records, its cleanup. That
+is why tests can run fully in parallel without stepping on each other.
+
+## The packages
+
+| Package                 | What it holds                                                                                  |
+| ----------------------- | ---------------------------------------------------------------------------------------------- |
+| `@spectarum/core`       | Config, resources, suites and plans, the HTTP client, sign-in, assertions, sessions and cleanup |
+| `@spectarum/data`       | Test data generated from schemas; used on its own once installed                               |
+| `@spectarum/playwright` | Runs plans on Playwright; drives forms, tables and detail pages in the browser                 |
+| `@spectarum/vitest`     | Runs plans on Vitest                                                                           |
+| `@spectarum/ui`         | Describes web forms, tables and detail pages as specs, with no browser code                    |
+
+You install core, a runner, and the others only if you use them.
+
+## Web pages
+
+Web testing follows the same idea. A **spec** describes a page: a form's fields and their rules
+(`formSpec`), a data table's columns (`tableSpec`), a detail page's values (`detailSpec`). A suite
+turns the spec into tests (`formSuite`, `tableSuite`, `detailSuite`), which run in Playwright. A
+spec can point at a resource, so the page is held to what the API promises, and every record a
+form creates is cleaned up like an API test's.
+
+The web tests reuse the API's resources and config, so for an app on top of your API, describe
+the API first. See [Forms](/web/forms) and
+[Data tables and detail pages](/web/tables-and-detail-pages), or start with
+[Your first table and detail page](/web/first-table).
+
+## Words you'll meet
+
+| Word         | Meaning                                                                                  |
+| ------------ | ---------------------------------------------------------------------------------------- |
+| [<Tooltip headline="Platform" tip="One API you test, named in the config's platforms: its address, its prefix and how to sign in to it.">Platform</Tooltip>](/glossary#platform) | One API you test, named in the config                                                    |
+| [<Tooltip headline="Resource" tip="One kind of record your API manages at one address, such as products at /products, described once with defineResource.">Resource</Tooltip>](/glossary#resource) | One kind of record the API manages at one address                                        |
+| [<Tooltip headline="Operation" tip="One thing the API lets you do with a resource: create, retrieve, update, patch, delete, table (the data table) or list (a lighter list).">Operation</Tooltip>](/glossary#operation) | One thing the API lets you do with a resource: create, retrieve, update, patch, delete, table, list |
+| [<Tooltip headline="Action" tip="An endpoint beyond the operations, such as publish, pay or refund, described with defineAction next to its resource, with how to prove it worked.">Action</Tooltip>](/glossary#action) | An endpoint beyond those, such as publish or refund                                      |
+| [<Tooltip headline="Schema" tip="A description of what a request accepts or a response holds, written with Zod (zod from @spectarum/data/zod) or another library with Standard Schema.">Schema</Tooltip>](/glossary#schema) | A description of what a request or response looks like, written with Zod                 |
+| [<Tooltip headline="Suite" tip="Which tests to generate. crudSuite turns a resource into tests of its operations; on the web, formSuite, tableSuite and detailSuite turn a spec into tests.">Suite</Tooltip>](/glossary#suite) | Which tests to generate for a resource                                                   |
+| [<Tooltip headline="Case" tip="One generated test, such as “rejects name of 151 characters”.">Case</Tooltip>](/glossary#case) | One generated test                                                                       |
+| [<Tooltip headline="Invalid case" tip="A request with one thing wrong, which the API must refuse: a missing field, a value too long, a duplicate.">Invalid case</Tooltip>](/glossary#invalid-case) | A request with one thing wrong, which the API must refuse                                |
+| [<Tooltip headline="Dependency" tip="A record another one needs first, such as the category of a product, stated with dependsOn.">Dependency</Tooltip>](/glossary#dependency) | A record another one needs, such as the category of a product                            |
+| [<Tooltip headline="Session" tip="One worker's sign-in, the records its tests made, and their cleanup.">Session</Tooltip>](/glossary#session) | One worker's sign-in, records and cleanup                                                |
+| [<Tooltip headline="Spec" tip="A description of one web page, as plain data: a form's fields and rules (formSpec), a data table's columns (tableSpec), or a record's values (detailSpec).">Spec</Tooltip>](/glossary#spec) | A description of a web page: a form, a table, a detail page                              |
+
+The [Glossary](/glossary) has these and the rest, each with where to read more. Each guide
+explains its words in depth; once you know them, the [Cheat sheet](/cheat-sheet) puts every option on
+one page.

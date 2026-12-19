@@ -1,0 +1,22 @@
+# @spectarum/playwright
+
+## 0.1.0
+
+### Minor Changes
+
+- First release. Runs Spectarum suites on Playwright Test and gives hand-written tests the same
+  fixtures. Every request shows in the trace viewer, and a failed test names the seed to replay it
+  and any record it left behind. Fills and checks forms from `@spectarum/ui` specs, with a suite per
+  form, and tests data table and detail pages with `tableSuite` and `detailSuite`: search, filters,
+  sorting, pages, row actions with a confirm dialog, and what each permission shows or hides. An edit
+  form opens from its row's actions menu when the spec names it (`open.menu`). Browser
+  validation errors are checked by validity state, so tests pass in any browser language. A number
+  input that refuses an invalid value as it is typed passes that case, saying what it holds. Runners wait for a spec's `ready` element after opening its page, or for the refusal when the user is refused. The browser's `baseURL` is checked against `allowedHosts`. Table and detail suites take `beforeOpen` and `afterLoad` hooks, form suites `afterLoad`, and every suite `serial`. Form, table and detail suites can add an accessibility case with axe (`a11y`). API calls go through `nodeTransport()`, so a platform's `tls` and `proxy` apply. `latency: true` prints p50 and p95 response times per operation when the run ends, and `requestLog` sets how much of each body the request log shows (`maxBody`) and attaches it as a masked HAR file (`har: true`). Form, table and detail suites take `browser` and a `matrix` of browsers (mobile, RTL and others), a fixed `clock` and request `mock`s. Form suites add server error, unsaved changes, keyboard and visual snapshot cases; table suites add column toggle, CSV export, bulk delete, row count and kept search cases; `signInSuite` signs in through the real login page, with credentials masked. Generated test data is on by default: with `@spectarum/data` installed, payloads are built from each resource's schema without `data` in the config. `.env` files next to the config are read before tests start (`envFiles: false` skips them). Component libraries that keep a hidden native input beside each control (Base UI, shadcn/ui) work as they are: the visible control is clicked, the hidden input's validity is read, an error shown as an unlinked `role="alert"` in the field is found, an option without a value is picked by `{ value }` matching its label, and a list that stays open after a choice is closed with Escape.
+  A multiselect fills a group of checkboxes. A combobox that searches as you type gets the option's label typed, and an option that shows more after its label is picked when it is the only one that starts with it. A label that names a control and the element around it fills the control. `optionLabel` may return a pattern. Form suites fill nested properties and run forms bound to an action on a record each case makes. Table suites add a case per range filter, find a row by its row column's whole text, reload a page with no search box to find a new record, keep both rows ticked in bulk delete, wait for a debounced search before reloading, and sort prices and percentages as numbers. The accessibility case waits for the page's animations to finish.
+
+### Patch Changes
+
+- Updated dependencies
+  - @spectarum/core@0.1.0
+  - @spectarum/data@0.1.0
+  - @spectarum/ui@0.1.0

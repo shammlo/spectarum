@@ -1,0 +1,147 @@
+---
+title: "Resources"
+icon: "box"
+description: "Describe an API resource once, one key per operation, and get a typed client."
+---
+
+## What a resource is
+
+A **resource** is one kind of record your API manages, at one address: categories at
+`/categories`, orders at `/orders`. You describe each resource once, in its own file, and that
+description is what Spectarum builds on: the typed client tests call, the test data, and every
+generated test.
+
+A description says what the API **has**, never what to test. It is made of three kinds of key.
+
+### Where it lives
+
+| Key        | What it is                                                                                         |
+| ---------- | -------------------------------------------------------------------------------------------------- |
+| `platform` | Which API it is on: a name from the config's `platforms`                                           |
+| `path`     | Where the collection lives, after the platform's `baseUrl` and `prefix`: `/products`. A nested one names its parent: `/orders/:orderId/items` |
+| `idField`  | The field that holds a record's id, when it isn't `id`: `"uuid"`, `"slug"`                         |
+
+### What you can do with it: the operations
+
+One key per operation the API has. A key you leave out means the API can't do it: there is no
+method for it on the client, and no test for it in a [<Tooltip headline="Suite" tip="Which tests to generate. crudSuite turns a resource into tests of its operations; on the web, formSuite, tableSuite and detailSuite turn a spec into tests.">suite</Tooltip>](/glossary#suite).
+
+| Key        | Request by default    | What it is                                                                    |
+| ---------- | --------------------- | ----------------------------------------------------------------------------- |
+| `create`   | `POST /products`      | Make a new record                                                             |
+| `retrieve` | `GET /products/:id`   | Read one record by its id                                                     |
+| `update`   | `PUT /products/:id`   | Replace a record; sends what `create` accepts unless it says otherwise        |
+| `patch`    | `PATCH /products/:id` | Change some fields; sends part of what `update` accepts                        |
+| `delete`   | `DELETE /products/:id`| Remove a record                                                               |
+| `table`    | `GET /products`       | The main data table: its rows, and what it can search, filter, sort and page |
+| `list`     | `GET /products/list`  | A lighter list other pages load, such as the options of a dropdown            |
+
+Each is `true` ("it exists, with the defaults") or an object that says more. The keys an
+operation takes:
+
+| Key          | What it is                                                                          |
+| ------------ | ----------------------------------------------------------------------------------- |
+| `body`       | What the request accepts, as a schema. Test data and invalid cases come from it     |
+| `response`   | What a successful answer looks like, as a schema. Every answer is checked against it |
+| `endpoint`   | The method and path, when the API doesn't follow the defaults: `"POST /create/"`    |
+| `permission` | What a user needs to call it, for permission tests: `"products.add"`                |
+| `dependsOn`  | What this operation needs besides the resource's own                                |
+| `invalid`    | Requests it must refuse, besides those its `body` implies                           |
+| `negative`   | Which invalid cases to generate from `body`, or `false` for none                   |
+
+`response` defaults to `retrieve`'s, then `create`'s, so one schema usually covers them all.
+
+### What it needs
+
+| Key         | What it is                                                                                  |
+| ----------- | ------------------------------------------------------------------------------------------- |
+| `dependsOn` | Records it needs first: `{ categoryId: categories }` makes a category for every product     |
+| `sample`    | One valid payload, for what a schema can't describe: `({ unique }) => ({ status: "draft" })` |
+| `cleanup`   | How to remove a test's record when `DELETE` isn't the way: archive it, or `false` to keep it |
+| `strict`    | Fail any answer with a field its schema doesn't describe, such as a leaked password hash    |
+
+The rest of this page shows them in use. [Test data](/guides/test-data) covers `dependsOn` and
+`sample` in depth.
+
+## In use
+
+A resource with a data table, a read, a create, an update and a delete, an action beyond them, and
+the typed client a test calls:
+
+```ts
+import { createClient, defineAction, defineResource, resolveConfig } from "@spectarum/core";
+import { Product, ProductCreate } from "./products.schema.ts"; // your schemas
+import config from "./spectarum.config.ts";
+
+export const products = defineResource({
+  platform: "admin",
+  path: "/products",
+  table: { permission: "products.view" },
+  retrieve: { response: Product }, // any Standard Schema: Zod, Valibot, ArkType…
+  create: { body: ProductCreate, permission: ["products.add", "categories.view"] },
+  update: { permission: "products.change" }, // sends what create accepts
+  delete: { permission: "products.delete" },
+});
+
+// products.actions.ts: anything beyond CRUD, with how to test it (see "Actions" below)
+export const publish = defineAction(products, "publish", {
+  endpoint: "POST /:id/publish",
+  response: Product,
+  permission: "products.change",
+});
+
+// resolveConfig reads the config's env() values and checks the config.
+const api = createClient(resolveConfig(config), { products });
+
+const created = await api.products.create({ name: "Arc lamp", sku: "ARC-001" }, { expect: 201 });
+created.body.id; // typed from `Product`
+await api.call(publish, { id: created.body.id }); // `id` is required by the path
+await api.products.table({ query: { search: "ARC" } }); // one page of the data table
+```
+
+- Methods return the full response (status, body, `error`), so the same client serves positive and
+  negative tests. Pass `{ expect: 201 }` to throw on anything else.
+- `api.orders.update` is a type error when orders have no `update`.
+- Each operation's `response` (defaulting to `retrieve`'s, then `create`'s) checks every successful
+  body. `SchemaValidationError` lists every mismatch and, for a missing field, the keys the body has
+  and the likely match in another casing (`did you mean "imageUrl"?`). Turn it off with
+  `createClient(config, resources, { validate: false })`.
+- `update` sends `create`'s body unless it states its own; `patch` sends `update`'s, partially.
+- Nested resources take their parent ids through `scope`: `api.orderItems.scope({ orderId }).list()`.
+- `api.products.idOf(response)` finds a created record's id in the body, `data.id`, or the
+  `x-content-id` / `location` headers.
+- Resources on the same [<Tooltip headline="Platform" tip="One API you test, named in the config's platforms: its address, its prefix and how to sign in to it.">platform</Tooltip>](/glossary#platform) share one HTTP client, so a login happens once per worker.
+- The table is the collection, `GET /products`, and the list is `GET /products/list`. A list
+  elsewhere says where: `list: { endpoint: "GET /all", response: StaffOption }`, or
+  `list: { endpoint: "GET /" }` when the collection itself is the only list. The two at the same
+  request is an error that says so. A list can state search, filters and pages as a table does
+  (`list: { search, pagination }`), and they are tested the same way.
+
+## APIs that are not plain REST
+
+| Your API                                                      | How you describe it                                                                |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `GET/POST /products`, `GET/PUT/PATCH/DELETE /products/:id`    | `path: "/products"` and the operations it has                                      |
+| Create at `POST /products/create/`, edit at `POST /:id/edit/` | `create: { endpoint: "POST /create/" }`, `update: { endpoint: "POST /:id/edit/" }` |
+| The id is a `uuid` or `slug`                                  | `idField: "uuid"`                                                                  |
+| `POST /products/:id/publish`                                  | `defineAction(products, "publish", { endpoint: "POST /:id/publish" })`             |
+| Children: `/orders/:orderId/items`                            | `path: "/orders/:orderId/items"`, `dependsOn: { orderId: orders }`                 |
+| Lists come as `{ results: [...] }`                            | `list: { items: "results" }`, or once per platform with `response.unwrap`          |
+| Records are archived, not deleted                             | ``cleanup: ({ id, http }) => http.post(`/products/${id}/archive`)``                |
+| Removing one takes an action first (refund, then delete)      | `cleanup: async ({ id, call, http }) => { await call("refund", { id }); … }`       |
+| Records cannot be removed at all, and that is fine            | `cleanup: false` (reported as kept, not left behind)                               |
+| Writes accept only multipart/form-data                        | `multipart: true`                                                                  |
+
+`endpoint` paths are relative to `path`; `"/"` is the collection itself. Paths for `retrieve`,
+`update`, `patch` and `delete` must contain `:id`. Mistakes fail when the resource is defined, with
+the fix; so do the keys of earlier versions (`schemas`, `permissions`, `endpoints`, `actions`), each
+saying where it moved. `cleanup` replaces `DELETE` when removing a test's records; return the
+response to have its status judged like a delete. It gets `call` to send an action first, such as
+refunding a paid order; `call` returns the response whatever its status, so a step that does not
+apply (refunding an order never paid) does not stop the cleanup.
+
+**Reference:** [`defineResource`](/reference/packages/core-resources#defineresource), [`defineAction`](/reference/packages/core-resources#defineaction), [`createClient`](/reference/packages/core-resources#createclient), [`ResourceDefinition`](/reference/packages/core-resources#resourcedefinition): every option and type, from the code.
+
+<Card title="How do I… write tests" icon="circle-question-mark" href="/how-to/write-tests">
+  Short answers to the questions this page raises.
+</Card>

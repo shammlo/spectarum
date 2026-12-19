@@ -1,0 +1,70 @@
+{
+  "name": "@spectarum/playwright",
+  "version": "0.1.0",
+  "description": "Run Spectarum suites on Playwright Test: generated tests, fixtures and traced requests.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./forms": {
+      "types": "./dist/forms/index.d.ts",
+      "default": "./dist/forms/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:e2e": "playwright test"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shammlo/spectarum.git",
+    "directory": "packages/playwright"
+  },
+  "homepage": "https://spectarum.shamlo.dev",
+  "bugs": "https://github.com/shammlo/spectarum/issues",
+  "keywords": [
+    "testing",
+    "api-testing",
+    "playwright",
+    "forms"
+  ],
+  "peerDependencies": {
+    "@axe-core/playwright": ">=4.8",
+    "@playwright/test": ">=1.45",
+    "@spectarum/core": "workspace:^",
+    "@spectarum/data": "workspace:^",
+    "@spectarum/ui": "workspace:^"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "1.65.2",
+    "@spectarum/core": "workspace:*",
+    "@spectarum/data": "workspace:*",
+    "@spectarum/ui": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@axe-core/playwright": {
+      "optional": true
+    },
+    "@spectarum/data": {
+      "optional": true
+    },
+    "@spectarum/ui": {
+      "optional": true
+    }
+  }
+}

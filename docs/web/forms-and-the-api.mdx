@@ -1,0 +1,175 @@
+---
+title: "Forms and the API"
+icon: "arrow-left-right"
+description: "Forms that save records: rules and values from the API resource, and every record they create deleted."
+---
+
+A form that saves a record, such as "New product", is also a test of your API: the page should
+refuse what the API refuses, and what it creates should be cleaned up. Point the [<Tooltip headline="Spec" tip="A description of one web page, as plain data: a form's fields and rules (formSpec), a data table's columns (tableSpec), or a record's values (detailSpec).">spec</Tooltip>](/glossary#spec) at the
+API's [resource](/guides/resources) with `resource`, and Spectarum connects the two.
+
+**Which forms need Spectarum's config.** A form bound to a [<Tooltip headline="Resource" tip="One kind of record your API manages at one address, such as products at /products, described once with defineResource.">resource</Tooltip>](/glossary#resource) uses your API, so it needs
+`spectarum({ config, resources })` in the Playwright config: see
+[Playwright for the browser](/web/playwright-setup#forms-that-use-your-api). A form without a
+`resource`, such as a sign-up form with its own validation, doesn't, and runs with a plain
+Playwright config.
+
+## The spec
+
+```ts
+import { formSpec, number, radio, select, text } from "@spectarum/ui";
+import { products } from "../resources/products.ts";
+
+const fields = {
+  name: text(),
+  sku: text({ label: "SKU" }),
+  price: number(),
+  stock: number({ label: "Stock (optional)" }),
+  category: select({ property: "categoryId", optionLabel: (category) => category.name }),
+  status: radio().options(["Draft", "Published"]),
+};
+
+export const productForm = formSpec({
+  url: "/app/products/new",
+  resource: products, // create's body: required, lengths, patterns, bounds
+  fields,
+  submit: { name: "Save" },
+});
+
+// The same fields editing a record: each case creates one through the API and opens it.
+export const productEditForm = formSpec({
+  url: "/app/products/:id/edit",
+  resource: products,
+  fields,
+  submit: { name: "Save changes" },
+});
+```
+
+`resource` is what the form saves. From it, each field takes what it doesn't say itself:
+
+- **Rules from the schema.** A field gets `required` when the body of the resource's `create`
+  requires the property and it is not nullable, and the schema's `minLength`, `maxLength` and
+  `pattern`, or `minimum`, `maximum` and `multipleOf` (whole numbers step by 1). What the field
+  says wins: `optional()`, or its own `maxLength(100)`. The form is held to the API's rules without
+  writing them twice.
+- **Property names.** A field's key is the property it sets, unless `property` says otherwise, as
+  `category` sets `categoryId` above. A dotted `property` reaches inside the body: see
+  [Nested properties](#nested-properties).
+- **[<Tooltip headline="Dependency" tip="A record another one needs first, such as the category of a product, stated with dependsOn.">Dependencies</Tooltip>](/glossary#dependency).** A field whose property is in the resource's `dependsOn` picks the record the
+  API made for it: by `optionLabel` (the option's text), or else by the record's id as the option's
+  value. `optionLabel` may return a pattern, `(product) => new RegExp(`^${product.name}`)`, for
+  options that show more than a name.
+- **Lists.** A list of plain values in the payload, such as a role's permissions, is a
+  multiselect's value.
+
+## Nested properties
+
+An order's body holds its lines and its address: `{ items: [{ productId, quantity }],
+shippingAddress: { city, postalCode } }`. A field fills one place in it with a dotted `property`:
+
+```ts
+const orderForm = formSpec({
+  url: "/app/orders/new",
+  resource: orders,
+  fields: {
+    product: select({
+      property: "items.0.productId",
+      resource: products,
+      optionLabel: (product) => product.name,
+    }),
+    quantity: number({ property: "items.0.quantity" }),
+    city: text({ property: "shippingAddress.city" }),
+  },
+  submit: { name: "Place order" },
+});
+```
+
+- `property` is a path into the create body. A number is a list's index: `items.0` is the first
+  line.
+- The field's rules come from the nested schema: `shippingAddress.city`'s `minLength` and
+  `maxLength`, and `required` when the address requires it.
+- Its value comes from the same place in the payload the case builds.
+- `resource` names the resource an id points to, here the product, when no `dependsOn` field
+  says so (the order's `dependsOn` is a function that makes the product). With `optionLabel`, the
+  case reads that record and picks its option by the label.
+
+## Forms that send an action
+
+A dialog that changes a password or assigns a role sends an action of the resource, not its
+create or update. Give the spec the action instead of a resource:
+
+```ts
+import { changePassword } from "../resources/staff.actions.ts";
+
+const changePasswordForm = formSpec({
+  url: "/app/staff/:id",
+  open: { name: "Change password" },
+  action: changePassword,
+  fields: { password: password({ label: "New password" }) },
+  submit: { name: "Change password" },
+  success: { text: /^Password changed/ },
+});
+```
+
+- `action` is a `defineAction` the resource has. A spec takes a `resource` or an `action`, not
+  both.
+- Each case makes the record the action works on, as the action's own tests do, and fills the
+  url's `:id` from it.
+- The fields' rules come from the action's `body`: `password` above is required, with the
+  schema's `minLength`.
+- The values come from the action's `sample`, or from a body generated from its schema.
+- The request that shows success is the action's endpoint: `POST /staff/:id/change-password`.
+
+## Running it
+
+```ts tests/forms.spec.ts
+import { register } from "@spectarum/playwright";
+import { formSuite, type SuiteSignIn } from "@spectarum/playwright/forms";
+import { productEditForm, productForm } from "../forms/products.form.ts";
+
+/** Where the app keeps its token: the browser starts signed in, no login page. */
+const signIn: SuiteSignIn = { storage: "sessionStorage", key: "token" };
+
+register([
+  formSuite(productForm, { signIn }),
+  formSuite(productEditForm, {
+    signIn,
+    // An edit page opens with a category chosen, and its list has no empty option.
+    skip: { "rejects missing category": "a product always has a category" },
+  }),
+]);
+```
+
+`signIn` starts the browser signed in through the API; see [Signing in](/web/signing-in). `skip`
+names a case to leave out, with the reason. Each case then runs against the API the form saves to:
+
+- **Values.** The case builds a payload through the API, as an API test would, and fills the form
+  with it: valid by the resource's schema, unique where the schema needs it. A dependency (the
+  category a product needs) is created first. Values come from the run's [<Tooltip headline="Seed" tip="The number a run's test data is made from. A failure prints it, and running again with SPECTARUM_SEED set to it makes the same data.">seed</Tooltip>](/glossary#seed) and the case, so a
+  replay with the same `SPECTARUM_SEED` fills the same values.
+- **Cleanup.** Every record the form creates is deleted when the case ends, also when the case
+  failed, or the form created it and then showed an error. Records nobody deletes show in the
+  run's leftover check.
+- **Edit forms.** A spec whose `url` has a parameter (`/app/products/:id/edit`) edits a record:
+  each case creates one through the API, opens the form for it, and expects a `PUT` or `PATCH` to
+  that record. The record is deleted with the case.
+- **Success.** Without a `success` on the spec, the form's request succeeding is the success.
+
+A failure lists what each field was filled with; a password field, or one named like a credential
+(`pin`, `apiKey`), shows `[redacted]`.
+
+Filling `null` into a radio group or combobox that opens with a choice, as on an edit form, is an
+error that says so: the page has no way back to nothing chosen, so the case would test nothing.
+
+## Forms in a dialog or a row
+
+A form in a dialog (`open: { name: "Add staff" }` on the spec) is opened by clicking that button
+after the page loads. An edit form opened from a row (`open: { name: "Edit", row: "email" }`) gets a
+record made through the API for each case; its row is found by that field's value, through the
+page's search box when the record is on another page. When Edit is an item of the row's actions
+menu, `menu` names the button that opens it: `open: { row: "email", menu: "Actions", name: "Edit" }`
+clicks that button in the row, then the menu item.
+
+<Card title="How do I… forms" icon="circle-question-mark" href="/how-to/web">
+  Short answers to the questions this page raises.
+</Card>

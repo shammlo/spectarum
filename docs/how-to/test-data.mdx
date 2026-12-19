@@ -1,0 +1,182 @@
+---
+title: "How do I… test data"
+sidebarTitle: "Test data"
+icon: "database"
+description: "Where each test's data comes from, and how to change it."
+---
+
+Every test sends a valid payload and works on records it made itself, then deletes them. These
+answers change where that data comes from.
+
+## Payloads
+
+### Where does a test's payload come from?
+
+From the [<Tooltip headline="Resource" tip="One kind of record your API manages at one address, such as products at /products, described once with defineResource.">resource</Tooltip>](/glossary#resource). With `@spectarum/data` installed, every payload is built from the resource's
+`create.body`, valid for its rules. Nothing to set up.
+
+Without it, or with `data: false` in the config, give the resource a `sample`: one valid payload.
+
+```ts
+defineResource({
+  platform: "admin",
+  path: "/categories",
+  sample: ({ unique }) => ({ name: unique("category") }),
+});
+```
+
+### How do I set a field the schema can't describe?
+
+Give that field in `sample`. It wins over the generated value, field by field, and the rest is
+still generated:
+
+```ts
+sample: () => ({ status: "draft" }),
+```
+
+The order is: generated, then `sample`, then `dependsOn`, then what a test passes. See
+[Generated data](/guides/generated-data).
+
+### How do I make a field unique, so parallel tests don't clash?
+
+Mark it in the schema. Values come from `unique()`, so no two tests or workers in a run make the
+same one:
+
+```ts
+sku: zod.string({ unique: true }).regex(/^[A-Z0-9-]{3,32}$/),
+```
+
+In a `sample`, call `unique("label")` yourself. A unique field also gets a "rejects duplicate"
+test for free.
+
+### How do I make values look real?
+
+A faker [<Tooltip headline="Hint" tip="An option on a schema's field that says how to make its value: faker, unique, static, password, phone, file.">hint</Tooltip>](/glossary#hint) on the field (install `@faker-js/faker`):
+
+```ts
+name: zod.string({ faker: "commerce.productName" }).min(2).max(150),
+```
+
+`zod` comes from `@spectarum/data/zod`: Zod, with hints in its constructors, typed, so the editor
+suggests faker's names. `static: "EUR"` always sends that value. With plain Zod, write the same in
+`.meta({ faker: … })`.
+
+### How do I send a password or phone number the API accepts?
+
+Mark the field with the rules it has. The value meets them, and the rules give [<Tooltip headline="Invalid case" tip="A request with one thing wrong, which the API must refuse: a missing field, a value too long, a duplicate.">invalid cases</Tooltip>](/glossary#invalid-case) too.
+See [Passwords](/guides/generated-data#passwords) and
+[Phone numbers](/guides/generated-data#phone-numbers).
+
+### How do I get the same data again after a failure?
+
+A failed test prints its [<Tooltip headline="Seed" tip="The number a run's test data is made from. A failure prints it, and running again with SPECTARUM_SEED set to it makes the same data.">seed</Tooltip>](/glossary#seed): `Replay with SPECTARUM_SEED=81723`. Run again with that variable
+set, and it generates the same values and picks the same records.
+
+## Related records
+
+### How do I create the records a resource needs first?
+
+`dependsOn` maps a field to the resource that fills it. A category is created for every product,
+its id sent as `categoryId`, and both are deleted after the test:
+
+```ts
+defineResource({
+  platform: "admin",
+  path: "/products",
+  dependsOn: { categoryId: categories },
+  create: { body: ProductCreate },
+});
+```
+
+[<Tooltip headline="Dependency" tip="A record another one needs first, such as the category of a product, stated with dependsOn.">Dependencies</Tooltip>](/glossary#dependency) of dependencies are created first.
+
+### How do I use a record that already exists instead?
+
+`existing()` picks one the API already has. It never picks one another test made:
+
+```ts
+dependsOn: {
+  categoryId: categories.existing(),
+  roleId: roles.existing({ where: { name: "Viewer" } }),
+  warehouseId: warehouses.existing({ orCreate: true }), // create one when none matches
+},
+```
+
+Picks are random but seeded, so a failure can be replayed. To make every plain dependency on a
+[<Tooltip headline="Platform" tip="One API you test, named in the config's platforms: its address, its prefix and how to sign in to it.">platform</Tooltip>](/glossary#platform) pick first, set `dependencies: "existing-or-create"` on the platform. See
+[Existing records](/guides/test-data#using-records-that-already-exist).
+
+### How do I share one record between a worker's tests?
+
+`shared()` creates one per worker and deletes it when the worker ends. Use it only for records
+tests read and never change:
+
+```ts
+dependsOn: { categoryId: categories.shared() },
+```
+
+### How do I prepare a record a map can't describe?
+
+Make `dependsOn` a function. It creates what it needs and returns the fields to set; everything it
+creates is cleaned up with the test:
+
+```ts
+dependsOn: async ({ create, http }) => {
+  const product = await create(products);
+  await http("admin").post(`/products/${product.id}/publish`);
+  return { items: [{ productId: product.id, quantity: 2 }] };
+},
+```
+
+### How do I fill a parent in the path, like `/orders/:orderId/items`?
+
+Name the path parameter in `dependsOn`. Each test gets its own parent:
+
+```ts
+defineResource({
+  platform: "admin",
+  path: "/orders/:orderId/items",
+  dependsOn: { orderId: orders },
+});
+```
+
+### How do I make one operation need something else?
+
+Put `dependsOn` on the operation. Its keys add to the resource's, the same key replaces it, and
+`false` drops one:
+
+```ts
+defineResource({
+  dependsOn: { roleId: roles.existing() },
+  update: {
+    dependsOn: { roleId: roles.existing({ where: { name: "Viewer" } }) },
+  },
+});
+```
+
+The `id` key chooses the record the operation works on. See
+[Each operation's own `dependsOn`](/guides/test-data#the-record-each-operation-works-on).
+
+## In your own tests
+
+### How do I create a record in a test?
+
+`create(resource, overrides?)`. Fields you pass win, and a dependency you pass is not created:
+
+```ts
+const product = await create(products, { price: 10 });
+const inCategory = await create(products, { categoryId: 3 }); // no category created
+```
+
+### How do I get a valid payload without sending it?
+
+`build` gives the payload `create` would send, dependencies created, so you can break it yourself:
+
+```ts
+const { body } = await build(products, { name: "" });
+```
+
+### How do I keep the records after a run, to look at them?
+
+`cleanup: false` in the config keeps everything tests create; each is reported as kept. On one
+resource, it keeps only that resource's records. See [Cleanup](/guides/cleanup).

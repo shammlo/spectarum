@@ -1,0 +1,156 @@
+---
+title: "@spectarum/vitest"
+sidebarTitle: "vitest"
+icon: "package"
+description: "Every export of @spectarum/vitest and @spectarum/vitest/config, from their doc comments."
+---
+
+{/* Written by scripts/api-docs.mjs from the doc comments in the code. Do not edit: run `pnpm api`. */}
+
+<Info>
+  Generated from the code's doc comments: every export, with its signature and types. To find an option and its default, start with [Options](/reference/options).
+</Info>
+
+The Vitest runner. See [Vitest](/runners/vitest).
+
+## `@spectarum/vitest`
+
+### Functions
+
+#### configure
+
+```ts
+function configure(options: SpectarumOptions): void;
+```
+
+Tells Spectarum your config and resources. Call it in the setup file that `spectarum()` adds to `vitest.config.ts`, so it runs in every worker before your tests.
+
+**Example**
+
+```ts spectarum.setup.ts
+import { configure } from "@spectarum/vitest";
+import * as resources from "./resources/index.js";
+import config from "./spectarum.config.js";
+
+configure({ config, resources });
+```
+
+#### register
+
+```ts
+function register(suites: Suites): void;
+```
+
+Declares every case of `suites` as a Vitest test: each suite becomes a `describe`, each case a `test`. Tags become Vitest tags (`vitest --tags-filter smoke`); `skip` and `only` work as in Vitest. Cases that need a browser (`needs: ["page"]`, such as form suites) are skipped: run them with `@spectarum/playwright`. Call it at the top level of a test file.
+
+**Example**
+
+```ts unit/api.test.ts
+import { register } from "@spectarum/vitest";
+import * as suites from "../suites/index.js";
+
+register(suites);
+```
+
+### Constants
+
+#### test
+
+```ts
+const test: TestAPI<SpectarumTestFixtures & SpectarumWorkerFixtures>
+```
+
+Vitest's `test` with Spectarum's fixtures: `api`, `create`, `build`, `existing`, `as`, `call`, `scope` and the file's `session`.
+
+**Example**
+
+```ts
+test("an order reserves stock", async ({ api, create }) => {
+  const product = await create(products, { stock: 5 });
+  await api.orders.create({ items: [{ productId: product.id, quantity: 2 }] }, { expect: 201 });
+});
+```
+
+### Interfaces
+
+#### SpectarumOptions
+
+What `configure()` takes.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `config` | [`SpectarumConfig`](/reference/packages/core-config#spectarumconfig) | Your `spectarum.config.ts` default export. Resolved once per worker. |
+| `envFiles?` | `boolean \| LoadEnvOptions` | Loads `.env` files into the environment before the config is read: `.env`, `.env.local`, then `.env.<SPECTARUM_ENV>` and `.env.<SPECTARUM_ENV>.local`, from the working directory. Variables already set (CI secrets, shell exports) win. `false` loads none; an object passes options to `loadEnv`, e.g. `{ cwd: "./config" }`. Defaults to `true`. |
+| `latency?` | `boolean` | Print p50, p95 and the slowest response time per operation (`products.create`) when the run ends. Workers save only operation names and milliseconds, in the run's private folder. Defaults to `false`. |
+| `resources` | `Resources` | Every resource, keyed by the name `api` uses: `import * as resources from "./resources"`. |
+| `strictCleanup?` | `boolean` | Fail a test whose cleanup left records behind. Defaults to `false`: it is annotated. |
+| `transport?` | [`Transport`](/reference/packages/core-http#transport) | Defaults to `nodeTransport()`: fetch, and Node's own HTTP for platforms with `tls` or `proxy`. Pass one built on an in-process app to test without a server. |
+| `validate?` | `boolean` | Validate response bodies against resource schemas. Defaults to `true`. |
+
+#### SpectarumTestFixtures
+
+The test-scoped fixtures `test` adds: the typed client and the helpers that make and clean up records.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `api` | `TestScope<RegisteredResources>["api"]` | Typed clients, one per resource: `api.products.list()`. |
+| `as` | `TestScope<RegisteredResources>["as"]` | Acts as another user, as an action's tests do: `as(["products.view"])` for exactly those permissions, `as("viewer")` for a persona, `as({ email, password })` to sign in. |
+| `build` | `TestScope<RegisteredResources>["build"]` | The payload `create` would send, with dependencies created. |
+| `call` | `TestScope<RegisteredResources>["call"]` | Calls an action: `call(publish, { id: product.id }, { expect: 200 })`. |
+| `create` | `TestScope<RegisteredResources>["create"]` | Creates a record and its dependencies, all deleted when the test ends. |
+| `existing` | `TestScope<RegisteredResources>["existing"]` | Picks a random existing record (seeded; never one a test created). |
+| `scope` | `TestScope<RegisteredResources>` | This test's scope: everything it creates is deleted when the test ends. |
+
+#### SpectarumWorkerFixtures
+
+The fixtures `test` adds once per test file: the session.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `session` | `Session<RegisteredResources>` | One per test file: its run context, shared records and provisioned users. |
+
+## `@spectarum/vitest/config`
+
+### Functions
+
+#### spectarum
+
+```ts
+function spectarum(setupFile: string, options?: SpectarumConfigOptions): SpectarumVitestConfig;
+```
+
+Adds Spectarum to `vitest.config.ts`: runs your setup file (which calls `configure()`) before every test file, declares your tags, and fixes the run id once so every worker shares it.
+
+**Example**
+
+```ts vitest.config.ts
+import { defineConfig } from "vitest/config";
+import { spectarum } from "@spectarum/vitest/config";
+
+export default defineConfig({
+ test: {
+ ...spectarum("./spectarum.setup.ts", { tags: ["smoke"] }),
+ include: ["unit/**/*.test.ts"],
+ },
+});
+```
+
+### Interfaces
+
+#### SpectarumConfigOptions
+
+What the config's `spectarum()` takes.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `tags?` | `readonly string[]` | Tags your suites use, so `vitest --tags-filter smoke` can select them. Vitest filters only on tags its config declares; undeclared ones are still allowed on tests. The tags generated cases carry (`happy`, `validation`, `list`, `access`) are always declared. |
+
+#### SpectarumVitestConfig
+
+What `spectarum()` adds to Vitest's `test` config.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `setupFiles` | `string[]` | Your setup file, run before every test file. |
+| `strictTags` | `false` | Tests may carry tags the config does not declare. |
+| `tags` | `{ name: string; }[]` | The declared tags: yours, and those generated cases carry. |

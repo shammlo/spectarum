@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>New category · Spectarum Store</title>
+    <link rel="stylesheet" href="/app/assets/app.css" />
+    <script type="module" src="/app/assets/categories.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>New category</h1>
+      <!-- data-spectarum-* hooks: errors are shown, not linked with ARIA. -->
+      <form id="category" novalidate data-spectarum-form="category">
+        <div class="field" data-name="name">
+          <label for="category-name">Category name</label>
+          <input id="category-name" name="name" data-spectarum-field="name" data-control />
+          <p class="error" id="name-error" data-spectarum-error="name" hidden></p>
+        </div>
+        <div class="field" data-name="description">
+          <label for="description">Description</label>
+          <textarea
+            id="description"
+            name="description"
+            rows="3"
+            data-spectarum-field="description"
+            data-control
+          ></textarea>
+          <p class="error" id="description-error" data-spectarum-error="description" hidden></p>
+        </div>
+        <div class="field" data-name="image">
+          <label for="image">Image (PNG, JPEG or WebP, up to 1 MB)</label>
+          <input
+            id="image"
+            name="image"
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            data-spectarum-field="image"
+            data-control
+          />
+          <p class="error" id="image-error" data-spectarum-error="image" hidden></p>
+        </div>
+        <p class="alert" role="alert" hidden></p>
+        <button type="submit" data-spectarum-submit>Create category</button>
+      </form>
+      <p id="result" role="status" data-spectarum-success></p>
+    </main>
+  </body>
+</html>

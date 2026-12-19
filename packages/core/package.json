@@ -1,0 +1,58 @@
+{
+  "name": "@spectarum/core",
+  "version": "0.1.0",
+  "description": "Runner-agnostic engine for declarative API and UI testing.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./node": {
+      "types": "./dist/node/index.d.ts",
+      "default": "./dist/node/index.js"
+    },
+    "./internal": {
+      "types": "./dist/internal.d.ts",
+      "default": "./dist/internal.js"
+    },
+    "./internal/node": {
+      "types": "./dist/internal-node.d.ts",
+      "default": "./dist/internal-node.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shammlo/spectarum.git",
+    "directory": "packages/core"
+  },
+  "homepage": "https://spectarum.shamlo.dev",
+  "bugs": "https://github.com/shammlo/spectarum/issues",
+  "keywords": [
+    "testing",
+    "api-testing",
+    "playwright",
+    "vitest",
+    "crud",
+    "contract-testing"
+  ],
+  "devDependencies": {
+    "@spectarum-examples/demo-api": "workspace:*",
+    "zod": "4.6.7"
+  }
+}

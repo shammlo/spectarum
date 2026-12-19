@@ -1,0 +1,28 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# test output
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+.spectarum/
+
+# env & secrets
+.env
+.env.*
+!.env.example
+
+# editors / OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+
+# Visual test baselines are per platform; only Linux (CI) is kept.
+packages/playwright/e2e/*-snapshots/*-darwin.png
+packages/playwright/e2e/*-snapshots/*-win32.png

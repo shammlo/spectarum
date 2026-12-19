@@ -1,0 +1,10 @@
+flowchart TB
+  subgraph test["The test"]
+    direction LR
+    c1["1. create category 3"] --> c2["2. create product 7"] --> run["the test's own steps"]
+  end
+  subgraph after["When it ends, passed or failed: newest first"]
+    direction LR
+    d1["3. delete product 7"] --> d2["4. delete category 3"]
+  end
+  test --> after

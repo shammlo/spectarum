@@ -1,0 +1,190 @@
+---
+title: "Test plans"
+icon: "clipboard-list"
+description: "What a suite really is: a plan of tests as plain data. Writing your own, tagging, running one at a time, and everything else a suite can check."
+---
+
+When you call `crudSuite`, nothing is sent to the API. It returns a **test plan**: a tree of [<Tooltip headline="Suite" tip="Which tests to generate. crudSuite turns a resource into tests of its operations; on the web, formSuite, tableSuite and detailSuite turn a spec into tests.">suites</Tooltip>](/glossary#suite)
+and test cases, as plain data. A runner such as Playwright or Vitest then turns each case into a
+test and runs it. This split is what lets the same suite files run on any runner, and gives every
+test a stable id.
+
+This page shows how to write plans by hand, how to tag and choose what runs, and the checks a suite
+can add beyond its CRUD tests.
+
+## Writing a plan by hand
+
+`suite(title, children, options?)` groups cases, and `testCase(title, fn, options?)` is one test:
+
+```ts
+import { suite, testCase } from "@spectarum/core";
+
+export default suite(
+  "Products",
+  [
+    suite("create", [
+      testCase("creates a valid record", async ({ create, api, assert, step }) => {
+        const product = await step("create", () => create(products, { price: 10 }));
+        const read = await api.products.retrieve(product.id);
+        assert.body(read, { price: 10, status: "draft" });
+      }),
+    ]),
+  ],
+  { tags: ["api"] },
+);
+```
+
+Each case gets its own **context**: the same helpers a test has, on a fresh scope whose records are
+deleted afterwards.
+
+| Name                 | What it is                                                                 |
+| -------------------- | -------------------------------------------------------------------------- |
+| `api`                | The typed client, one entry per resource                                   |
+| `create`, `build`    | Make a record (or just its payload) with its dependencies                  |
+| `call`               | Send an action                                                             |
+| `as`                 | Act as another user                                                        |
+| `http(platform)`     | Send any request to a platform                                             |
+| `client(resource, params?)` | The client of any resource, nested ones with their parameters     |
+| `cleanup(entry)`     | Register something to undo when the case ends                              |
+| `assert`             | Checks whose failures carry the case's title (`Products › create › …`)     |
+| `step(title, fn)`    | A named step, shown in the runner's report                                 |
+
+`build(resource, data, { dependsOn })` changes the [<Tooltip headline="Dependency" tip="A record another one needs first, such as the category of a product, stated with dependsOn.">dependencies</Tooltip>](/glossary#dependency) for one payload.
+
+To add hand-written cases to a generated suite, pass them in `cases`:
+`crudSuite(products, { cases: [testCase(…), suite(…)] })`. They run at the end.
+
+## Choosing what runs
+
+### Stable ids
+
+Every case has an id built from its titles, such as `products/create/creates-a-valid-record`: the
+same on every machine and every run. Sibling titles must differ, so ids never collide.
+
+### Tags, skip and only
+
+These work on suites and cases, and are inherited by everything below:
+
+```ts
+suite("Products", [...], { tags: ["smoke"] });
+testCase("…", fn, { skip: "API bug 123" }); // stays in the report, marked skipped
+testCase("…", fn, { only: true }); // runs alone while you debug it
+```
+
+### What each generated case proves
+
+Cases from `crudSuite` carry one of four tags:
+
+| Tag          | The case proves                                         |
+| ------------ | ------------------------------------------------------- |
+| `happy`      | an operation or action works: about one test each       |
+| `validation` | a request the API must refuse is refused                |
+| `list`       | search, filters, sorting or pages work                  |
+| `access`     | sign-in and permissions are enforced                    |
+
+So a pull request can run a quick pass, and the nightly job everything: `--grep @happy` on
+Playwright, `--tags-filter happy` on Vitest.
+
+### One case at a time
+
+Runners run tests in parallel. `serial: true` on a suite runs its cases one after another, in one
+worker, even under Playwright's `fullyParallel`. Use it for cases that share state the API keeps
+globally: settings, counters, statistics.
+
+```ts
+crudSuite(settings, { serial: true });
+```
+
+### Cases that need a browser
+
+`needs: ["page"]` marks cases that need a browser, such as form suites. The runner gives it in the
+case's `fixtures` (`fixtures.page` on Playwright); a runner that can't skips the case and says why.
+A case that never calls the API runs without a session, so form suites need no Spectarum config.
+
+### The browser a suite runs in
+
+`browser: { viewport, locale, timezone, colorScheme, mobile }` on a suite sets it for every case
+below. Playwright applies it; other runners ignore it. A bad value is an error that names it
+(`browser.timezone: must be an IANA time zone`). `browserMatrix(["mobile", "rtl"])` reads those
+presets from `BROWSER_PRESETS`.
+
+## Running a plan without a runner
+
+In a script, `runPlan` runs a plan on a session of your own:
+
+```ts
+const results = await runPlan(plan, createSession(config, resources), { tags: ["smoke"] });
+```
+
+Each result has a `status`, the `error`, the `steps` and the `cleanup` report. Cleanup always runs,
+even after a failure. A failure lists any existing records its dependencies picked, with the [<Tooltip headline="Seed" tip="The number a run's test data is made from. A failure prints it, and running again with SPECTARUM_SEED set to it makes the same data.">seed</Tooltip>](/glossary#seed)
+to replay them. `strictCleanup: true` also fails cases that leave records behind.
+
+## Everything else in a suite
+
+Beyond its CRUD tests, a suite or [<Tooltip headline="Resource" tip="One kind of record your API manages at one address, such as products at /products, described once with defineResource.">resource</Tooltip>](/glossary#resource) can check these. Each is off until you ask for it.
+
+### Strict schemas
+
+`strict: true` on the resource (or on one operation: `retrieve: { strict: true }`) fails a response
+with a field its schema doesn't describe, such as a password hash or an internal id, instead of
+letting it through:
+
+```
+passwordHash is not in the schema (strict)
+```
+
+A schema that allows extra fields (`zod.looseObject`) still allows them.
+
+### Response headers
+
+`responseHeaders` lists headers every successful response must have. Each is a value to equal, a
+pattern to match, `true` (present), `false` (absent) or a function:
+
+```ts
+defineResource({
+  responseHeaders: { "cache-control": /no-store/, "x-content-type-options": "nosniff", server: false },
+  create: { responseHeaders: { location: /^\/products\/\d+$/ } },
+});
+```
+
+A response that breaks one throws a `ResponseHeaderError` listing each problem, secrets masked.
+
+### Idempotency keys
+
+`create: { idempotency: true }` sends an `Idempotency-Key` header and adds "replays a create with
+the same Idempotency-Key": the same request twice makes one record.
+`idempotency: { header: "x-request-id", conflict: 422 }` names the header, and checks that the same
+key with another body is refused.
+
+### Soft deletes
+
+An API that keeps deleted records, marked as deleted: `delete: { soft: true }` checks that a
+deleted record leaves the table (or list) as well as answering 404.
+`soft: { includeDeleted: { include_deleted: true } }` also checks that the table still shows it when
+asked. Both look for it by its first `search` field.
+
+### CORS
+
+`cors: { origin: "https://admin.example.com" }` in a suite adds `allows <operation> from <origin>`
+for each operation: a browser's preflight (`OPTIONS`) must allow the origin, the method, and the
+headers the app sends (`authorization` and `content-type` unless `headers` says otherwise).
+`credentials: true` stops counting `*` as allowed, and `refuses: "https://evil.example"` checks
+that another origin is refused.
+
+### Nested resources
+
+Resources under a parent (`/orders/:orderId/notes`) work like any other. With
+`dependsOn: { orderId: orders }`, every case makes its own parent and fills the path. A record an
+`id` function returns fills the path from its own fields (`orderId`), else from `dependsOn`.
+
+### Unknown options
+
+An option a resource, operation, action or suite doesn't know is an error naming the nearest known
+one (`dependOn`: did you mean `dependsOn`?), since plain JavaScript, or a cast, would otherwise drop
+it without a word. Naming an operation the resource doesn't have is an error too, so a typo can't
+skip tests.
+
+<Card title="How do I… write tests" icon="circle-question-mark" href="/how-to/write-tests">
+  Short answers to the questions this page raises.
+</Card>

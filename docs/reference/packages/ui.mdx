@@ -1,0 +1,1189 @@
+---
+title: "@spectarum/ui"
+sidebarTitle: "ui"
+icon: "package"
+description: "Every export of @spectarum/ui: form, table and detail specs, field builders and their options."
+---
+
+{/* Written by scripts/api-docs.mjs from the doc comments in the code. Do not edit: run `pnpm api`. */}
+
+<Info>
+  Generated from the code's doc comments: every export, with its signature and types. To find an option and its default, start with [Web options](/web/options).
+</Info>
+
+Specs for forms, data tables and detail pages, and the field builders. See [Form specs](/web/forms) for how they fit together.
+
+Import from `@spectarum/ui`.
+
+## Functions
+
+### checkbox
+
+```ts
+const checkbox: (options?: FieldOptions) => ToggleField
+```
+
+A single checkbox; `required()` means it must be checked.
+
+### color
+
+```ts
+const color: (options?: FieldOptions) => ToggleField
+```
+
+A colour input: `"#3d3df5"`.
+
+### date
+
+```ts
+const date: (options?: FieldOptions) => DateField
+```
+
+A date: `"2024-01-31"`.
+
+### datetime
+
+```ts
+const datetime: (options?: FieldOptions) => DateField
+```
+
+A local date and time: `"2024-01-31T09:30"`.
+
+### detailSpec
+
+```ts
+function detailSpec(input: DetailSpecInput): DetailSpec;
+```
+
+A record's detail page: each value under its label (`dt`/`dd`, a table's `th`/`td`, an element labelled by it, or `data-spectarum-value`).
+
+**Example**
+
+```ts
+export const staffDetail = detailSpec({
+  url: "/app/staff/:id",
+  resource: staff,
+  values: { name: "Name", email: "Email", role: { label: "Role", text: (m) => m.role.name } },
+});
+```
+
+### email
+
+```ts
+const email: (options?: GeneratedOptions) => TextField
+```
+
+An email input; a malformed address is an invalid case.
+
+### errorStrategies
+
+```ts
+function errorStrategies(key: string, def: FieldDef): readonly ErrorStrategy[];
+```
+
+Where to read a field's error: its attribute, then ARIA, then native validity. `error` replaces them.
+
+### fieldStrategies
+
+```ts
+function fieldStrategies(key: string, def: FieldDef): readonly FieldStrategy[];
+```
+
+How to find a field: `data-spectarum-field`, then its label, then its role. `locate` replaces them.
+
+### file
+
+```ts
+const file: (options?: FieldOptions) => FileField
+```
+
+A file input; a valid value is a small generated file.
+
+### formCases
+
+```ts
+function formCases(spec: FormSpec, options?: CaseOptions): readonly FormCase[];
+```
+
+The cases a form implies: one valid submission, then one invalid case per constraint written on its fields. No constraint, no case: a field that accepts any text gets none. Titles match the API's negative cases, so a constraint reads the same in both: `rejects name of 151 characters`.
+
+Cases written by hand come last. One with an `error` must show it; one without must be accepted. A field shown only `when` another holds a value gets that value too.
+
+**Example**
+
+```ts
+formCases(signupForm).map((c) => c.title);
+// ["submits a valid form", "rejects missing email", "rejects email of "not-an-email"", …]
+
+formCases(productForm, {
+ cases: [{ title: "rejects a taken SKU", set: { sku: "TAKEN-1" }, error: { field: "sku", message: /taken/ } }],
+});
+```
+
+### formSpec
+
+```ts
+function formSpec(input: FormSpecInput): FormSpec;
+```
+
+A form: its fields, how it is submitted and how it shows success. Checked as it is made, so a mistake fails when the spec loads, not halfway through a test run.
+
+**Example**
+
+```ts
+export const signupForm = formSpec({
+ url: "/app/signup",
+ fields: {
+ email: email().required(),
+ plan: radio().options(["Free", "Team"]),
+ company: text().required().when({ field: "plan", is: "Team" }),
+ },
+ submit: { name: "Create account" },
+ success: { url: //app/welcome$/ },
+});
+```
+
+### multiselect
+
+```ts
+const multiselect: (options?: ChoiceOptions) => ChoiceField
+```
+
+A select that takes several options, native or a combobox that follows the WAI-ARIA pattern.
+
+### number
+
+```ts
+const number: (options?: GeneratedOptions) => NumberField
+```
+
+A number input.
+
+### password
+
+```ts
+const password: (options?: GeneratedOptions) => TextField
+```
+
+A password input; the value is masked in every message.
+
+### phone
+
+```ts
+const phone: (options?: PhoneOptions) => TextField
+```
+
+A phone number input (`type="tel"`).
+
+### radio
+
+```ts
+const radio: (options?: ChoiceOptions) => ChoiceField
+```
+
+A radio group, found by its legend or group label.
+
+### search
+
+```ts
+const search: (options?: GeneratedOptions) => TextField
+```
+
+A search input (`type="search"`).
+
+### select
+
+```ts
+const select: (options?: ChoiceOptions) => ChoiceField
+```
+
+A native select, or a combobox that follows the WAI-ARIA pattern; nested options by `path`.
+
+### submitStrategies
+
+```ts
+function submitStrategies(spec: FormSpec): readonly SubmitStrategy[];
+```
+
+How to find the submit control: the spec's `locate`, else a button by its `name`, else `data-spectarum-submit`, then the form's own. Empty when the spec submits by pressing a key.
+
+### tableSpec
+
+```ts
+function tableSpec(input: TableSpecInput): TableSpec;
+```
+
+A data table page: its columns, search box, filters, sort headers, pages, row actions and who may see what. What the table can do comes from the resource's `table`, so the page is tested against the same promises as the API.
+
+**Example**
+
+```ts
+export const staffTable = tableSpec({
+  url: "/app/staff",
+  resource: staff,
+  columns: { name: "Name", email: "Email", status: { label: "Status", text: (row) => capital(row.status) } },
+  filters: { status: select({ label: "Status" }), roleId: select({ label: "Role" }) },
+  detail: "/app/staff/:id",
+  delete: { success: { text: "Staff member deleted." } },
+  permissions: { "Add staff": "staff.add", Edit: "staff.change", Delete: "staff.delete" },
+});
+```
+
+### text
+
+```ts
+const text: (options?: GeneratedOptions) => TextField
+```
+
+A single-line text input.
+
+### textarea
+
+```ts
+const textarea: (options?: GeneratedOptions) => TextField
+```
+
+A multi-line text input.
+
+### time
+
+```ts
+const time: (options?: FieldOptions) => DateField
+```
+
+A time of day: `"09:30"`.
+
+### toggle
+
+```ts
+const toggle: (options?: FieldOptions) => ToggleField
+```
+
+A switch: `role="switch"`, native or custom.
+
+### url
+
+```ts
+const url: (options?: GeneratedOptions) => TextField
+```
+
+A URL input; a malformed URL is an invalid case.
+
+## Classes
+
+### FormSpecError
+
+A spec that cannot work, with every problem found listed by path.
+
+Extends `Error`.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `new (form, problems)` |  | Constructs a new instance of the `FormSpecError` class |
+| `name` | `` | Always `"FormSpecError"`. |
+| `problems` | `readonly string[]` | Every problem found, each naming its path: `fields.email: …`. |
+
+## Constants
+
+### ATTRIBUTES
+
+```ts
+const ATTRIBUTES: Readonly<{ field: "data-spectarum-field"; error: "data-spectarum-error"; submit: "data-spectarum-submit"; success: "data-spectarum-success"; }>
+```
+
+The attributes a page can add so tests find its parts without depending on labels or classes.
+
+### field
+
+```ts
+const field: Readonly<{ text: typeof text; email: typeof email; password: typeof password; url: typeof url; phone: typeof phone; search: typeof search; textarea: typeof textarea; number: typeof number; date: typeof date; time: typeof time; datetime: typeof datetime; select: typeof select; multiselect: typeof multiselect; radio: typeof radio; checkbox: typeof checkbox; toggle: typeof toggle; color: typeof color; file: typeof file; }>
+```
+
+Every field builder in one object, for specs that read better with a prefix: `field.text({ faker: "person.firstName" }).required()`. The same builders as the named exports.
+
+## Interfaces
+
+### BulkDef
+
+A bulk spec with its elements read into lists.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `action` | `readonly (Locate \| LocateFn)[]` | The button that acts on the selected rows. |
+| `confirm` | `DeleteDef["confirm"]` | The dialog that asks first, or `false` when the action deletes at once. |
+| `select?` | `readonly (Locate \| LocateFn)[]` | A row's checkbox. |
+
+### BulkSpec
+
+Selecting rows and deleting them with one button.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `action` | `string \| RegExp \| Where` | The button that acts on the selected rows: `"Delete selected"`. |
+| `confirm?` | `false \| { readonly within?: Where; readonly confirm?: string \| RegExp; readonly cancel?: string \| RegExp; }` | The dialog that asks first, and its button. Defaults to an alert dialog (or dialog) with a "Delete" button. `false`: the action deletes at once. |
+| `select?` | [`Where`](/reference/packages/ui#where) | A row's checkbox. Defaults to the checkbox in the row. |
+
+### CaseOptions
+
+Which cases `formCases` derives, and the cases written by hand to add.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `cases?` | `readonly CustomCase[]` | Cases written by hand, after the derived ones. |
+| `except?` | `readonly string[]` | No invalid cases for these fields. |
+| `fields?` | `readonly string[]` | Invalid cases only for these fields. |
+| `generated?` | `false` | `false` leaves out every derived case, valid and invalid: only the cases written by hand. |
+| `valid?` | `boolean` | Include the valid submission. Defaults to `true`. |
+
+### ChoiceField
+
+A select, multiselect or radio group, and where its options are.
+
+Extends `BaseField<ChoiceField, ChoiceOptions>`.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `exclude(options)` | [`ChoiceField`](/reference/packages/ui#choicefield) | Options never picked for a valid value: `["Admin"]`, `[/archived/i]`. |
+| `options(options)` | [`ChoiceField`](/reference/packages/ui#choicefield) | The options a valid value is picked from: a list, or a function that loads them (e.g. from the API). Without them, any option the page offers. |
+
+### ChoiceLocators
+
+Where a choice field's options are, for kits that do not follow the ARIA patterns.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `listbox?` | [`Where`](/reference/packages/ui#where) | The popup that holds the options. Defaults to the listbox the field controls. |
+| `open?` | [`Where`](/reference/packages/ui#where) | What to click to open the options. Defaults to the field itself. |
+| `option?` | `string` | One option inside the popup, as a CSS selector. Defaults to `role=option` (and `treeitem`, `menuitem`). |
+
+### ChoiceOptions
+
+Choice fields can say where their options are, for kits that do not follow ARIA.
+
+Extends [`FieldOptions`](/reference/packages/ui#fieldoptions), [`ChoiceLocators`](/reference/packages/ui#choicelocators).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `optionLabel?` | [`OptionLabel`](/reference/packages/ui#optionlabel) | For a field the spec's `resource` fills from a `dependsOn` record: the label of its option, `(category) => category.name`. Without it, the option is picked by the record's id. |
+| `resource?` | [`Resource`](/reference/packages/core-resources#resource) | The resource whose record the field's id names, for an id the spec's `resource` builds without a `dependsOn` field naming it (a nested `items.0.productId`, or a `dependsOn` function): with `optionLabel`, the record is read and its option picked by that label. |
+
+### ColumnDef
+
+A column (or a detail page's value), read from its spec.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `key` | `string` | The record field it shows. |
+| `label` | `string \| RegExp` | Its header, or its label on a detail page. |
+| `text?` | [`ShownAs`](/reference/packages/ui#shownas) | The text shown for the record, when it is not its value. |
+
+### Condition
+
+Shows the field only when another one holds a value: `{ field: "plan", is: "Team" }`.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `field` | `string` | The other field's key. |
+| `is` | `string \| number \| boolean` | The value the other field must hold: an option's label or value, `true` for checked. |
+
+### CustomCase
+
+A case written by hand: values on top of a valid fill, and what the form must do with them.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `error?` | `string \| { readonly field: string; readonly message?: string \| RegExp; }` | The field whose error must show, or the field and its message (a substring or a pattern). Without it, the form must accept the values. |
+| `set?` | `Readonly<Record<string, FieldValue>>` | Values on top of a valid fill. `null` leaves a field empty. |
+| `title` | `string` | The test's title. |
+
+### DateField
+
+A date, time or date-and-time field and its constraints.
+
+Extends `BaseField<DateField>`.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `max(value, message?)` | [`DateField`](/reference/packages/ui#datefield) | The latest value, in the same form as `min`; a later one is an invalid case. |
+| `min(value, message?)` | [`DateField`](/reference/packages/ui#datefield) | `"2024-01-31"` for dates, `"09:00"` for times, `"2024-01-31T09:00"` for both. |
+
+### DeleteDef
+
+A delete spec with its elements read into lists and its defaults filled.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `confirm` | `false \| { readonly within: readonly (Locate \| LocateFn)[]; readonly confirm: string \| RegExp; readonly cancel: string \| RegExp; }` | The dialog that asks first and its buttons, or `false` when Delete acts at once. |
+| `locate` | `readonly (Locate \| LocateFn)[]` | The Delete button in the row. |
+| `success?` | [`SuccessDef`](/reference/packages/ui#successdef) | How the page shows it worked, besides the row going away. |
+
+### DeleteSpec
+
+A row action that deletes its record, after a confirm dialog.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `confirm?` | `false \| { readonly within?: Where; readonly confirm?: string \| RegExp; readonly cancel?: string \| RegExp; }` | The dialog that asks first, and its buttons. Defaults to an alert dialog (or dialog) with a "Delete" button and a "Cancel" button. `false`: the row's button deletes at once. |
+| `locate?` | [`Where`](/reference/packages/ui#where) | The Delete button in the row, replacing the default one named "Delete". |
+| `name?` | `string \| RegExp` | The button in the row. Defaults to the button named "Delete". |
+| `success?` | [`SuccessSpec`](/reference/packages/ui#successspec) | How the page shows it worked, besides the row going away: a toast, a message. |
+
+### DeniedDef
+
+A denied spec with its element read into a list and its default filled.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `element` | `readonly (Locate \| LocateFn)[]` | An element that shows; `role="alert"` by default. |
+| `text?` | `string \| RegExp` | Text the page shows a refused user. |
+| `url?` | `string \| RegExp` | Where the page sends a refused user. |
+
+### DeniedSpec
+
+Signs that the page refused a user, e.g. without the permission to view it.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `element?` | [`Where`](/reference/packages/ui#where) | An element that shows. Defaults to `role="alert"`. |
+| `text?` | `string \| RegExp` | Text the page shows: `/do not have permission/i`. |
+| `url?` | `string \| RegExp` | Where the page sends the user: `/\/app\/login/`. |
+
+### DetailSpec
+
+A detail page as data: what `detailSuite` checks.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `denied` | [`DeniedDef`](/reference/packages/ui#denieddef) | How the page refuses a user without `viewPermission`. |
+| `kind` | `"spectarum.detail"` | Marks a detail spec. |
+| `name` | `string` | Names the page in test titles: "staff detail page". |
+| `ready?` | `readonly (Locate \| LocateFn)[]` | What shows once the page has loaded. |
+| `readyResponse?` | [`ResponseSpec`](/reference/packages/ui#responsespec) | A request the page sends as it loads, waited for. |
+| `resource` | [`Resource`](/reference/packages/core-resources#resource) | The resource the record is created through and read back from. |
+| `timeout?` | `number` | How long to wait for each value, in milliseconds. |
+| `url` | `string` | The page of one record, with `:id`. |
+| `values` | `readonly DetailValueDef[]` | The values to check, in order. |
+| `viewPermission` | `readonly string[]` | What a user needs to see the page: the resource's `retrieve` permission. |
+
+### DetailSpecInput
+
+What `detailSpec` takes: a record's detail page and the values it shows.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `denied?` | [`DeniedSpec`](/reference/packages/ui#deniedspec) | How the page refuses a user without `retrieve`'s permission. Defaults to `role="alert"`. |
+| `name?` | `string` | Names the page in test titles. Defaults to the resource's: "staff detail page". |
+| `ready?` | [`Where`](/reference/packages/ui#where) | What shows once the page has loaded, waited for (or the refusal, for a refused user) after opening it and before anything else: `"table tbody tr"`, `{ role: "heading", name: "Users" }`. For pages that render late. |
+| `readyResponse?` | `string \| ResponseSpec` | A request the page sends as it loads, waited for (any status) after opening it and before anything else: its path, `"/users"`, or `{ method: "GET", path: /\/users\?/ }`. With `ready`, both are waited for. |
+| `resource` | [`Resource`](/reference/packages/core-resources#resource) | The resource the record is created through, and read back from (`retrieve`). |
+| `timeout?` | `number` | How long to wait for each value, in milliseconds. |
+| `url` | `string` | The page of one record, with `:id`: `"/app/staff/:id"`. |
+| `values` | `Readonly<Record<string, string \| RegExp \| DetailValueSpec>>` | The values to check, by record field: `{ name: "Name", email: "Email" }`, or `{ role: { label: "Role", text: (member) => member.role.name } }`. A value shown without a label: `{ name: { locate: { role: "heading" } } }`. |
+
+### DetailValueDef
+
+A detail value with its `locate` read into a list.
+
+Extends [`ColumnDef`](/reference/packages/ui#columndef).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `locate?` | `readonly (Locate \| LocateFn)[]` | Where the value is, as a list tried in order. |
+
+### DetailValueSpec
+
+A detail page's value: under its label, or, when the page shows it without one (a heading, a card's title), where it is.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `label?` | `string \| RegExp` | The value's label (`dt`, `th`): `"Email"`. Leave it out when `locate` finds the value. |
+| `locate?` | [`Where`](/reference/packages/ui#where) | The element whose text is the value, for values shown without a label. |
+| `text?` | [`ShownAs`](/reference/packages/ui#shownas) | The text shown for the record, when it is not its value. |
+
+**Example**
+
+```ts
+{ name: { locate: { role: "heading" } }, code: { locate: "[data-qa=code]" }, email: "Email" }
+```
+
+### FieldDef
+
+A field as data. Built with `text()`, `select()` and the other builders.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `accept?` | `readonly string[]` | Media types a file field accepts: `["image/png", "image/jpeg"]`. |
+| `afterFill?` | [`FillHook`](/reference/packages/ui#fillhook) | Runs after the field is filled, e.g. to press Tab. |
+| `beforeFill?` | [`FillHook`](/reference/packages/ui#fillhook) | Runs before the field is filled, e.g. to wait for something. |
+| `cases` | [`CaseChoice`](/reference/packages/ui#casechoice) | Which of its constraints give invalid cases. |
+| `choice?` | [`ChoiceLocators`](/reference/packages/ui#choicelocators) | Where a choice field's options are, for kits that do not follow ARIA. |
+| `clear` | `boolean` | Clear the field before filling it. Defaults to `true`. |
+| `container?` | `string \| Locate` | The element around the field and its messages, where its error is looked for. |
+| `error?` | `readonly (Locate \| LocateFn)[]` | Where its error shows. When given, it replaces the standard rules. |
+| `exclude?` | `readonly (string \| RegExp)[]` | Options never picked for a valid value, e.g. `["Admin"]` or `[/archived/i]`. |
+| `faker?` | [`FakerPath`](/reference/packages/data#fakerpath) | A faker generator for the value, seeded: `"person.firstName"`. |
+| `fill?` | [`CustomFill`](/reference/packages/ui#customfill) | Fills a control the standard way cannot. |
+| `input?` | `"fill" \| "type"` | `"type"` presses each key, for masked inputs and fields that react to typing. Defaults to `"fill"`. |
+| `kind` | [`FieldKind`](/reference/packages/ui#fieldkind) | Which builder made it: `"text"`, `"select"`, `"file"`… |
+| `label?` | `string \| RegExp` | Its accessible name: the label text. Defaults to the field's key in words (`firstName` → "First name"). |
+| `locate?` | `readonly (Locate \| LocateFn)[]` | How to find it. When given, it replaces the standard rules. |
+| `max?` | `number \| string` | The largest value, in the same form as `min`; a larger one is an invalid case. |
+| `maxFiles?` | `number` | The most files a file field takes; one more is an invalid case. |
+| `maxLength?` | `number` | The most characters; one more is an invalid case. |
+| `maxSize?` | `number` | The largest file a file field takes, in bytes. |
+| `message?` | `string \| RegExp` | The error text for every constraint that does not set its own. |
+| `messages` | `Readonly<Partial<Record<Constraint, string \| RegExp>>>` | The error text each constraint should show. Without one, any error on the field will do. |
+| `min?` | `number \| string` | A number for number fields, `"2024-01-31"` for dates, `"09:00"` for times. |
+| `minLength?` | `number` | The fewest characters; one fewer is an invalid case. |
+| `multiple?` | `boolean` | A file field takes several files. |
+| `optional?` | `boolean` | `optional()` was called, so a resource's schema cannot make the field required. |
+| `optionLabel?` | [`OptionLabel`](/reference/packages/ui#optionlabel) | The option's label for a record a `dependsOn` filled: `(category) => category.name`. |
+| `options?` | [`OptionsInput`](/reference/packages/ui#optionsinput) | The options a valid value is picked from: a list, or a function that loads them. |
+| `pattern?` | `RegExp` | The pattern a value must match; a value that does not is an invalid case. |
+| `phone?` | [`PhoneShape`](/reference/packages/core-sessions#phoneshape) | How a phone field's generated number looks: its prefix and length. |
+| `property?` | `string` | The property of the spec's `resource` this field fills, or a dotted path into it (`shippingAddress.city`, `items.0.quantity`). Defaults to the field's key. |
+| `required` | `boolean` | Must be filled; a missing value is an invalid case. |
+| `resource?` | [`Resource`](/reference/packages/core-resources#resource) | The resource whose record the field's id names, when no `dependsOn` field says so. |
+| `step?` | `number` | The step between valid numbers: `0.01` for prices, `1` for whole numbers. |
+| `timeout?` | `number` | How long to wait for this field, in milliseconds, instead of the form's timeout. |
+| `unique?` | `boolean \| string` | Make the value unique to the run, with this label if a string. |
+| `value?` | [`ValueInput`](/reference/packages/ui#valueinput) | The value to fill, instead of one made from the constraints. |
+| `when?` | [`Condition`](/reference/packages/ui#condition) | Shown, and filled, only when another field holds a value. |
+
+### FieldOptions
+
+Where a field is, how it is filled and how its errors show. Every builder takes these.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `afterFill?` | [`FillHook`](/reference/packages/ui#fillhook) | Runs after the field is filled, e.g. to press Tab. |
+| `beforeFill?` | [`FillHook`](/reference/packages/ui#fillhook) | Runs before the field is filled, e.g. to wait for something. |
+| `cases?` | [`CaseChoice`](/reference/packages/ui#casechoice) | Which constraints give invalid cases: `false` for none, `{ only: [...] }` or `{ except: [...] }`. |
+| `clear?` | `boolean` | Clear the field before filling it. Defaults to `true`. |
+| `container?` | `string \| Locate` | The element around the field and its messages (`".v-input"`), where its error is looked for. |
+| `error?` | [`Where`](/reference/packages/ui#where) | Where its error shows, for pages that link errors neither by ARIA nor by attribute. |
+| `fill?` | [`CustomFill`](/reference/packages/ui#customfill) | Fills a control the standard way cannot. |
+| `input?` | `"fill" \| "type"` | `"type"` presses each key, for masked inputs. Defaults to `"fill"`. |
+| `label?` | `string \| RegExp` | Its accessible name: the label text, or the legend of a radio group. |
+| `locate?` | [`Where`](/reference/packages/ui#where) | How to find it, replacing the standard rules: a CSS selector, a locate such as `{ role: "textbox", name: "First Name *" }` or `{ placeholder: "Email" }`, a function, or a list of them tried in order. |
+| `message?` | `string \| RegExp` | The error text every constraint should show, unless one sets its own. |
+| `property?` | `string` | The property of the spec's `resource` this field fills: `"categoryId"`, or a dotted path into a nested object or list, `"shippingAddress.city"`, `"items.0.quantity"`. Defaults to the key. |
+| `timeout?` | `number` | How long to wait for this field, in milliseconds. |
+| `value?` | [`ValueInput`](/reference/packages/ui#valueinput) | The value to fill. Without one, a valid value is made from the constraints. |
+
+### FileField
+
+A file input and its constraints.
+
+Extends `BaseField<FileField>`.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `accept(types, message?)` | [`FileField`](/reference/packages/ui#filefield) | Media types it accepts; a valid value is a small file of one of them, and another type is a case. |
+| `maxFiles(count, message?)` | [`FileField`](/reference/packages/ui#filefield) | The most files it takes; one more is a case. Implies `multiple()`. |
+| `maxSize(bytes, message?)` | [`FileField`](/reference/packages/ui#filefield) | The largest file it takes, in bytes; a file one byte larger is a case. |
+| `multiple()` | [`FileField`](/reference/packages/ui#filefield) | Takes several files. |
+
+### FilterDialogSpec
+
+One dialog that builds every filter: open it, pick the filter (and an operator), give the value, apply. Each of the table's `filters` is then the value's control in the dialog.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `apply?` | `string \| RegExp` | The button that applies the filter. Defaults to "Apply". |
+| `field` | [`Field`](/reference/packages/ui#field) | The control that picks which filter. |
+| `names?` | `Readonly<Record<string, string>>` | The option that picks each filter, by its key. Defaults to its column's label, else the key. |
+| `open` | `string \| RegExp` | The button that opens it: `"Filters"`. |
+| `operator?` | `{ readonly field: Field; readonly option: string \| Readonly<Record<string, string>>; }` | The operator, when the dialog asks for one: its control, and the option to pick (per key or for all). |
+| `scope?` | `string \| Locate` | The dialog, when it is not the page's dialog. |
+
+**Example**
+
+```ts
+filterDialog: {
+  open: "Filters",
+  field: select({ label: "Field" }),
+  operator: { field: select({ label: "Operator" }), option: "equals" },
+}
+```
+
+### FormCase
+
+One test of a form: fill it, change what the case is about, submit, check.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `constraint?` | [`Constraint`](/reference/packages/ui#constraint) | The constraint the case breaks, for a derived invalid case. |
+| `custom?` | `true` | Written by hand in `cases`, not derived from a constraint. |
+| `expect` | [`CaseExpectation`](/reference/packages/ui#caseexpectation) | What the form must do: accept the values, or show an error on a field. |
+| `field?` | `string` | The field the case is about. |
+| `id` | `string` | Stable across runs: `rejects-name-of-151-characters`. |
+| `kind` | `"valid" \| "invalid"` | `"valid"`: the form must accept the values. `"invalid"`: it must show an error. |
+| `set` | `Readonly<Record<string, FieldValue>>` | Values set on top of a valid fill: the invalid value, and what other fields must hold for the field to show. `null` leaves a field empty. |
+| `title` | `string` | The test's title: `rejects name of 151 characters`. |
+
+### FormSpec
+
+A form as data: what `formCases` derives cases from and runners fill.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `action?` | [`Action`](/reference/packages/core-resources#action) | The resource action the form sends. |
+| `fields` | `Readonly<Record<string, FieldDef>>` | The fields in the order they are filled, by key. |
+| `name` | `string` | Names the form in test titles. |
+| `open?` | [`OpenDef`](/reference/packages/ui#opendef) | A form behind a button: what to click once the page is open. |
+| `ready?` | `readonly (Locate \| LocateFn)[]` | What shows once the page has loaded. |
+| `readyResponse?` | [`ResponseSpec`](/reference/packages/ui#responsespec) | A request the page sends as it loads, waited for. |
+| `resource?` | [`Resource`](/reference/packages/core-resources#resource) | The API resource the form creates or edits. |
+| `scope?` | `string \| Locate` | The form, for pages with more than one. |
+| `submit?` | [`SubmitDef`](/reference/packages/ui#submitdef) | How to send the form. |
+| `success?` | [`SuccessDef`](/reference/packages/ui#successdef) | How a valid submission shows it was accepted. |
+| `timeout?` | `number` | How long to wait for each field, in milliseconds. |
+| `url?` | `string` | Where the form is, relative to `baseURL`. |
+
+### FormSpecInput
+
+What `formSpec` takes: a form's fields, and how to open, send and check it.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `action?` | [`Action`](/reference/packages/core-resources#action) | The resource action the form sends, instead of a `resource`: a dialog that changes a password or assigns a role. Each case creates the record the action works on (its `:id` in the url), the action's body schema gives the fields' rules, and its `sample` (or a body generated from its schema) the values. |
+| `fields` | `Readonly<Record<string, Field>>` | The fields in the order they are filled. |
+| `name?` | `string` | Names the form in test titles. Defaults to the URL's last meaningful part: `/app/signup` → "signup form". |
+| `open?` | [`OpenSpec`](/reference/packages/ui#openspec) | A form behind a button, as in a dialog: what to click once the page is open. |
+| `ready?` | [`Where`](/reference/packages/ui#where) | What shows once the page has loaded, waited for after opening it and before anything else: `"table tbody tr"`, `{ role: "heading", name: "Users" }`. For pages that render late. |
+| `readyResponse?` | `string \| ResponseSpec` | A request the page sends as it loads, waited for (any status) after opening it and before anything else: its path, `"/users"`, or `{ method: "GET", path: /\/users\?/ }`. With `ready`, both are waited for. |
+| `resource?` | [`Resource`](/reference/packages/core-resources#resource) | The API resource the form creates or edits. Its create schema fills in what a field does not state (required, lengths, pattern, ranges), so the form's invalid cases are the API's; a runner takes values from it, creates dependencies and cleans up what the form creates. |
+| `scope?` | `string \| Locate` | The form, for pages with more than one: fields, errors and submit are looked for inside it. Defaults to the dialog when the form has `open`. |
+| `submit?` | [`SubmitSpec`](/reference/packages/ui#submitspec) | Defaults to `data-spectarum-submit`, then the form's own submit button. |
+| `success?` | [`SuccessSpec`](/reference/packages/ui#successspec) | Defaults to an element with `data-spectarum-success`. |
+| `timeout?` | `number` | How long to wait for each field, in milliseconds, unless a field sets its own. |
+| `url?` | `string` | Where the form is, relative to `baseURL`. |
+
+### GeneratedOptions
+
+Text and number fields can take their value from faker or keep it unique.
+
+Extends [`FieldOptions`](/reference/packages/ui#fieldoptions).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `faker?` | [`FakerPath`](/reference/packages/data#fakerpath) | A faker generator, seeded with the case: `"person.firstName"`. Typed: the editor lists faker's generators, and a misspelled one is a type error. Needs `@faker-js/faker`. |
+| `unique?` | `boolean \| string` | Unique to the run, e.g. emails the backend keeps unique; a string labels the value. |
+
+### NumberField
+
+A number field and its constraints.
+
+Extends `BaseField<NumberField, GeneratedOptions>`.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `max(value, message?)` | [`NumberField`](/reference/packages/ui#numberfield) | At most `value`; one step above is an invalid case. `message` is the error text to expect. |
+| `min(value, message?)` | [`NumberField`](/reference/packages/ui#numberfield) | At least `value`; one step below is an invalid case. `message` is the error text to expect. |
+| `step(step)` | [`NumberField`](/reference/packages/ui#numberfield) | The step between valid values: `0.01` for prices, `1` for whole numbers. |
+
+### OpenDef
+
+An open spec with its `locate` read into a list.
+
+Extends `Omit<OpenSpec, "locate">`.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `locate?` | `readonly (Locate \| LocateFn)[]` | How to find the button that opens the form, as a list tried in order. |
+
+### OpenSpec
+
+A form that opens from a button, such as an "Add" button that opens a dialog. After the page at `url` loads, the button is clicked, and the form is the dialog it opens (or the spec's `scope`).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `locate?` | [`Where`](/reference/packages/ui#where) | How to find it otherwise: a CSS selector, a locate, a function, or a list tried in order. |
+| `menu?` | `string \| RegExp` | The menu the button is an item of, by the name of the button that opens it: `"Actions"`. That button is clicked first (in the row, for `row`), then the item named `name`, looked for in the page, since menus are often rendered outside the table. |
+| `name?` | `string \| RegExp` | The button's accessible name: `"Add staff"`. |
+| `row?` | `string` | An edit form opened from a data table's row: the record field whose value finds the row (`"email"`). Each case creates the record through the API, and the button is looked for in its row. |
+
+### PhoneOptions
+
+A phone field can also say how its numbers look, as an API schema does.
+
+Extends [`GeneratedOptions`](/reference/packages/ui#generatedoptions).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `phone?` | `PhoneBuilder \| PhoneShape` | The shape of generated numbers: `phone().prefix("75").length(10)` from `@spectarum/data` (the same builder a schema's hint takes), or the shape itself. Without it, 10 digits. |
+
+### RangeDef
+
+A range spec with the record field it narrows.
+
+Extends [`RangeSpec`](/reference/packages/ui#rangespec).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `field` | `string` | The record field the filter narrows: `createdAt`. |
+
+### RangeSpec
+
+A range filter's two controls: the lower bound and the upper one.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `from` | [`Field`](/reference/packages/ui#field) | The control for the lower bound: `date({ label: "From" })`, `number({ label: "Min price" })`. |
+| `to` | [`Field`](/reference/packages/ui#field) | The control for the upper bound. |
+
+### Register
+
+Runner adapters register their types here, so locator functions, custom fills and value functions are typed for the runner in use. `@spectarum/playwright` registers: `{ control: Locator; root: Page | FrameLocator | Locator; context: { page: Page; api: … } }`.
+
+### ResponseSpec
+
+A request the form sends, to wait for and read the created record from.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `method?` | `string \| readonly string[]` | `"POST"`, or the methods it may use: `["PUT", "PATCH"]`. |
+| `path?` | `string \| RegExp` | The URL's path, or a pattern for the whole URL. |
+| `status?` | `number \| readonly number[]` | Defaults to any 2xx. |
+
+### ShownContext
+
+What a `text` function can use: reading a related record, e.g. a role's name by its id.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `retrieve(resource, id)` | `Promise<RecordValues>` | Reads a record of `resource` by its id, through the API. |
+
+### SubmitDef
+
+A submit spec with its `locate` read into a list.
+
+Extends `Omit<SubmitSpec, "locate">`.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `locate?` | `readonly (Locate \| LocateFn)[]` | How to find the submit button, as a list tried in order. |
+
+### SubmitSpec
+
+The control that submits the form.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `locate?` | [`Where`](/reference/packages/ui#where) | How to find it otherwise: a CSS selector, a locate, a function, or a list tried in order. |
+| `name?` | `string \| RegExp` | The button's accessible name: `"Save"`, `/create account/i`. |
+| `press?` | `string` | Submit by pressing this key in the last field filled (`"Enter"`) instead of clicking. |
+| `timeout?` | `number` | How long to wait for the button to be enabled, in milliseconds. |
+
+### SuccessDef
+
+A success spec with its elements read into lists.
+
+Extends `Omit<SuccessSpec, "element" | "gone">`.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `element?` | `readonly (Locate \| LocateFn)[]` | Elements that appear, as a list of locates. |
+| `gone?` | `readonly (Locate \| LocateFn)[]` | Elements that go away, as a list of locates. |
+
+### SuccessSpec
+
+How a valid submission shows it was accepted.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `check?` | [`SuccessCheck`](/reference/packages/ui#successcheck) | Your own check, for success the standard signs cannot show. |
+| `element?` | [`Where`](/reference/packages/ui#where) | An element that appears: `".v-snack__content, .toast-success"`, or a locate. |
+| `gone?` | [`Where`](/reference/packages/ui#where) | An element that goes away, such as the dialog the form was in. |
+| `logic?` | `"and" \| "or"` | `"and"` (the default): every sign must show. `"or"`: one is enough. |
+| `response?` | [`ResponseSpec`](/reference/packages/ui#responsespec) | A request the form sends that must succeed: its method, path and status. |
+| `text?` | `string \| RegExp` | Text that appears: `"Added Successfully"`, `/saved/i`. |
+| `timeout?` | `number` | How long to wait for the signs, in milliseconds. |
+| `url?` | `string \| RegExp` | The page the form leads to: `/\/staff(\?.*)?$/`. |
+
+### TableSpec
+
+A data table page as data: what `tableSuite` derives cases from.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `bulk?` | [`BulkDef`](/reference/packages/ui#bulkdef) | Selecting rows and deleting them with one button. |
+| `columns` | `readonly ColumnDef[]` | The columns to check, in order. |
+| `columnToggle?` | `readonly (Locate \| LocateFn)[]` | The button that opens the menu of columns to show. |
+| `delete?` | [`DeleteDef`](/reference/packages/ui#deletedef) | Deleting from a row, with a confirm dialog. |
+| `denied` | [`DeniedDef`](/reference/packages/ui#denieddef) | How the page refuses a user without `viewPermission`. |
+| `detail?` | `string` | The record's detail page a row's link opens, with `:id`. |
+| `empty?` | `string \| RegExp` | What the table shows when no row matches. |
+| `export?` | `readonly (Locate \| LocateFn)[]` | The button that downloads the rows as CSV. |
+| `filterDialog?` | [`FilterDialogSpec`](/reference/packages/ui#filterdialogspec) | How to drive one dialog that builds every filter. |
+| `filters` | `Readonly<Record<string, Field>>` | A control per filter of the resource's `table` (or `list`). |
+| `from` | `"table" \| "list"` | The resource's operation the page shows: its `table` or its `list`. |
+| `keepsState` | `boolean` | The search is kept across a reload. |
+| `kind` | `"spectarum.table"` | Marks a table spec. |
+| `locate` | `readonly (Locate \| LocateFn)[]` | The table, as a list tried in order. |
+| `name` | `string` | Names the table in test titles: "staff table". |
+| `pagination` | `false \| { readonly next: readonly (Locate \| LocateFn)[]; readonly previous: readonly (Locate \| LocateFn)[]; }` | The buttons that move between pages, or `false` when there are none. |
+| `permissions` | `Readonly<Record<string, readonly string[]>>` | What each button needs, by its accessible name. |
+| `ranges` | `Readonly<Record<string, RangeDef>>` | The two controls of each range filter, with the record field each one narrows. |
+| `ready?` | `readonly (Locate \| LocateFn)[]` | What shows once the page has loaded. |
+| `readyResponse?` | [`ResponseSpec`](/reference/packages/ui#responsespec) | A request the page sends as it loads, waited for. |
+| `resource` | [`Resource`](/reference/packages/core-resources#resource) | The API resource behind the table. |
+| `row` | `string` | The record field whose value finds a record's row. |
+| `rowMenu?` | `readonly (Locate \| LocateFn)[]` | The row button that opens the row's actions menu. |
+| `search` | `readonly (Locate \| LocateFn)[] \| false` | The search box, or `false` when the page has none. |
+| `searchFields` | `readonly string[]` | The fields the resource's `table` (or `list`) searches: a case per field. |
+| `sort` | `readonly string[]` | The fields sorted by clicking their column's header. |
+| `summary?` | `RegExp` | The text that counts the rows, with the number in a group. |
+| `timeout?` | `number` | How long to wait for rows and controls, in milliseconds. |
+| `url` | `string` | Where the page is, relative to `baseURL`. |
+| `viewPermission` | `readonly string[]` | What a user needs to see the page: the `permission` of the resource's `table` (or `list`). |
+
+### TableSpecInput
+
+What `tableSpec` takes: a data table page, and how it shows what its resource's `table` can do.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `bulk?` | [`BulkSpec`](/reference/packages/ui#bulkspec) | Selecting rows and acting on them at once. Adds "deletes selected records in bulk". |
+| `columns` | `Readonly<Record<string, string \| RegExp \| ValueSpec>>` | The columns to check, by the row field they show: `{ name: "Name", email: "Email" }`, or `{ status: { label: "Status", text: (row) => … } }` when the text is not the value. |
+| `columnToggle?` | `string \| RegExp \| Where` | The button that opens the menu of columns to show: `"Columns"`. Adds "hides and shows a column": the last column's checkbox, by its label, hides its header and shows it again. |
+| `delete?` | [`DeleteSpec`](/reference/packages/ui#deletespec) | Deleting from a row, with a confirm dialog. |
+| `denied?` | [`DeniedSpec`](/reference/packages/ui#deniedspec) | How the page refuses a user without the table's `permission`. Defaults to `role="alert"`. |
+| `detail?` | `string` | A row's link opens the record's detail page: its url, with `:id`. |
+| `empty?` | `string \| RegExp` | What the table shows when no row matches: `"No results"`, `/no data/i`. Checked by searching for a value no record has, when the table can be searched. |
+| `export?` | `string \| RegExp \| Where` | The button that downloads the rows as CSV: `"Export"`. Adds "exports the rows as CSV": the file is a `.csv` whose header names the columns and which holds a record of the case's own. |
+| `filterDialog?` | [`FilterDialogSpec`](/reference/packages/ui#filterdialogspec) | When one dialog builds every filter (field, operator, value, Apply): how to drive it. |
+| `filters?` | `Readonly<Record<string, Field>>` | A control per filter of the resource's `table`, as form fields: `{ status: select({ label: "Status" }) }`. Each option is picked by the record's value (`{ value }`), or by `optionLabel` for a related record. |
+| `from?` | `"table" \| "list"` | Which of the resource's operations the page shows: its `table`, or its `list` for a page built on the lighter list. That operation says what to test and who may see the page. Defaults to the `table`, or to the `list` when the resource has no table. |
+| `keepsState?` | `boolean` | The search is kept in the URL (or storage), so a reload shows the same rows. Adds "keeps its search after a reload". |
+| `locate?` | [`Where`](/reference/packages/ui#where) | The table, when the page has more than one. Defaults to the page's table (`role="table"` or `"grid"`). |
+| `name?` | `string` | Names the table in test titles. Defaults to the resource's: "staff table". |
+| `pagination?` | `false \| { readonly next?: string \| RegExp \| Where; readonly previous?: string \| RegExp \| Where; }` | The buttons that move between pages. Defaults to "Next" and "Previous". `false`: no pages. |
+| `permissions?` | `Readonly<Record<string, string \| readonly string[]>>` | What each button or link needs, by its accessible name: `{ "Add staff": "staff.add", Delete: "staff.delete" }`. A user without the permission must not see it; buttons inside rows are looked for in a record's row. |
+| `ranges?` | `Readonly<Record<string, RangeSpec>>` | The two controls of each range filter of the resource's `table` (a `range` or `date-range` filter): `{ createdAt: { from: date({ label: "From" }), to: date({ label: "To" }) } }`. Both get the record's own value (a date field gets its day), so its row must show. |
+| `ready?` | [`Where`](/reference/packages/ui#where) | What shows once the page has loaded, waited for (or the refusal, for a refused user) after opening it and before anything else: `"table tbody tr"`, `{ role: "heading", name: "Users" }`. For pages that render late. |
+| `readyResponse?` | `string \| ResponseSpec` | A request the page sends as it loads, waited for (any status) after opening it and before anything else: its path, `"/users"`, or `{ method: "GET", path: /\/users\?/ }`. With `ready`, both are waited for. |
+| `resource` | [`Resource`](/reference/packages/core-resources#resource) | The API resource behind the table. Its `table` says what to test (search fields, filters, ordering, pages) and its `permission` who may see the page; records are created through it. |
+| `row?` | `string` | The record field whose value finds a record's row (it must be unique). Defaults to the first of the resource's search fields. |
+| `rowMenu?` | `string \| RegExp \| Where` | The row's button that opens its actions menu, when row actions sit in one: `"Actions"`, or a locate. Delete, and the row actions named in `permissions`, are then looked for in the menu it opens (a `menuitem`, else a button), wherever the page renders it. |
+| `search?` | `Where \| false` | The search box. Defaults to the page's `role="searchbox"`. `false`: the page has none. |
+| `sort?` | `false \| readonly string[]` | Sorting by clicking a column's header. Defaults to every ordering field of the resource's `table` that is a column. `false`: the page cannot sort. |
+| `summary?` | `RegExp` | The text that counts the rows, with the number in a group: `/(\d+) results?/`. Adds "counts the rows it shows": after a search for one record, it says 1. |
+| `timeout?` | `number` | How long to wait for rows and controls, in milliseconds. |
+| `url` | `string` | Where the page is, relative to `baseURL`. |
+
+### TextField
+
+A text field (`text`, `email`, `password`, `url`, `phone`, `search`, `textarea`) and its constraints.
+
+Extends `BaseField<TextField, GeneratedOptions>`.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `formatMessage(message)` | [`TextField`](/reference/packages/ui#textfield) | The error text shown for a malformed email or URL. |
+| `maxLength(length, message?)` | [`TextField`](/reference/packages/ui#textfield) | At most `length` characters; one more is an invalid case. `message` is the error text to expect. |
+| `minLength(length, message?)` | [`TextField`](/reference/packages/ui#textfield) | At least `length` characters; one fewer is an invalid case. `message` is the error text to expect. |
+| `pattern(pattern, message?)` | [`TextField`](/reference/packages/ui#textfield) | A value must match `pattern`; one that does not is an invalid case. `message` is the error text to expect. |
+
+### ValuesOptions
+
+What `formValues` takes: the seed, and how to make unique and faker values.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `context?` | [`RunnerContext`](/reference/packages/ui#runnercontext) | What the runner adds to value and option functions, e.g. `page` and `api`. |
+| `faker?` | `FakerLike \| false` | The faker for fields with a `faker` generator. Defaults to `@faker-js/faker` when it is installed; `false` never loads it. |
+| `seed` | `string \| number` | The same seed gives the same values. |
+| `unique?` | `(label?: string) => string` | Makes run-unique values; pass `run.unique` in a test. |
+
+### ValueSpec
+
+A column of a data table, by its header, or a detail page's value, by its label.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `label` | `string \| RegExp` | The column's header, or the value's label (`dt`, `th`, a label): `"Name"`. |
+| `text?` | [`ShownAs`](/reference/packages/ui#shownas) | The text shown for the record, when it is not its value: `(row) => row.status === "active" ? "Active" : "Suspended"`. |
+
+## Types
+
+### CaseChoice
+
+```ts
+type CaseChoice = boolean | {
+    readonly only: readonly Constraint[];
+} | {
+    readonly except: readonly Constraint[];
+};
+```
+
+Which of a field's constraints give invalid cases: all, none, or some.
+
+### CaseExpectation
+
+```ts
+type CaseExpectation = {
+    readonly accepted: true;
+} | {
+    readonly accepted: false;
+    readonly field: string;
+    readonly message?: string | RegExp;
+};
+```
+
+What a case must show after submitting.
+
+### Constraint
+
+```ts
+type Constraint = "required" | "minLength" | "maxLength" | "pattern" | "format" | "min" | "max" | "accept" | "maxSize" | "maxFiles";
+```
+
+A constraint a field can have; each one implies an invalid case.
+
+### Control
+
+```ts
+type Control = Register extends {
+    readonly control: infer C;
+} ? C : unknown;
+```
+
+A located element: a `Locator` on Playwright.
+
+### CustomFill
+
+```ts
+type CustomFill = (control: Control, value: FieldValue, context: CustomFillContext) => unknown;
+```
+
+Fills a field the standard way cannot, e.g. a date picker with its own calendar. `context` has every field's value for this fill, so one widget can set several of them: a map pin that places `latitude` and `longitude` is the latitude field's fill, reading `context.values.longitude` (the longitude field's fill does nothing).
+
+### CustomFillContext
+
+```ts
+type CustomFillContext = {
+    readonly key: string;
+    readonly values: Readonly<Record<string, FieldValue>>;
+} & RunnerContext;
+```
+
+What a custom fill receives besides the value: the field and every field's value.
+
+### ErrorStrategy
+
+```ts
+type ErrorStrategy = Locate | LocateFn | "aria" | "native";
+```
+
+One way to read a field's error, always from that field, never from the whole page: - a locate or function: the element given, looked for inside the field's `container` if it  has one, else inside the element around the field. - `"aria"`: the field has `aria-invalid="true"`; its message is the element named by  `aria-errormessage`, else by `aria-describedby`, else a `role="alert"` inside the element  around the field (shadcn/ui's FieldError). - `"native"`: the control's own validity (`validity.valid` false, `validationMessage`).
+
+### Field
+
+```ts
+type Field = TextField | NumberField | DateField | ChoiceField | FileField | ToggleField;
+```
+
+Any field builder.
+
+### FieldKind
+
+```ts
+type FieldKind = "text" | "email" | "password" | "url" | "phone" | "search" | "textarea" | "number" | "date" | "time" | "datetime" | "select" | "multiselect" | "radio" | "checkbox" | "switch" | "color" | "file";
+```
+
+What a field is, which decides how it is filled and which cases its constraints imply.
+
+### FieldStrategy
+
+```ts
+type FieldStrategy = Locate | LocateFn;
+```
+
+One way to find a field: a locate or a function. Runners try them in order and use the first that finds the element; a failure lists every way tried and what each found.
+
+### FieldValue
+
+```ts
+type FieldValue = string | number | boolean | File | URL | OptionRef | readonly OptionRef[] | readonly (File | URL | string)[] | null;
+```
+
+A value to put in a field. `null` leaves it empty: a blank text field, an unchecked checkbox, no option chosen, no file. A file field takes a `File` (`makeFile("pdf")`), a path relative to where the tests run (`"fixtures/contract.pdf"`), a `URL` (`new URL("./contract.pdf", import.meta.url)`, relative to the spec), or a list of them.
+
+### FillHook
+
+```ts
+type FillHook = (control: Control, value: FieldValue) => unknown;
+```
+
+Runs before or after a field is filled: wait for options to load, close a popup, blur.
+
+### Locate
+
+```ts
+type Locate = LocateOptions & ({
+    readonly role: string;
+    readonly name?: string | RegExp;
+} | {
+    readonly label: string | RegExp;
+} | {
+    readonly placeholder: string | RegExp;
+} | {
+    readonly testId: string;
+} | {
+    readonly text: string | RegExp;
+} | {
+    readonly title: string | RegExp;
+} | {
+    readonly altText: string | RegExp;
+} | {
+    readonly selector: string;
+} | {
+    readonly attribute: string;
+    readonly value?: string;
+});
+```
+
+One way to find an element, as data, mirroring Playwright's locators. Exactly one of `role`, `label`, `placeholder`, `testId`, `text`, `title`, `altText`, `selector` or `attribute`.
+
+**Example**
+
+```ts
+{ role: "textbox", name: "First Name *" }
+{ placeholder: "you@example.com" }
+{ selector: ".v-input--email input" } // CSS, or "xpath=…"
+{ attribute: "data-qa", value: "email" } // [data-qa="email"]
+```
+
+### LocateFn
+
+```ts
+type LocateFn = (root: Root) => Control;
+```
+
+Finds an element with the runner's own API: `(form) => form.locator(".v-select").nth(1)`.
+
+### OptionLabel
+
+```ts
+type OptionLabel = (record: Readonly<Record<string, unknown>>) => unknown;
+```
+
+The label of the option for a record a field's `dependsOn` filled: `(category) => category.name`. A pattern picks the first option whose text matches, for options that show more than a name (`(product) => new RegExp(`^$\{product.name\}`)`). Without it, the option is picked by its value, the record's id.
+
+### OptionRef
+
+```ts
+type OptionRef = string | {
+    readonly label: string;
+} | {
+    readonly value: string;
+} | {
+    readonly index: number;
+} | {
+    readonly match: RegExp;
+} | {
+    readonly path: readonly (string | RegExp)[];
+} | {
+    readonly any: number;
+};
+```
+
+An option of a select, multiselect or radio group: - `"Team"` or `{ label: "Team" }`: by its text. A plain string that is no option's text is  matched by value too, as an API sends it (`"team"` picks "Team" when its value is `team`). - `{ value: "team" }`: by its value attribute. - `{ index: 2 }`: by position, from 0, placeholders not counted. - `{ match: /engineer/i }`: the first whose text matches. - `{ path: ["Europe", "Germany", "Berlin"] }`: nested options: a group, a submenu or a tree,  opened level by level. - `{ any: 0.42 }`: any option the page offers, picked by a number in [0, 1) so the choice is  seeded. This is what fields with no `options` get, so options loaded from an API need nothing.
+
+### OptionsInput
+
+```ts
+type OptionsInput = readonly OptionRef[] | ((context: ValueContext) => readonly OptionRef[] | Promise<readonly OptionRef[]>);
+```
+
+The options a valid value is picked from, or a function that loads them, e.g. from the API.
+
+### RecordValues
+
+```ts
+type RecordValues = Readonly<Record<string, unknown>>;
+```
+
+A record as the API returns it: a data table's row, or a detail page's record.
+
+### Root
+
+```ts
+type Root = Register extends {
+    readonly root: infer R;
+} ? R : unknown;
+```
+
+Where locators start: the form, or the page or frame it is in.
+
+### RunnerContext
+
+```ts
+type RunnerContext = Register extends {
+    readonly context: infer X;
+} ? X : unknown;
+```
+
+What a runner adds to the context of value and option functions, e.g. `page` and `api`.
+
+### ShownAs
+
+```ts
+type ShownAs = (record: RecordValues, context: ShownContext) => string | RegExp | Promise<string | RegExp>;
+```
+
+The text a page shows for a record's value, when it is not the value itself: a status shown as "Active", a role shown by its name. Gets the record, and returns the text (or a pattern).
+
+### SubmitStrategy
+
+```ts
+type SubmitStrategy = Locate | LocateFn | "form-submit";
+```
+
+One way to find the submit control; `"form-submit"` is the form's own submit button.
+
+### SuccessCheck
+
+```ts
+type SuccessCheck = (root: Root) => unknown;
+```
+
+Checks success the standard signs cannot; throws if the form was not accepted.
+
+### ToggleField
+
+```ts
+type ToggleField = BaseField<ToggleField>;
+```
+
+A checkbox, switch or colour input: no constraints beyond `required`.
+
+### ValueContext
+
+```ts
+type ValueContext = {
+    readonly random: Random;
+    readonly unique: (label?: string) => string;
+    readonly values: Readonly<Record<string, FieldValue>>;
+} & RunnerContext;
+```
+
+What `value` and `options` functions receive.
+
+### ValueInput
+
+```ts
+type ValueInput = FieldValue | ((context: ValueContext) => FieldValue | Promise<FieldValue>);
+```
+
+A field's value, or a function that makes it; it may be async, e.g. to read it from the API.
+
+### Where
+
+```ts
+type Where = string | Locate | LocateFn | readonly (string | Locate | LocateFn)[];
+```
+
+Where an element is: a CSS selector, a locate, a locator function, or a list of them tried in order until one finds the element.

@@ -1,0 +1,47 @@
+---
+title: "Roadmap"
+icon: "map"
+description: "What Spectarum supports today, and what comes next: Cypress and mobile apps."
+---
+
+<Note>
+  Spectarum is in early release (0.x) on npm: APIs may still change before 1.0. Everything under
+  **Today** runs in this repository's CI, on its example projects.
+</Note>
+
+## Today
+
+| What                         | On                    | Read                                              |
+| ---------------------------- | --------------------- | ------------------------------------------------- |
+| API tests from resources     | Playwright and Vitest | [Getting started](/getting-started)               |
+| Test data from schemas       | Playwright and Vitest | [Generated data](/guides/generated-data)          |
+| Web forms, tables and detail pages | Playwright      | [Web: Getting started](/web/getting-started)      |
+
+## Next
+
+<Columns cols={2}>
+  <Card title="Cypress" icon="/assets/icons/cypress.svg">
+    <Badge>Soon</Badge>
+
+    A `@spectarum/cypress` package. Suites and specs are plain data, so the files you write today
+    will run on it unchanged. Until then, run them on [Playwright](/runners/playwright) or
+    [Vitest](/runners/vitest).
+  </Card>
+  <Card title="Mobile apps" icon="/assets/icons/appium.svg">
+    <Badge>Soon</Badge>
+
+    iOS and Android apps through Appium, from the same kind of specs web forms use. Until then,
+    see [Web testing](/web/overview).
+  </Card>
+</Columns>
+
+## Versions
+
+| Version | Brings                                                        |
+| ------- | ------------------------------------------------------------- |
+| `0.1`   | API testing (core, data, Playwright and Vitest runners) and web forms, tables and detail pages (`@spectarum/ui`) |
+| `0.2`   | Mobile apps on Appium                                         |
+| `0.3`   | The Cypress runner                                            |
+
+The phases behind each are in the repository's
+[README](https://github.com/shammlo/spectarum#status).

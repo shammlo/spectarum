@@ -1,0 +1,151 @@
+---
+title: "Assertions and errors"
+icon: "badge-check"
+description: "Checks whose failures read like bug reports, and how Spectarum reads any API's error responses."
+---
+
+This page covers two things a test does with an answer: **checking** it, and, when the API refuses
+a request, **reading its error**.
+
+## Assertions
+
+An assertion is a check that fails the test when it doesn't hold. Spectarum's are on `assert`, in
+every test and [<Tooltip headline="Suite" tip="Which tests to generate. crudSuite turns a resource into tests of its operations; on the web, formSuite, tableSuite and detailSuite turn a spec into tests.">suite</Tooltip>](/glossary#suite) case. What makes them different from a runner's `expect` is the failure: it
+reads like a bug report, with what was expected, what happened, the request and the response, and
+a cURL command to send the same request yourself. Every secret is masked.
+
+```
+Products › create › rejects name of 151 characters
+
+  Expected 4xx with a "too_long" error on "name", got 201 Created.
+
+  The API accepted an invalid payload.
+
+  POST https://api.example.com/api/v1/products  →  201 Created  (29 ms)
+  Request:  {"name":"xxxxxxxxxxxxxxxxxxxxxxxx…(151 chars)","sku":"ARC-001","price":49.9}
+  Response: {"data":{"id":1042,…}}
+
+  Reproduce:
+  curl -X POST 'https://api.example.com/api/v1/products' \
+    -H 'authorization: [redacted]' \
+    -H 'content-type: application/json' \
+    --data-raw '{"name":"xxxx…","sku":"ARC-001","price":49.9}'
+```
+
+### The checks
+
+```ts
+assert.status(res, 201); // the status
+assert.body(res, { name: "Arc lamp", status: "draft" }); // these fields; others may be there too
+assert.fieldError(res, "name", "too_long"); // an error of that kind on that field
+assert.equal(actual, expected); // deep and exact
+assert.ok(stock === 3, "stock should drop by 2"); // anything else, with what it means
+```
+
+| Check                            | Passes when                                                                 |
+| -------------------------------- | --------------------------------------------------------------------------- |
+| `status(res, expected)`          | the response's status is `expected` (a number or a list)                    |
+| `body(res, fields)`              | the body has these fields with these values; extra fields are allowed       |
+| `fieldError(res, field, kind?)`  | the error response has an error on `field`, of `kind` when given            |
+| `equal(actual, expected)`        | the two are deeply equal                                                    |
+| `ok(condition, message)`         | `condition` is true; `message` says what it means when it isn't            |
+
+### Several checks at once
+
+`assert.soft` collects failures instead of stopping at the first one, and `flush()` throws them all
+together. Useful when one response has several things to check:
+
+```ts
+assert.soft.status(res, 200);
+assert.soft.body(res, { total: 42 });
+assert.flush();
+```
+
+### Exact, or lenient
+
+Comparisons are exact by default: `"10.50"` is not `10.5`, and `"DRAFT"` is not `"draft"`. An API
+that changes a value's type or case is often the bug. When yours does it on purpose, loosen the
+rules you need:
+
+```ts
+assert.body(res, { price: 10.5 }, { lenient: { numbers: true } });
+```
+
+| Rule      | Counts as equal                                    |
+| --------- | -------------------------------------------------- |
+| `numbers` | `10.5` and `"10.50"`                               |
+| `case`    | `DRAFT` and `draft`                                |
+| `dates`   | two formats of the same instant                    |
+| `keys`    | `createdAt` and `created_at`                       |
+
+`{ lenient: true }` turns all four on. To set it for every check, put it in the config:
+`assert: { lenient: true }`. A check's own option still wins.
+
+The generated read-back after a create or update is the one exception: unless the config says
+otherwise, it lets numbers and dates differ in notation, as an API stores a decimal or a date its
+own way. `assert: { lenient: false }` makes it exact too.
+
+### Outside a test
+
+`createAssert({ redactor, title })` makes the same `assert` for a script of your own; `title`
+prefixes its failures. `compare(actual, expected)` returns the list of differences instead of
+throwing. Every response's `request` holds the request as sent, with secrets already masked, so it
+is safe to log, and `toCurl(response.request)` turns it into a cURL command.
+
+## Error responses
+
+When the API refuses a request, its error body says why, in a shape that depends on the framework:
+Django REST Framework writes `{"name": ["This field is required."]}`, NestJS
+`{"message": ["name must be a string"]}`, Laravel `{"errors": {"name": ["…"]}}`. Spectarum reads all
+of them into one shape, so a test can say "the name is required" once and pass on any backend.
+
+Every 4xx and 5xx response carries `response.error`:
+
+```ts
+const res = await api.products.create({ name: "x".repeat(151), sku: "LAMP-001", price: -1 });
+res.error;
+// {
+//   status: 422, category: "validation", adapter: "drf",
+//   fields: [
+//     { path: "name", kind: "too_long", limit: 150, message: "Ensure this field has no more than 150 characters." },
+//     { path: "price", kind: "too_small", limit: 0, message: "Ensure this value is greater than or equal to 0." },
+//     { path: "sku", kind: "duplicate", message: "product with this sku already exists." },
+//   ],
+// }
+fieldIssues(res.error, "name", "too_long"); // the errors for one field (and kind)
+```
+
+Each field error has a **kind**: `required`, `blank`, `too_long`, `too_short`, `too_small`,
+`too_large`, `invalid_choice`, `duplicate`, `unknown_reference` and others. Kinds come from the
+backend's error codes when it sends them, and from the frameworks' default messages otherwise.
+
+### Adapters
+
+An **adapter** reads one framework's error format. The [<Tooltip headline="Platform" tip="One API you test, named in the config's platforms: its address, its prefix and how to sign in to it.">platform</Tooltip>](/glossary#platform)'s `errors` option chooses one; the
+default, `errorAdapters.auto`, tries them in this order and uses the first that reads the body:
+
+| Adapter                         | Reads                                                                              |
+| ------------------------------- | ---------------------------------------------------------------------------------- |
+| `errorAdapters.problem`         | RFC 9457 problem details, with `errors[]` or `invalid-params`                      |
+| `errorAdapters.classValidator`  | NestJS's `ValidationPipe`: `message` as a list of class-validator sentences       |
+| `errorAdapters.generic`         | Laravel, Rails, express-validator, Zod-style arrays and `{ error }` bodies         |
+| `errorAdapters.drf`             | Django REST Framework's field trees                                                |
+| `errorAdapters.auto`            | All of the above, in this order (the default)                                      |
+
+```ts
+platforms: { admin: { baseUrl: env.url("ADMIN_API_URL"), errors: errorAdapters.drf } },
+```
+
+Naming your API's format means an unusual body is never misread by the wrong adapter. A note on
+class-validator: it never says a field is required, only that it has the wrong type or format, so
+such an error on a field also counts as `required`.
+
+For a format none of these read, write an `ErrorAdapter` of your own. The adapters are also
+exported as functions (`drfErrors`, `problemErrors`…) for `chainErrors` and `parseApiError`; see
+the [API reference](/reference/api#reading-api-errors).
+
+**Reference:** [`createAssert`](/reference/packages/core-assertions#createassert), [`Assert`](/reference/packages/core-assertions#assert), [`parseApiError`](/reference/packages/core-assertions#parseapierror): every option and type, from the code.
+
+<Card title="How do I… write tests" icon="circle-question-mark" href="/how-to/write-tests">
+  Short answers to the questions this page raises.
+</Card>

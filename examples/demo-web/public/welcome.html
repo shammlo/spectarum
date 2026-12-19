@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Welcome · Spectarum Store</title>
+    <link rel="stylesheet" href="/app/assets/app.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Welcome aboard</h1>
+      <p id="greeting" role="status"></p>
+      <script>
+        const email = sessionStorage.getItem("spectarum-demo-signup");
+        document.getElementById("greeting").textContent = email
+          ? `Your account for ${email} is ready.`
+          : "Your account is ready.";
+      </script>
+    </main>
+  </body>
+</html>

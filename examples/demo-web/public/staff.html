@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Staff · Spectarum Store</title>
+    <link rel="stylesheet" href="/app/assets/app.css" />
+    <script type="module" src="/app/assets/staff.js"></script>
+  </head>
+  <body>
+    <main class="wide">
+      <h1>Staff</h1>
+      <!-- Shown instead of the page when the user may not view staff. -->
+      <p id="denied" role="alert" hidden>You do not have permission to view staff.</p>
+
+      <section id="page" hidden>
+        <div class="toolbar">
+          <div class="field">
+            <label for="search">Search</label>
+            <input id="search" type="search" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="status-filter">Status</label>
+            <select id="status-filter">
+              <option value="">All</option>
+              <option value="active">Active</option>
+              <option value="suspended">Suspended</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="role-filter">Role</label>
+            <select id="role-filter">
+              <option value="">All</option>
+            </select>
+          </div>
+          <!-- Only with staff.add. -->
+          <button type="button" id="add" hidden>Add staff</button>
+        </div>
+
+        <!-- Shown once its first rows have loaded, as many apps do: headers appear late too. -->
+        <table id="table" aria-labelledby="staff-caption" hidden>
+          <caption id="staff-caption">Staff members</caption>
+          <thead>
+            <!-- Grouped headers above the column headers: the table suite must not count them. -->
+            <tr>
+              <th scope="colgroup" colspan="2">Member</th>
+              <th scope="colgroup" colspan="2">Access</th>
+              <th scope="colgroup" colspan="2"></th>
+            </tr>
+            <tr>
+              <th scope="col" aria-sort="none" data-sort="name"><button type="button">Name</button></th>
+              <th scope="col" aria-sort="none" data-sort="email"><button type="button">Email</button></th>
+              <th scope="col">Role</th>
+              <th scope="col">Status</th>
+              <th scope="col" aria-sort="none" data-sort="created_at"><button type="button">Created</button></th>
+              <th scope="col">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <p id="empty" hidden>No staff members match.</p>
+
+        <nav class="pager" aria-label="Pages">
+          <button type="button" id="previous">Previous</button>
+          <span id="page-info">Page 1 of 1</span>
+          <button type="button" id="next">Next</button>
+        </nav>
+      </section>
+
+      <!-- The add and edit form, in a modal dialog. -->
+      <dialog id="editor" aria-labelledby="editor-title">
+        <form id="member" method="dialog" novalidate>
+          <h2 id="editor-title">Add staff member</h2>
+          <p class="alert" role="alert" hidden></p>
+          <div class="field" data-name="name">
+            <label for="name">Name</label>
+            <input id="name" autocomplete="off" data-control />
+            <p class="error" id="name-error" hidden></p>
+          </div>
+          <div class="field" data-name="email">
+            <label for="email">Email</label>
+            <input id="email" type="email" autocomplete="off" data-control />
+            <p class="error" id="email-error" hidden></p>
+          </div>
+          <div class="field" data-name="role">
+            <label for="role">Role</label>
+            <select id="role" data-control>
+              <option value="">Choose a role</option>
+            </select>
+            <p class="error" id="role-error" hidden></p>
+          </div>
+          <div class="field" data-name="password">
+            <label for="password">Password</label>
+            <input id="password" type="password" autocomplete="new-password" data-control />
+            <p class="error" id="password-error" hidden></p>
+          </div>
+          <div class="actions">
+            <button type="submit" value="save">Save</button>
+            <button type="button" id="cancel-edit">Cancel</button>
+          </div>
+        </form>
+      </dialog>
+
+      <!-- Asks before deleting. -->
+      <dialog id="confirm" role="alertdialog" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+        <h2 id="confirm-title">Delete staff member</h2>
+        <p id="confirm-text"></p>
+        <div class="actions">
+          <button type="button" id="confirm-delete">Delete</button>
+          <button type="button" id="cancel-delete">Cancel</button>
+        </div>
+      </dialog>
+
+      <!-- Toasts: announced, and gone after a few seconds. -->
+      <div id="toast" role="status" aria-live="polite" class="toast" hidden></div>
+    </main>
+  </body>
+</html>

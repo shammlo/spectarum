@@ -1,0 +1,71 @@
+---
+title: "Running in CI"
+icon: "git-branch"
+description: "Run web suites in CI: install the browser, start the app, keep reports, and manage visual baselines."
+---
+
+Web [<Tooltip headline="Suite" tip="Which tests to generate. crudSuite turns a resource into tests of its operations; on the web, formSuite, tableSuite and detailSuite turn a spec into tests.">suites</Tooltip>](/glossary#suite) run in CI like any Playwright tests. What they need beyond API tests is a **browser**,
+an **app to open**, and somewhere to keep **reports** and **screenshots**. The general setup
+(secrets, shards, quick checks on pull requests) is in [Running in CI](/guides/ci) for API tests,
+and applies here too.
+
+## A workflow
+
+```yaml .github/workflows/web-tests.yml
+name: Web tests
+
+on: pull_request
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    env:
+      API_URL: ${{ vars.STAGING_API_URL }}
+      API_EMAIL: ${{ secrets.QA_EMAIL }}
+      API_PASSWORD: ${{ secrets.QA_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: playwright-report/
+```
+
+- **`playwright install --with-deps chromium`** installs the browser and the system libraries it
+  needs. Install only the browsers your config uses.
+- **The app**: with `webServer` in the Playwright config, the tests start it themselves. Against a
+  deployed app, set `baseURL` from a variable instead.
+- **The API variables** are only needed for pages that use your API: tables, detail pages, and
+  forms bound to a [<Tooltip headline="Resource" tip="One kind of record your API manages at one address, such as products at /products, described once with defineResource.">resource</Tooltip>](/glossary#resource).
+- **The report** holds each failed test's screenshot, trace and messages. Uploading it on failure
+  lets you open it with `npx playwright show-report` after downloading.
+
+## Visual baselines
+
+Visual snapshots (`visual` on a form suite) compare against a baseline image, and screenshots
+differ between operating systems. Take the baselines where the suite really runs:
+
+1. Run the suite once in CI with `--update-snapshots`, or locally in the same Linux image CI uses.
+2. Commit the `…-linux.png` files.
+3. Keep other platforms' baselines (`…-darwin.png`, `…-win32.png`) out of the repository, for
+   example in `.gitignore`.
+
+When a page changes on purpose, update the baselines the same way, in the same commit as the change.
+
+## Traces and secrets
+
+A trace records what the page sends, so a page signed in with `signIn` has its session in the
+trace. Spectarum keeps its own API requests out of traces, but traces from a signed-in app are
+still sensitive: keep artifacts private, short-lived, and from test accounts only.
+
+`signInSuite`, which types real credentials into the login page, refuses to run while the test
+records a trace or a video. Run it in a Playwright project of its own with
+`trace: "off", video: "off"`.

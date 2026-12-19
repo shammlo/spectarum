@@ -1,0 +1,731 @@
+---
+title: "@spectarum/core: suites and cases"
+sidebarTitle: "core: suites"
+icon: "package"
+description: "What @spectarum/core exports for suites, generated and hand-written cases, invalid cases and running them, from its doc comments."
+---
+
+{/* Written by scripts/api-docs.mjs from the doc comments in the code. Do not edit: run `pnpm api`. */}
+
+<Info>
+  Generated from the code's doc comments: every export, with its signature and types. To find an option and its default, start with [Options](/reference/options).
+</Info>
+
+Part of [@spectarum/core](/reference/packages/core): suites, generated and hand-written cases, invalid cases and running them. An option table lists each key, its type, and what it does; `?` marks an optional key.
+
+Import from `@spectarum/core`.
+
+## Functions
+
+### blank
+
+```ts
+function blank(field: string, extra?: Extra): InvalidCase;
+```
+
+The field is an empty string: `rejects blank name`.
+
+### browserMatrix
+
+```ts
+function browserMatrix(matrix: BrowserMatrix, where: string): ReadonlyArray<readonly [string, BrowserOptions]>;
+```
+
+The matrix's browsers by name, presets read; throws a TypeError naming each problem.
+
+### crudSuite
+
+```ts
+function crudSuite<TDef extends ResourceDefinition>(resource: Resource<TDef>, options?: CrudSuiteOptions<NoInfer<TDef>>): PlanNode;
+```
+
+The tests for a resource's operations. Without options, every operation the resource has gets its tests; `create: false` leaves one out, and an object changes its tests.
+
+**Example**
+
+```ts
+export default crudSuite(products); // every operation
+export const quick = crudSuite(products, { patch: false, list: false });
+```
+
+### defineFlows
+
+```ts
+function defineFlows<TDef extends ResourceDefinition>(_resource: Resource<TDef>, flows: Readonly<Record<string, Flow<NoInfer<TDef>>>>): Readonly<Record<string, Flow<TDef>>>;
+```
+
+Types flows for one resource, so they can live in their own file:
+
+**Example**
+
+```ts orders.flows.ts
+export const orderFlows = defineFlows(orders, {
+  "is paid, then refunded": async ({ call }, order) => { … },
+});
+```
+
+### duplicate
+
+```ts
+function duplicate(field: string, extra?: Extra): InvalidCase;
+```
+
+The value already exists on another record: `rejects duplicate sku`.
+
+### invalid
+
+```ts
+function invalid(field: string, value: unknown, kind?: FieldErrorKind, extra?: Extra): InvalidCase;
+```
+
+Any wrong value, with the kind of error it should cause: `invalid("email", "not-an-email", "invalid_format")` → `rejects email of "not-an-email"`.
+
+### invalidCases
+
+```ts
+function invalidCases<TDef extends ResourceDefinition>(resource: Resource<TDef>, cases: readonly InvalidCase<NoInfer<TDef>>[]): readonly InvalidCase<TDef>[];
+```
+
+A list of invalid cases, so they can live in their own file. The resource is optional and only for the editor: it suggests field names in `data` and types the `record` a data function receives. It never rejects a value; invalid cases send wrong values on purpose.
+
+**Example**
+
+```ts products.invalid.ts
+export const createInvalid = invalidCases(products, [missing("name"), tooLong("name", 151)]);
+export const loose = invalidCases([missing("name")]); // no field checking
+```
+
+### invalidCases
+
+```ts
+function invalidCases(cases: readonly InvalidCase[]): readonly InvalidCase[];
+```
+
+A list of invalid cases without a resource: no field names are checked.
+
+### missing
+
+```ts
+function missing(field: string, extra?: Extra): InvalidCase;
+```
+
+The field is left out: `rejects missing name`.
+
+### negativeCases
+
+```ts
+function negativeCases<TDef extends ResourceDefinition>(source: Resource<TDef> | Action<TDef>, options?: NegativeOptions & {
+    readonly operation?: WriteOperation;
+}): readonly InvalidCase<TDef>[];
+```
+
+The invalid cases a body schema implies, one per rule: required fields, lengths, ranges, enums, formats and patterns. For a resource, also `rejects duplicate X` for each field marked `.meta({ unique: true })` and `rejects unknown X` for each field its `dependsOn` fills. Every write with a body (and every action with one) gets them without asking; this is for using them elsewhere.
+
+**Example**
+
+```ts
+negativeCases(products) // from create's body
+negativeCases(products, { operation: "update" }) // from update's
+negativeCases(changePassword) // from an action's
+```
+
+### nullValue
+
+```ts
+function nullValue(field: string, extra?: Extra): InvalidCase;
+```
+
+The field is `null`: `rejects null name`.
+
+### runPlan
+
+```ts
+function runPlan<TResources extends Resources>(nodes: PlanNode<TResources> | readonly PlanNode<TResources>[], session: Session<TResources>, options?: ExecuteOptions & PlanFilter): Promise<CaseResult[]>;
+```
+
+Runs every case of a plan one after another in `session`, e.g. in a plain script or a unit test. Runner adapters use `executeCase` per test instead.
+
+### slug
+
+```ts
+function slug(title: string): string;
+```
+
+`Rejects name longer than 150 (too_long)` → `rejects-name-longer-than-150-too-long`.
+
+### suite
+
+```ts
+function suite<TResources extends Resources = Resources>(title: string, children: readonly PlanNode<TResources>[], options?: NodeOptions): TestSuite<TResources>;
+```
+
+A group of cases. Suites are data: building one sends no requests and reads no environment, so any runner (or none) can execute it.
+
+**Example**
+
+```ts
+export default suite("Products", [
+  testCase("creates a product", async ({ create, assert }) => {
+    const product = await create(products);
+    assert.equal(product.status, "draft");
+  }),
+]);
+```
+
+### testCase
+
+```ts
+function testCase<TResources extends Resources = Resources>(title: string, body: CaseBody<TResources>, options?: NodeOptions): TestCase<TResources>;
+```
+
+One test. Its body runs with a fresh test scope; everything it creates is cleaned up.
+
+### tooLarge
+
+```ts
+function tooLarge(field: string, value: number, extra?: Extra): InvalidCase;
+```
+
+A number above the maximum: `rejects price of 1000001`.
+
+### tooLong
+
+```ts
+function tooLong(field: string, length: number, extra?: Extra): InvalidCase;
+```
+
+A string of `length` characters: `tooLong("name", 151)` → `rejects name of 151 characters`.
+
+### tooShort
+
+```ts
+function tooShort(field: string, length: number, extra?: Extra): InvalidCase;
+```
+
+A string of `length` characters, below the minimum.
+
+### tooSmall
+
+```ts
+function tooSmall(field: string, value: number, extra?: Extra): InvalidCase;
+```
+
+A number below the minimum: `rejects price of -1`.
+
+### unknownReference
+
+```ts
+function unknownReference(field: string, id?: string | number | StandardSchemaV1, extra?: Extra): InvalidCase;
+```
+
+A reference to a record that does not exist: `rejects unknown categoryId`. The id defaults to the largest 32-bit integer. Pass one for other id types, or the field's schema to have one of its kind picked: `unknownReference("ownerId", z.uuidv7())` sends a version 7 UUID. Generated cases pick it from the body's schema.
+
+## Constants
+
+### BROWSER_PRESETS
+
+```ts
+const BROWSER_PRESETS: Readonly<{ mobile: Readonly<{ viewport: Readonly<{ width: 390; height: 844; }>; mobile: true; }>; tablet: Readonly<{ viewport: Readonly<{ width: 820; height: 1180; }>; mobile: true; }>; desktop: Readonly<{ viewport: Readonly<{ width: 1440; height: 900; }>; }>; rtl: Readonly<{ locale: "ar"; }>; dark: Readonly<{ colorScheme: "dark"; }>; }>
+```
+
+Ready-made browsers for a suite's `matrix`.
+
+### CASE_KINDS
+
+```ts
+const CASE_KINDS: readonly CaseKind[]
+```
+
+Every tag generated cases carry, for runners that declare tags up front (Vitest).
+
+### UNKNOWN_ID
+
+```ts
+const UNKNOWN_ID: 
+```
+
+An id no record has, so the API should report an unknown reference.
+
+### UNKNOWN_UUID
+
+```ts
+const UNKNOWN_UUID: 
+```
+
+A UUID no record has: a valid version 4 UUID, so only its absence is wrong.
+
+## Interfaces
+
+### ActionOf
+
+An action of this resource, as `defineAction` returns it.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `kind` | `"spectarum.action"` | Marks an action. |
+| `name` | `string` | The action's name. |
+| `resource` | `Resource<TDef>` | The resource the action belongs to. |
+
+### BrowserOptions
+
+The browser a suite's cases run in, for runners that give a page: its window size, language, time zone and colour scheme. Playwright applies it with `test.use`, so each case gets a fresh context with these settings. Inherited by child suites, which can override any of it.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `colorScheme?` | `"light" \| "dark"` | The colour scheme the page sees (`prefers-color-scheme`): `"light"` or `"dark"`. |
+| `locale?` | `string` | The browser's language (`navigator.language`, `Accept-Language`): `"ar"`, `"en-GB"`. |
+| `mobile?` | `boolean` | A phone: a mobile user agent's meta viewport and touch events. Chromium and WebKit only. |
+| `timezone?` | `string` | The time zone dates are shown in: `"Asia/Baghdad"`, `"UTC"`. |
+| `viewport?` | `{ readonly width: number; readonly height: number; }` | The window size, in CSS pixels: `{ width: 390, height: 844 }`. |
+
+### CaseContext
+
+What a case receives: everything bound to its own test scope.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `allPermissions()` | `Promise<readonly string[]>` | Every permission `access.permissions` lists. |
+| `api` | `TypedClient<TResources>` | Typed client; records it creates are deleted after the case. |
+| `as(permissions)` | `Promise<Actor>` | Acts as a user with exactly `permissions` (needs `access` in the config). |
+| `as(persona)` | `Promise<Actor>` | Acts as a fixed account from `access.personas`. |
+| `as(credentials)` | `Promise<Actor>` | Signs in with credentials through `access.login`: `as({ email, password })`. |
+| `assert` | [`Assert`](/reference/packages/core-assertions#assert) | Assertions whose failures carry the case's title. |
+| `build(resource, overrides?, options?)` | `Promise<Built<TDef>>` | The payload `create` would send, with dependencies created. |
+| `call` | [`CallAction`](/reference/packages/core-sessions#callaction) | Calls an action: `call(changePassword, { id, body }, { expect: 200 })`. |
+| `cleanup(entry)` | `void` | Registers custom cleanup. |
+| `client(resource, params?)` | `ResourceClient<TDef>` | The typed client of one resource; nested ones need their path parameters. |
+| `create(resource, overrides?)` | `Promise<ItemOf<TDef>>` | Creates a record and its dependencies, deleted after the case. |
+| `existing(resource, options?)` | `Promise<ItemOf<TDef>>` | Picks a random existing record: seeded, never one a test created. |
+| `find(resource, where, options?)` | `Promise<ItemOf<TDef>>` | The row whose fields match `where`, made by a test or not: `find(priceList, { productId })`. |
+| `fixtures` | `Partial<RunnerFixtures>` | What the runner gives for the case's `needs`, such as Playwright's `page`. |
+| `generate(schema, name)` | `Promise<Record<string, unknown>>` | A valid body for a schema from the config's `data`, e.g. an action's. |
+| `headers(headers)` | `void` | Adds headers to every request the case sends from now on, after the platform's: a tenant id, `Accept-Language`. `undefined` removes one. |
+| `http(platform)` | [`HttpClient`](/reference/packages/core-http#httpclient) | The HTTP client of a platform, for requests no resource describes. |
+| `run` | [`RunContext`](/reference/packages/core-sessions#runcontext) | The run's context: its id, seed and unique values. |
+| `step(title, body)` | `Promise<T>` | A named step; runners show it (Playwright `test.step`), plain runs record it. |
+
+### CaseResult
+
+What running one case did: its outcome, steps, data and cleanup.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `cleanup?` | [`CleanupReport`](/reference/packages/core-sessions#cleanupreport) | What the case's cleanup did; empty for skipped cases. |
+| `durationMs` | `number` | How long it took, in milliseconds. |
+| `error?` | `unknown` | Why it failed; its message names any existing records the case picked. |
+| `generated` | `readonly GeneratedData[]` | Payloads the config's `data` generated; also named in the error message. |
+| `id` | `string` | The case's id: `products/create/rejects-missing-name`. |
+| `picks` | `readonly DependencyPick[]` | The existing records its dependencies picked. |
+| `skipReason?` | `string` | Why it was skipped. |
+| `status` | `"passed" \| "failed" \| "skipped"` | Whether it passed, failed or was skipped. |
+| `steps` | `readonly StepResult[]` | Its steps, in order. |
+| `titlePath` | `readonly string[]` | Suite titles, then the case title. |
+
+### ChangeCases
+
+How `crudSuite` tests `update` or `patch`: what to send, the requests it must reject, and your own checks.
+
+Extends `TargetCases<TDef>`.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `change?` | `Overrides<TDef> \| ((context: CaseContext, record: ItemOf<TDef>) => Promise<AnyRecord> \| AnyRecord)` | What to send. Defaults to a freshly built payload (new sample, new dependencies), so every field changes. A function receives the target record. |
+| `check?` | `AfterWrite<TDef>` | Your own checks once the record is changed (and read back, when retrieve is declared). |
+| `ignore?` | `readonly string[]` | Fields not compared with what was sent, e.g. ones the API normalizes: `["email"]`. |
+| `invalid?` | `InvalidSetting<TDef>` | Each works on its own `target`. |
+| `valid?` | `false` | `false` leaves the happy path out. |
+
+### CorsCases
+
+The CORS checks: the web app's origin, and what its requests must be allowed.
+
+Extends [`NodeOptions`](/reference/packages/core-suites#nodeoptions).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `credentials?` | `boolean` | Requests carry cookies or credentials: `*` no longer counts as allowed. |
+| `headers?` | `readonly string[]` | Request headers the app sends, checked as allowed. Defaults to authorization and content-type. |
+| `operations?` | `readonly string[]` | Operations, by name. Defaults to those in the suite. |
+| `origin` | `string` | The web app's origin: `"https://admin.example.com"`. |
+| `refuses?` | `string` | An origin that must not be allowed: `"https://evil.example"`. |
+
+### CreateCase
+
+One valid create case: the defaults with some fields or dependencies changed.
+
+Extends [`NodeOptions`](/reference/packages/core-suites#nodeoptions).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `data?` | `Overrides<TDef>` | Fields set on top of the sample, e.g. `{ price: 0 }`. |
+| `dependsOn?` | [`DependsOn`](/reference/packages/core-resources#dependson) | Added on top of the resource's and create's `dependsOn` for this case; `false` drops a key. |
+| `id?` | `string` | Your own test id, shown after the title. |
+| `title` | `string` | The case's title. |
+
+### CreateCases
+
+How `crudSuite` tests `create`: the happy paths, the requests it must reject, and your own checks.
+
+Extends [`NodeOptions`](/reference/packages/core-suites#nodeoptions).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `check?` | `AfterWrite<TDef>` | Your own checks once the record is created (and read back, when retrieve is declared). |
+| `dependsOn?` | [`DependsOn`](/reference/packages/core-resources#dependson) | Added on top of the resource's and the operation's `dependsOn` for its invalid cases; `false` drops a key. A function is layered under each case's own `dependsOn`. |
+| `ignore?` | `readonly string[]` | Fields not compared with what was sent, e.g. ones the API normalizes: `["email"]`. |
+| `invalid?` | `InvalidSetting<TDef>` | The requests it must reject, besides those the body implies. |
+| `valid?` | `false \| readonly CreateCase<TDef>[]` | Happy paths. Defaults to one case, "creates a record", from the resource's defaults; `false` leaves it out. |
+
+### CrudSuiteOptions
+
+What to test. Every operation the resource has gets cases unless set to `false`: its happy path, the requests it must reject and, for one record, an id that does not exist. An object configures the operation; see each type.
+
+Extends [`NodeOptions`](/reference/packages/core-suites#nodeoptions).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `actions?` | `readonly ActionOf<TDef>[]` | Actions to test, from `defineAction`: each runs its own tests and the requests it must reject, and joins the permission and unauthenticated tests. |
+| `cases?` | `readonly PlanNode[]` | Any other cases or suites, added at the end. |
+| `cors?` | [`CorsCases`](/reference/packages/core-suites#corscases) | Checks the API answers a browser's CORS preflight from `origin` for each operation in the suite: the origin, method and request headers allowed (and credentials, with `credentials: true`). `refuses` names an origin that must not be allowed. |
+| `create?` | `boolean \| CreateCases<TDef>` | `false` leaves create out; an object changes its tests. |
+| `delete?` | `boolean \| DeleteCases<TDef>` | `false` leaves delete out; an object changes its tests. |
+| `flows?` | `Readonly<Record<string, Flow<TDef>>>` | Tests of whole flows by title; each gets a record (`dependsOn: { id }`, default a new one). |
+| `list?` | `boolean \| ListCases<TDef>` | The lighter list: "includes the record", then what it states it can do. |
+| `patch?` | `boolean \| ChangeCases<TDef>` | `false` leaves patch out; an object changes its tests. |
+| `permissions?` | `boolean \| PermissionOptions` | Permission tests from each operation's and action's `permission` (needs `access` in the config): "allowed with only what it needs" and "denied without P" for each P it needs. `true` covers the operations and actions in this suite that state a permission. |
+| `personas?` | `Readonly<Record<string, Readonly<Record<string, number \| readonly number[]>>>>` | For fixed accounts (`access.personas`): the status each operation or action answers per persona, e.g. `{ viewer: { list: 200, create: 403, publish: 403 } }`. |
+| `retrieve?` | `boolean \| TargetCases<TDef>` | `false` leaves retrieve out; an object changes its tests. |
+| `table?` | `boolean \| ListCases<TDef>` | The data table: "includes the record", then its search, filters, ordering and pages. |
+| `title?` | `string` | Defaults to the resource's name, e.g. `products`. |
+| `unauthenticated?` | `boolean \| UnauthenticatedCases` | Checks requests without credentials are rejected (401): `true` for each operation and action in this suite, or pick them and the status. |
+| `update?` | `boolean \| ChangeCases<TDef>` | `false` leaves update out; an object changes its tests. |
+
+### DeleteCases
+
+How `crudSuite` tests `delete`.
+
+Extends `TargetCases<TDef>`.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `allowDelete?` | `boolean` | Lets this suite's delete test delete a record no test made, as on the resource's `delete`. |
+| `gone?` | `number \| readonly number[]` | What retrieving a deleted record answers. Defaults to `[404, 410]`. |
+
+### ExecuteOptions
+
+What `executeCase` takes: how to run steps, the runner's fixtures, and cleanup's strictness.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `fixtures?` | `Partial<RunnerFixtures>` | What the runner gives for cases' `needs`; a case needing anything missing is skipped. |
+| `run?` | [`RunContext`](/reference/packages/core-sessions#runcontext) | The run context when there is no session. Defaults to a new one for worker 0. |
+| `step?` | `<T>(title: string, body: () => Promise<T>) => Promise<T>` | Runs a step. Runner adapters pass their own (Playwright's `test.step`) so steps show in reports; by default the step just runs and is recorded in the result. |
+| `strictCleanup?` | `boolean` | Fail a case whose cleanup left records behind. Defaults to `false`: they are reported. |
+
+### InvalidCase
+
+One request the API must reject. Works for `create`, `update` and `patch`.
+
+Extends [`NodeOptions`](/reference/packages/core-suites#nodeoptions).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `data?` | `Overrides<TDef> \| AnyRecord \| ((context: InvalidCaseContext<TDef>, record?: ItemOf<TDef>) => Promise<AnyRecord> \| AnyRecord)` | Fields to send. Set on top of a valid payload (the resource's defaults), so only what the case is about is wrong. A key with a dot is a path to a nested field: `\{ "address.city": "" \}` changes the city and keeps the rest of the address; `"items.0.quantity"` reaches into an array. A function receives the context and, for update and patch, the target record. The context's `self` is the resource under test, so a case on a resource can make another of its records without naming it: `data: async (\{ create, self \}) =\> (\{ name: (await create(self)).name \})`. |
+| `defaults?` | `boolean` | `false` sends `data` alone: no sample, no dependencies created. Like `data: {}` to check every required field at once. Defaults to `true`. |
+| `dependsOn?` | [`DependsOn`](/reference/packages/core-resources#dependson) | Added on top of the resource's, the operation's (or action's) and the suite's `dependsOn` for this case; `false` drops a key. `id` is the record it works on, e.g. an order in another state for an action: `dependsOn: { id: ({ create }) => create(orders) }`. |
+| `duplicate?` | `boolean \| readonly string[]` | The value must already exist. On create, the same payload is sent twice and the second must fail. On update and patch, these fields (or, for `true`, those in `expect.errors`) are copied from another record created first. Name them when the API reports a duplicate with no field, e.g. a 409 with a message only: `duplicate: ["email"]`. |
+| `expect` | [`InvalidExpectation`](/reference/packages/core-suites#invalidexpectation) | What the API must answer: the status, and the errors on fields. |
+| `id?` | `string` | Your own test id, shown after the title: `rejects an empty name [PROD-IV-POST-04]`. |
+| `message?` | `string` | Shown when the case fails: what should not have been possible. |
+| `scope?` | `readonly string[]` | For a duplicate on update or patch: the fields the value is unique within (a parent's id). The other record is made with the target's values for them, and under the target's parent for a nested resource, so the copy collides. |
+| `title` | `string` | The case's title: `rejects an empty name`. |
+| `without?` | `readonly string[]` | Fields to leave out of the payload, e.g. `["name"]` for a required-field case, or `["address.city"]` for a nested one. |
+
+**Example**
+
+```ts
+{ id: "PROD-IV-POST-04", title: "rejects an empty name", data: { name: "" },
+  expect: { status: 422, errors: { name: "blank" } } }
+```
+
+### InvalidCaseContext
+
+What an invalid case's `data` function receives: the case's context and the resource.
+
+Extends [`CaseContext`](/reference/packages/core-suites#casecontext).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `self` | `Resource<TDef>` | The resource whose write is tested. |
+
+### InvalidExpectation
+
+What an invalid request must answer.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `body?` | `unknown` | Part of the body to match, for teams that assert the raw error body. |
+| `errors?` | `Readonly<Record<string, FieldErrorSpec>>` | Errors per field, by kind, so the same case passes on any backend: `{ name: "required", categoryId: "required" }`. `""` is an error about the whole body. |
+| `message?` | `string \| RegExp` | The top-level message (`detail`, `message`…), exact or as a pattern. |
+| `status?` | `number \| readonly number[]` | Expected status. Defaults to any 4xx. |
+
+### ListCases
+
+How `crudSuite` tests `list` or `table`: the record it looks for, and which checks run.
+
+Extends [`NodeOptions`](/reference/packages/core-suites#nodeoptions).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `checks?` | `readonly ListCheck[]` | Only these checks. Defaults to every check the resource's `list` supports. |
+| `dependsOn?` | [`DependsOn`](/reference/packages/core-resources#dependson) | Added on top of the resource's and the list's `dependsOn` for these tests: a nested list's parent, or `id`, the record "includes" looks for (default: a new one). |
+| `except?` | `readonly ListCheck[]` | Every check but these. |
+| `query?` | `(record: ItemOf<TDef>) => CallOptions["query"]` | Query that brings a record onto the first page. Defaults to searching for its value of the first search field; give one when the list has no search: `(record) => ({ sku: record.sku })`. |
+| `valid?` | `false` | `false` leaves out "includes the record". |
+
+### NegativeOptions
+
+Which invalid cases are generated from a body's schema, and what each must answer.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `duplicates?` | `boolean \| { readonly expect: InvalidExpectation; }` | `rejects duplicate email` for each field marked `.meta({ unique: true })`. On for a resource's writes; `false` leaves them out, e.g. for fields unique only to keep tests apart. `{ expect }` replaces their expectation, for an API that answers a duplicate otherwise than a field error: `{ expect: { status: 409, message: /already in use/ } }`. |
+| `except?` | `readonly string[]` | Every field but these; `["address"]` leaves out the address and everything in it. |
+| `expect?` | `Omit<InvalidExpectation, "errors">` | Added to every case's expectation, e.g. `{ status: 422 }`. |
+| `fields?` | `readonly string[]` | Only these fields, e.g. `["name", "price"]`. Defaults to every field of the body, nested ones included. A nested field is named by its path, `"address.city"`, and an object's name covers its fields: `["address"]` is the address and everything in it. |
+| `name?` | `string` | Names the resource in errors. Defaults to the last part of its path. |
+| `references?` | `boolean \| { readonly expect: InvalidExpectation; }` | `rejects unknown roleId` for each body field `dependsOn` fills (`{ roleId: roles }`). On for a resource's writes; `false` leaves them out. `{ expect }` replaces their expectation, e.g. `{ expect: { status: 404 } }` for an API that answers "not found" with no field. |
+
+### NodeOptions
+
+Options every case and suite takes: tags, `only`, `skip`, and how its cases run.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `browser?` | [`BrowserOptions`](/reference/packages/core-suites#browseroptions) | The browser its cases run in, for runners that give a page: window size, language, time zone, colour scheme. Playwright applies it with `test.use`. Inherited by children. |
+| `needs?` | `readonly string[]` | What the case needs from the runner, e.g. `["page"]` for a browser. A runner that cannot give it skips the case and says why. Inherited by children. |
+| `only?` | `boolean` | Run only this node (and other `only` nodes). For local debugging. |
+| `serial?` | `boolean` | For a suite: run its cases one after another in one worker, never side by side. For cases that share state the API keeps globally (settings, counters, stats), which break when they run at once. |
+| `skip?` | `boolean \| string` | Skip this node; a string says why. |
+| `tags?` | `readonly string[]` | Labels for filtering, e.g. `["smoke", "negative"]`. Inherited by children. |
+
+### NotFoundCase
+
+The 404 test's id and the status it expects.
+
+Extends [`NodeOptions`](/reference/packages/core-suites#nodeoptions).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `id?` | [`RecordId`](/reference/packages/core-resources#recordid) | An id no record has. Defaults to `UNKNOWN_UUID` when the `retrieve` response's id is a UUID (`z.uuid()`), else to the largest 32-bit integer. |
+| `status?` | `number \| readonly number[]` | Defaults to 404. |
+
+### PermissionOptions
+
+Which operations get permission tests, and what a refused request answers.
+
+Extends [`NodeOptions`](/reference/packages/core-suites#nodeoptions).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `denied?` | `number \| readonly number[]` | What a request without a permission answers. Defaults to 403. |
+| `operations?` | `readonly string[]` | Operations and actions to test, by name: `["create", "delete", "publish"]`. |
+
+### PlanDeclarer
+
+How a runner declares the tree: its own `describe` and `test`.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `case(node, planned)` | `void` | Declares one test. `planned` has its id, title path and inherited tags. |
+| `suite(node, children)` | `void` | Declares a group; call `children` inside it so they are declared within. |
+
+### PlanFilter
+
+Which cases to keep: by tag, or by title.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `grep?` | `RegExp` | Keep cases whose full title (`Products › create › …`) matches. |
+| `tags?` | `readonly string[]` | Keep cases having at least one of these tags. |
+
+### PlannedCase
+
+A case with everything inherited from its suites resolved.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `body` | `CaseBody<TResources>` | What the case does. |
+| `id` | `string` | Stable across runs and machines: `products/create/rejects-missing-name`. |
+| `needs?` | `readonly string[]` | What it needs from the runner, its own and its suites'; absent when nothing. |
+| `only` | `boolean` | True when the case or one of its suites is `only`. |
+| `skipReason?` | `string` | Why it is skipped. |
+| `status` | `"run" \| "skip"` | `skip` when the case or a suite is skipped, or when other nodes are `only`. |
+| `tags` | `readonly string[]` | Own and inherited tags, deduplicated. |
+| `titlePath` | `readonly string[]` | Suite titles, then the case title. |
+
+### RunnerFixtures
+
+What a runner gives the cases that ask for it with `needs`. Runner packages add their own: `@spectarum/playwright` adds `page`.
+
+### StepResult
+
+One step of a case, as it ran.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `durationMs` | `number` | How long it took, in milliseconds. |
+| `status` | `"passed" \| "failed"` | Whether the step passed. |
+| `title` | `string` | The step's title: `create products`. |
+
+### TargetCases
+
+How `crudSuite` tests an operation on one record: the record it works on, and the 404 test.
+
+Extends [`NodeOptions`](/reference/packages/core-suites#nodeoptions).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `dependsOn?` | [`DependsOn`](/reference/packages/core-resources#dependson) | Added on top of the resource's and the operation's `dependsOn` for these tests; `false` drops a key. `id` is the record they work on: `{ id: self.existing() }`. |
+| `notFound?` | `false \| NotFoundCase` | "answers 404 for a missing record": the operation sent with an id no record has. On by default; `false` leaves it out, an object changes the id or the status. |
+
+### TestCase
+
+One test: its title and what it does.
+
+Extends [`NodeOptions`](/reference/packages/core-suites#nodeoptions).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `body` | `CaseBody<TResources>` | What the case does. |
+| `kind` | `"spectarum.case"` | Marks a case. |
+| `title` | `string` | The case's title. |
+
+### TestSuite
+
+A group of cases and suites under one title.
+
+Extends [`NodeOptions`](/reference/packages/core-suites#nodeoptions).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `children` | `readonly PlanNode<TResources>[]` | Its cases and suites, in order. |
+| `kind` | `"spectarum.suite"` | Marks a suite. |
+| `title` | `string` | The suite's title. |
+
+### UnauthenticatedCases
+
+Which operations are checked without credentials, and the status they must answer.
+
+Extends [`NodeOptions`](/reference/packages/core-suites#nodeoptions).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `operations?` | `readonly string[]` | Operations and actions, by name. Defaults to those in the suite. |
+| `status?` | `number \| readonly number[]` | Defaults to 401. |
+
+## Types
+
+### AfterWrite
+
+```ts
+type AfterWrite<TDef extends ResourceDefinition> = (context: CaseContext, record: ItemOf<TDef>, sent: AnyRecord) => Promise<void> | void;
+```
+
+Runs after a successful create, update or patch with the stored record (read back when the resource can retrieve, else the response body) and the payload sent.
+
+### BrowserMatrix
+
+```ts
+type BrowserMatrix = readonly BrowserPreset[] | Readonly<Record<string, BrowserOptions | BrowserPreset>>;
+```
+
+Browsers to run every case in, each as a suite of its own named after it: preset names (`["mobile", "rtl"]`), or browsers by name (`{ "small phone": { viewport: … } }`).
+
+### BrowserPreset
+
+```ts
+type BrowserPreset = keyof typeof BROWSER_PRESETS;
+```
+
+A ready-made browser's name: `mobile`, `tablet`, `desktop`, `rtl` or `dark`.
+
+### CaseBody
+
+```ts
+type CaseBody<TResources extends Resources = Resources> = (context: CaseContext<TResources>) => Promise<void> | void;
+```
+
+What a case does, given its context; throwing fails the case.
+
+### CaseKind
+
+```ts
+type CaseKind = "happy" | "validation" | "list" | "access";
+```
+
+What a generated case proves, as a tag every runner can filter on: - `happy`: an operation or action works (create, read back, update, delete, an action's tests,  "includes the record"). About one test per operation: a smoke run is `--grep @happy`. - `validation`: a request the API must reject (invalid bodies, bad list queries). - `list`: search, filters, ordering and pages. - `access`: unauthenticated, permission and persona tests.
+
+### FieldErrorSpec
+
+```ts
+type FieldErrorSpec = FieldErrorKind | {
+    readonly kind?: FieldErrorKind;
+    readonly message?: string | RegExp;
+};
+```
+
+The error a field should report: its kind, or the kind and the exact message.
+
+### Flow
+
+```ts
+type Flow<TDef extends ResourceDefinition> = ((context: CaseContext, record: ItemOf<TDef>) => Promise<void> | void) | (NodeOptions & {
+    readonly dependsOn?: DependsOn;
+    readonly run: (context: CaseContext, record: ItemOf<TDef>) => Promise<void> | void;
+});
+```
+
+A test of a whole flow on one record, e.g. an order paid, shipped and refunded.
+
+### InvalidSetting
+
+```ts
+type InvalidSetting<TDef extends ResourceDefinition> = false | readonly InvalidCase<TDef>[] | {
+    readonly only: readonly InvalidCase<TDef>[];
+};
+```
+
+The requests an operation must reject. Defaults to the resource's: those its body's rules imply, and its `invalid` list. A list here adds to them, and a case with the title of one of them replaces it. `{ only: [...] }` runs those cases alone; `false` leaves them all out.
+
+### ListCheck
+
+```ts
+type ListCheck = /** The record is in the list (found on page 1 by searching for it). */ "includes" /** Searching for a record's own value of each search field finds it. */ | "search" /** Each filter returns only matching rows, and the record when it matches. */ | "filters" /** Each ordering field, ascending and descending. */ | "ordering" /** The order without an `ordering` parameter. */ | "default-ordering" /** Pages 1 and 2 hold different rows; a page holds no more than its size; next and prev. */ | "pagination" /** The stated total counts every row of every page; the last page has no next…
+```
+
+What a list suite checks; each needs what the resource's `list` says it can do.
+
+### PlanNode
+
+```ts
+type PlanNode<TResources extends Resources = Resources> = TestSuite<TResources> | TestCase<TResources>;
+```
+
+A case or a suite: what `crudSuite` and the other suites return.
+
+### Suites
+
+```ts
+type Suites<TResources extends Resources = Resources> = PlanNode<TResources> | readonly PlanNode<TResources>[] | Readonly<Record<string, PlanNode<TResources>>>;
+```
+
+Suites to run: one, a list, or a module of them (`import * as suites from "./suites"`).
+
+### WriteOperation
+
+```ts
+type WriteOperation = "create" | "update" | "patch";
+```
+
+Which body of a resource the cases come from.

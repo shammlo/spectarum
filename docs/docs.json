@@ -1,0 +1,246 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "maple",
+  "icons": { "library": "lucide" },
+  "fonts": {
+    "heading": { "family": "Inter", "weight": 650 },
+    "body": { "family": "Inter" }
+  },
+  "version": 2,
+  "name": "Spectarum",
+  "description": "Describe the resource, get the suite: declarative API and web testing for Playwright and Vitest.",
+  "colors": {
+    "primary": "#3d3df5",
+    "light": "#7b7bff",
+    "dark": "#3d3df5"
+  },
+  "logo": {
+    "light": "/assets/wordmark.svg",
+    "dark": "/assets/wordmark-dark.svg"
+  },
+  "favicon": "/assets/logo.svg",
+  "navigation": {
+    "products": [
+      {
+        "product": "API testing",
+        "icon": "/assets/icons/api.svg",
+        "description": "REST APIs, any backend",
+        "groups": [
+          {
+            "group": "Get started",
+            "icon": "/assets/icons/start.svg",
+            "pages": ["index", "overview", "getting-started"]
+          },
+          {
+            "group": "Set up",
+            "icon": "/assets/icons/setup.svg",
+            "pages": ["guides/configuration", "guides/http-and-sign-in", "guides/resources"]
+          },
+          {
+            "group": "Write tests",
+            "icon": "/assets/icons/write.svg",
+            "pages": [
+              "guides/test-data",
+              "guides/generated-data",
+              "guides/suites",
+              "guides/invalid-cases",
+              "guides/permissions",
+              "guides/actions",
+              "guides/assertions",
+              "guides/test-plans"
+            ]
+          },
+          {
+            "group": "Run",
+            "icon": "/assets/icons/run.svg",
+            "pages": ["runners/playwright", "runners/vitest", "guides/cleanup", "guides/ci"]
+          },
+          {
+            "group": "How do I…",
+            "icon": "/assets/icons/howto.svg",
+            "pages": [
+              "how-to/write-tests",
+              "how-to/test-data",
+              "how-to/invalid-cases",
+              "how-to/sign-in-and-permissions",
+              "how-to/tables-and-actions",
+              "how-to/run-and-clean-up"
+            ]
+          },
+          {
+            "group": "Examples",
+            "icon": "/assets/icons/examples.svg",
+            "pages": [
+              "qa-walkthrough",
+              "qa-walkthrough/actions-and-suites",
+              "qa-walkthrough/whole-page",
+              "qa-walkthrough/runs-and-failures",
+              "qa-walkthrough/own-tests-and-web",
+              "api-and-web"
+            ]
+          },
+          {
+            "group": "Help",
+            "icon": "/assets/icons/help.svg",
+            "pages": ["guides/troubleshooting", "guides/faq", "roadmap"]
+          },
+          {
+            "group": "Reference",
+            "icon": "/assets/icons/reference.svg",
+            "pages": [
+              "reference/options",
+              "cheat-sheet",
+              "glossary",
+              "reference/api",
+              {
+                "group": "Generated API",
+                "icon": "/assets/icons/reference.svg",
+                "pages": [
+                  "reference/packages/core",
+                  "reference/packages/core-config",
+                  "reference/packages/core-http",
+                  "reference/packages/core-resources",
+                  "reference/packages/core-suites",
+                  "reference/packages/core-sessions",
+                  "reference/packages/core-assertions",
+                  "reference/packages/data",
+                  "reference/packages/ui",
+                  "reference/packages/playwright",
+                  "reference/packages/vitest"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "product": "Web testing",
+        "icon": "/assets/icons/web.svg",
+        "description": "Forms, tables and detail pages",
+        "groups": [
+          {
+            "group": "Get started",
+            "icon": "/assets/icons/start.svg",
+            "pages": [
+              "web/overview",
+              "web/getting-started",
+              "web/first-table",
+              "web/existing-project"
+            ]
+          },
+          {
+            "group": "Set up",
+            "icon": "/assets/icons/setup.svg",
+            "pages": ["web/playwright-setup"]
+          },
+          {
+            "group": "Write tests",
+            "icon": "/assets/icons/write.svg",
+            "pages": [
+              "web/forms",
+              "web/finding-fields",
+              "web/selects-files-dialogs",
+              "web/ui-kits",
+              "web/forms-and-the-api",
+              "web/forms-on-playwright",
+              "web/tables-and-detail-pages",
+              "web/signing-in"
+            ]
+          },
+          {
+            "group": "Run",
+            "icon": "/assets/icons/run.svg",
+            "pages": ["web/running", "web/accessibility-and-visual", "web/browsers", "web/ci"]
+          },
+          {
+            "group": "How do I…",
+            "icon": "/assets/icons/howto.svg",
+            "pages": ["how-to/web", "how-to/web-tables"]
+          },
+          {
+            "group": "Examples",
+            "icon": "/assets/icons/examples.svg",
+            "pages": ["web/example", "web/react-example", "api-and-web"]
+          },
+          {
+            "group": "Help",
+            "icon": "/assets/icons/help.svg",
+            "pages": ["web/troubleshooting", "web/faq", "roadmap"]
+          },
+          {
+            "group": "Reference",
+            "icon": "/assets/icons/reference.svg",
+            "pages": [
+              "web/options",
+              "glossary",
+              {
+                "group": "Generated API",
+                "icon": "/assets/icons/reference.svg",
+                "pages": ["reference/packages/ui", "reference/packages/playwright"]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "redirects": [
+    {
+      "source": "/web/detail-pages",
+      "destination": "/web/tables-and-detail-pages#detail-pages"
+    },
+    {
+      "source": "/qa-walkthrough/runs-and-permissions",
+      "destination": "/qa-walkthrough/runs-and-failures"
+    },
+    {
+      "source": "/concepts",
+      "destination": "/cheat-sheet"
+    },
+    {
+      "source": "/mobile/appium",
+      "destination": "/roadmap"
+    },
+    {
+      "source": "/runners/cypress",
+      "destination": "/roadmap"
+    },
+    {
+      "source": "/web/cypress",
+      "destination": "/roadmap"
+    }
+  ],
+  "navbar": {
+    "links": [
+      {
+        "label": "GitHub",
+        "icon": "/assets/icons/github.svg",
+        "href": "https://github.com/shammlo/spectarum"
+      }
+    ],
+    "primary": {
+      "type": "button",
+      "label": "Get started",
+      "href": "/getting-started"
+    }
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/shammlo/spectarum"
+    }
+  },
+  "seo": {
+    "metatags": {
+      "og:image": "/assets/social.png",
+      "twitter:card": "summary_large_image",
+      "twitter:image": "/assets/social.png"
+    }
+  },
+  "errors": {
+    "404": {
+      "redirect": false,
+      "title": "This page isn't here",
+      "description": "It may have moved when the docs were reorganised. Try the search above, or start from [Getting started](/getting-started) or the [Cheat sheet](/cheat-sheet)."
+    }
+  }
+}

@@ -1,0 +1,280 @@
+/* Line the search bar up with the sidebar and the "On this page" panel, which start 12px from the
+   top. Only the desktop navbar: the other one holds the logo at the top of the sidebar. */
+[data-layout-item="header"] > div > [data-layout-item="navbar"] {
+  align-items: flex-start;
+  padding-top: 12px;
+}
+
+/* Size table columns to their content on wider screens, so short names don't take a third of
+   the width and long descriptions don't wrap into tall rows. Mintlify sets a fixed width on every
+   cell; on phones its own layout, which scrolls sideways, reads better. */
+@media (min-width: 768px) {
+  article table {
+    /* biome-ignore lint/complexity/noImportantStyles: Mintlify sets these with utility classes on each table and cell. */
+    table-layout: auto !important;
+    --docs-table-wrap: normal;
+  }
+  article table th,
+  article table td {
+    /* biome-ignore lint/complexity/noImportantStyles: Mintlify sets these with utility classes on each table and cell. */
+    width: auto !important;
+  }
+  article table td:first-child,
+  article table th:first-child {
+    white-space: nowrap;
+  }
+}
+
+/* A larger wordmark at the top of the sidebar: Mintlify draws it 24px tall. */
+[data-layout-item="logo"] img {
+  height: 34px;
+  width: auto;
+}
+
+/* A taller product picker, with a larger icon and label. */
+[data-layout-item="context-switcher"] {
+  min-height: 40px;
+  padding: 8px 12px;
+  font-size: 15px;
+}
+[data-layout-item="context-switcher"] img,
+[data-layout-item="context-switcher"] svg:first-child {
+  width: 20px;
+  height: 20px;
+}
+
+/* Diagrams (scripts/diagrams.mjs) at their own size, centred, never wider than the column: a
+   narrow one stretched to the column's width would show its text twice as large as the page's. */
+img.diagram {
+  /* biome-ignore lint/complexity/noImportantStyles: Mintlify's <Frame> sets images to full width. */
+  width: auto !important;
+  max-width: 100%;
+  height: auto;
+  margin-inline: auto;
+}
+
+/* Screenshots (scripts/docs-screens.mjs), taken at twice the pixel density: a page sets the width
+   to show them at, and they never grow past the column. */
+img.screen {
+  max-width: 100%;
+  height: auto;
+  margin-inline: auto;
+}
+
+/* Step titles that are headings (<Steps titleSize="h2">) at a heading's size: Mintlify draws them
+   at the body's. */
+[data-component-item="steps-content"] > div > h2 {
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.75rem;
+}
+
+/* Test output (snippets/test-output.jsx): a code block's look, each line's mark in its colour. */
+.test-output {
+  margin: 1.25rem 0;
+  padding: 1rem 1.25rem;
+  overflow-x: auto;
+  border: 1px solid rgb(0 0 0 / 0.08);
+  border-radius: 1rem;
+  background: rgb(248 248 252);
+  font:
+    0.875rem / 1.65 "Paper Mono",
+    ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Monaco,
+    Consolas,
+    monospace;
+  white-space: pre;
+}
+.dark .test-output {
+  border-color: rgb(255 255 255 / 0.1);
+  background: rgb(255 255 255 / 0.03);
+}
+.test-output-passed {
+  color: #16a34a;
+  font-weight: 700;
+}
+.test-output-failed {
+  color: #dc2626;
+  font-weight: 700;
+}
+.test-output-skipped {
+  color: #9ca3af;
+  font-weight: 700;
+}
+
+/* The landing page's hero: the wordmark, the tagline and the release badge. */
+.hero {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin: 0.5rem 0 2rem;
+  padding: 2rem;
+  border-radius: 1.25rem;
+  background:
+    radial-gradient(circle at 100% 0%, rgb(61 61 245 / 0.14), transparent 55%),
+    radial-gradient(circle at 0% 100%, rgb(15 168 146 / 0.1), transparent 50%);
+  border: 1px solid rgb(61 61 245 / 0.15);
+}
+.hero-wordmark {
+  height: 56px;
+  width: auto;
+  margin: 0;
+}
+.hero-tagline {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 2rem;
+}
+.hero > span:last-child {
+  background: rgb(245 158 11 / 0.16);
+  color: rgb(180 83 9);
+  padding: 0.125rem 0.5rem;
+}
+.dark .hero > span:last-child {
+  color: rgb(251 191 36);
+}
+.hero .hero-tagline {
+  color: rgb(16 18 28);
+}
+.dark .hero .hero-tagline {
+  color: rgb(255 255 255);
+}
+
+/* A diagram's frame as a card of the page, not Mintlify's sunken grey (black in dark): the
+   diagrams have no background of their own. */
+figure[data-component-item="frame"]:has(img.diagram) {
+  background: #ffffff;
+  border: 1px solid rgb(0 0 0 / 0.08);
+}
+.dark figure[data-component-item="frame"]:has(img.diagram) {
+  background: rgb(255 255 255 / 0.025);
+  border-color: rgb(255 255 255 / 0.08);
+}
+
+/* Highlighted lines (```ts file.ts {3-5}) a little stronger than Mintlify's tint, which is hard to
+   see in light mode. The code is drawn in a shadow root; its .hl lines read these variables. */
+[data-component-item="code-block-code"] {
+  --brand-a2: rgb(61 61 245 / 0.08);
+  --brand-a8: rgb(61 61 245 / 0.6);
+}
+.dark [data-component-item="code-block-code"] {
+  --brand-a2: rgb(123 123 255 / 0.12);
+  --brand-a8: rgb(123 123 255 / 0.6);
+}
+
+/* Error messages (snippets/test-output.jsx): a code block's shape, tinted red. */
+.error-output {
+  margin: 1.25rem 0;
+  padding: 1rem 1.25rem;
+  overflow-x: auto;
+  border: 1px solid rgb(220 38 38 / 0.25);
+  border-inline-start: 3px solid #dc2626;
+  border-radius: 1rem;
+  background: rgb(220 38 38 / 0.05);
+  font:
+    0.875rem / 1.65 "Paper Mono",
+    ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Monaco,
+    Consolas,
+    monospace;
+  white-space: pre;
+}
+.dark .error-output {
+  border-color: rgb(248 113 113 / 0.25);
+  border-inline-start-color: #f87171;
+  background: rgb(248 113 113 / 0.06);
+}
+.error-output-name {
+  color: #dc2626;
+  font-weight: 700;
+}
+.dark .error-output-name {
+  color: #f87171;
+}
+
+/* The options pages, the generated reference pages and the cheat sheet hold wide tables and
+   signatures: let them use the full content column. */
+article[data-page-href^="/reference/packages/"],
+article[data-page-href="/reference/options"],
+article[data-page-href="/web/options"],
+article[data-page-href="/cheat-sheet"] {
+  /* biome-ignore lint/complexity/noImportantStyles: Mintlify caps the article's width with utility classes. */
+  max-width: none !important;
+  /* biome-ignore lint/complexity/noImportantStyles: Mintlify caps the article's width with utility classes. */
+  width: 100% !important;
+}
+
+/* QA walkthrough: "Part N of 5" and a link to each part (snippets/walkthrough.jsx). */
+.walkthrough-parts {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 1.25rem;
+  font-size: 0.875rem;
+}
+.walkthrough-parts-label {
+  font-weight: 600;
+  color: #3d3df5;
+}
+.walkthrough-parts-links {
+  display: flex;
+  gap: 6px;
+}
+.walkthrough-parts a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid #c3c3f7;
+  border-radius: 999px;
+  color: #5f6275;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.walkthrough-parts [data-component-item="link-label"] {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.walkthrough-parts a.walkthrough-parts-done {
+  background: rgb(61 61 245 / 0.1);
+  color: #3d3df5;
+}
+.walkthrough-parts a[aria-current="page"] {
+  background: #3d3df5;
+  border-color: #3d3df5;
+  color: #fff;
+}
+.dark .walkthrough-parts-label {
+  color: #7b7bff;
+}
+.dark .walkthrough-parts a {
+  border-color: #45458a;
+  color: #a1a1aa;
+}
+.dark .walkthrough-parts a.walkthrough-parts-done {
+  background: rgb(123 123 255 / 0.15);
+  color: #a5a5ff;
+}
+.dark .walkthrough-parts a[aria-current="page"] {
+  background: #7b7bff;
+  border-color: #7b7bff;
+  color: #111;
+}
+
+/* The 404 page's links (docs.json errors) would otherwise look like the text around them. */
+[data-layout-item="not-found"] p a {
+  color: #3d3df5;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.dark [data-layout-item="not-found"] p a {
+  color: #7b7bff;
+}

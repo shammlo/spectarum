@@ -1,0 +1,242 @@
+---
+title: "Invalid cases"
+icon: "circle-x"
+description: "The requests your API must refuse: how they are generated from the schema, how to add your own, and how to change or turn them off."
+---
+
+An **invalid case** is a test that sends a request the API must refuse, and checks that it does:
+a missing name, a name that is too long, a duplicate SKU, a category that doesn't exist. They catch
+the bugs hand-written [<Tooltip headline="Suite" tip="Which tests to generate. crudSuite turns a resource into tests of its operations; on the web, formSuite, tableSuite and detailSuite turn a spec into tests.">suites</Tooltip>](/glossary#suite) miss most, because writing dozens of them by hand is tedious.
+
+Spectarum writes most of them for you, from the rules in your schema.
+
+<Callout icon="list-checks">
+  **In short**
+
+  - One case per rule in the body's schema: missing, blank, too long, wrong format, duplicate (`unique`), unknown reference (`dependsOn`).
+  - Add what a schema can't know with `invalid: [...]`; turn them off with `invalid: false`.
+  - By default a case expects any 4xx with an error on its field; `expect` makes that stricter.
+</Callout>
+
+## How a case is built
+
+Each case sends a **valid payload with one thing wrong**. Everything else in the body is the valid
+payload the happy path sends, so if the API refuses it, it refused it for that one thing, and if it
+accepts it, that one thing is the bug.
+
+The answer is checked by **kind of error**, not by its exact text: `required`, `blank`, `too_long`,
+`too_short`, `too_small`, `too_large`, `invalid_choice`, `duplicate`, `unknown_reference`… So the same
+case passes on Django, Laravel or Express, which word the same error differently. By default a case
+expects any 4xx status with that kind of error on that field. Exact statuses and messages can be
+checked too ([below](#changing-what-is-expected)).
+
+## Cases from the schema
+
+Every rule in a write's `body` gives one case. This body gives five:
+
+```ts
+create: {
+  body: zod.object({
+    name: zod.string().min(1).max(150), // rejects missing name, blank name, name of 151 characters
+    sku: zod.string({ unique: true }), // rejects duplicate sku
+    price: zod.number().min(0), // rejects price of -1
+  }),
+},
+```
+
+The [<Tooltip headline="Hint" tip="An option on a schema's field that says how to make its value: faker, unique, static, password, phone, file.">hints</Tooltip>](/glossary#hint), such as `{ unique: true }`, are written with `zod` from `@spectarum/data/zod`
+(`zod.string({ unique: true })`), or in `.meta({ … })` with plain Zod.
+
+| A rule in the schema       | The case                                                                      |
+| -------------------------- | ----------------------------------------------------------------------------- |
+| A required field           | sends it missing, expects `required`                                          |
+| `minLength` / `maxLength`  | one character too short (`blank` for a minimum of 1), or one too long         |
+| `minimum` / `maximum`      | one step past it (the `multipleOf`, else 1); for exclusive bounds, the bound  |
+| `enum`                     | `"not-a-<field>"`, expects `invalid_choice`                                   |
+| `format` / `pattern`       | `"not-an-email"`, or a value of valid length that doesn't match               |
+| `{ unique: true }`         | creates a record, then sends its value again: expects `duplicate`             |
+| A field `dependsOn` fills  | an id no record has: expects `unknown_reference` (a UUID for `zod.uuid()`)       |
+| A nested object            | the same rules for each of its fields: "rejects missing address.city"         |
+
+A few details:
+
+- **Blank strings, formats and patterns** are worded differently on every backend, so those cases
+  check that the field is refused, not which kind of error it reports.
+- **Nested objects** are followed four levels deep. Lists are not, since how many items a valid body
+  has isn't known; write those cases yourself, with `"items.0.quantity"` ([below](#fields-inside-objects-and-lists)).
+- **Values are fixed, never random**, so a plan is the same on every run.
+- **Unique within a parent**: `zod.string({ unique: { scope: "warehouseId" } })`. The duplicate case
+  copies the value from a record in the same warehouse.
+- **Fields sent together**: `latitude: zod.number({ requiredWith: "longitude" }).optional()`
+  gives "rejects latitude without longitude", on create and update.
+- **Union bodies**: with `zod.discriminatedUnion("kind", …)`, fields every branch shares get their
+  cases once, the others once per branch, sent with that branch's `kind` ("… when kind is pickup").
+  A payload is always built as one branch, never a mix.
+
+### Which operations get them
+
+**Create** always gets its cases. **Update** and **patch** get generated cases only when they have
+their own `body`. One that sends what create accepts (`update: true`) gets none, since create
+already tests those rules; `negative: true` turns them on anyway. Actions with a `body` get them too.
+
+## Writing your own
+
+A schema can't know everything: that an empty body must be refused, that a product can't be moved
+to an archived category. Those go in **`invalid`**, a list on the operation, next to the body they
+are about. Every suite runs them.
+
+```ts
+import { defineResource, duplicate, unknownReference } from "@spectarum/core";
+
+export const products = defineResource({
+  // …
+  create: {
+    body: ProductCreate,
+    invalid: [
+      {
+        id: "PROD-IV-POST-02",
+        title: "rejects an empty body",
+        data: {},
+        defaults: false, // send `data` alone: no sample, no dependencies
+        expect: { status: 422, errors: { name: "required", categoryId: "required" } },
+        message: "Should not create a product with missing required fields.",
+      },
+      { ...duplicate("name"), skip: "API bug 123" },
+    ],
+  },
+  update: { invalid: [unknownReference("categoryId")] },
+});
+```
+
+A case's keys:
+
+| Key         | What it is                                                                                  |
+| ----------- | ------------------------------------------------------------------------------------------- |
+| `title`     | The test's name. Required                                                                   |
+| `data`      | Fields set on top of the valid payload: the thing that's wrong                              |
+| `without`   | Fields to leave out of the payload                                                          |
+| `defaults`  | `false` sends `data` alone: no generated fields, no sample, no dependencies                 |
+| `expect`    | What the API must answer: `status`, `errors` by field, `message`, `body`. Required          |
+| `duplicate` | The value must already exist: the payload is created once, then sent again                  |
+| `dependsOn` | A record of its own, such as an archived product to act on                                 |
+| `id`        | Your own test id, shown after the title in reports                                          |
+| `message`   | Explains the failure when the API accepts the request                                       |
+| `skip`      | `true`, or a reason: the case stays in the report, marked skipped                           |
+| `only`      | Runs this case alone while you debug it                                                     |
+
+### Shortcuts
+
+For the common cases, helpers build the whole case: `missing("name")`, `blank("name")`,
+`nullValue("name")`, `tooLong("name")`, `tooShort("name")`, `tooSmall("price")`,
+`tooLarge("price")`, `invalid(field, value, kind)`, `duplicate("sku")` and
+`unknownReference("categoryId")`. Spread one to change it: `{ ...duplicate("sku"), expect: { status:
+409 } }`.
+
+Field names match in either casing: `categoryId` finds an API's `category_id` error.
+
+### Fields inside objects and lists
+
+A dotted name reaches a field inside an object or a list, in `data`, `without`, `expect.errors` and
+the helpers. The rest of the body stays valid:
+
+```ts
+invalid: [
+  // the first item's quantity; the item's product and the other items stay valid
+  {
+    title: "rejects an item with quantity 0",
+    data: { "items.0.quantity": 0 },
+    expect: { status: 422, errors: { "items.0.quantity": "too_small" } },
+  },
+  missing("shippingAddress.city"), // the address without its city
+  blank("user.email"),
+],
+```
+
+The API's error is matched at the same path, in any casing and in any of the shapes the error
+adapters read: `{"shipping_address": {"city": [...]}}`, `/shippingAddress/city` or
+`shipping_address.city`. Leaving out a field whose object isn't in the valid body would change
+nothing, so that case fails and asks you to fill the object in the `sample`.
+
+## Changing what is expected
+
+**A status for every generated case** of an operation:
+
+```ts
+create: { body: ProductCreate, negative: { expect: { status: 422 } } },
+```
+
+**One generated case**: write a case with the same title, and it replaces the generated one. For an
+API that answers duplicates with 409:
+
+```ts
+invalid: [{ ...duplicate("sku"), expect: { status: 409 } }],
+```
+
+Or for every duplicate case at once: `negative: { duplicates: { expect: { status: 409 } } }`.
+
+**The exact message**, instead of the kind:
+
+```ts
+expect: { errors: { name: { message: "This field is required." } } },
+```
+
+`expect.message` checks the response's message, and `expect.body` any part of the body.
+
+## Turning cases off
+
+Two keys control invalid cases, and they do different things:
+
+- **`negative`** controls the cases **generated from the schema**.
+- **`invalid`** is the list of cases **you write**.
+
+On the [<Tooltip headline="Resource" tip="One kind of record your API manages at one address, such as products at /products, described once with defineResource.">resource</Tooltip>](/glossary#resource):
+
+```ts
+create: { body: ProductCreate, negative: false }, // no generated cases; `invalid` still runs
+create: { body: ProductCreate, negative: { fields: ["name", "price"] } }, // only these fields
+create: { body: ProductCreate, negative: { except: ["sku", "address"] } }, // all but these
+create: { body: ProductCreate, negative: { duplicates: false } }, // no "rejects duplicate"
+create: { body: ProductCreate, negative: { references: false } }, // no "rejects unknown"
+```
+
+An object's name covers its fields: `except: ["address"]` leaves out the address and all it holds.
+`duplicates: false` suits a field that is unique only to keep tests apart.
+
+In a suite, `invalid` changes that suite only:
+
+```ts
+crudSuite(products, { create: { invalid: [missing("sku")] } }); // adds a case
+crudSuite(products, { create: { invalid: { only: [missing("name")] } } }); // only this one
+crudSuite(products, { create: { invalid: false } }); // none
+```
+
+A case in a suite's list with the title of one in the resource's replaces it.
+
+## Using the cases in your own tests
+
+`negativeCases(resource, { operation: "update" })` returns the generated cases as a list, to use in
+a test of your own.
+
+## Coming from hand-written invalid tests
+
+If your team has written `InvalidTest` objects by hand, each field has a counterpart:
+
+| Hand-written `InvalidTest`                       | Spectarum                                                                                          |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| `testId: "[PROD-IV-POST-02]"`                    | `id: "PROD-IV-POST-02"` (shown after the title)                                                    |
+| `description`                                    | `title`                                                                                            |
+| `testType` + `expectedResult`                    | `expect.errors: { name: "required" }` (by kind, any backend)                                       |
+| exact messages in `expectedResult`               | `expect.errors: { name: { message: "This field is required." } }`, `expect.message`, `expect.body` |
+| `statusCode`                                     | `expect.status` (default: any 4xx)                                                                 |
+| `assertionMessage`                               | `message`                                                                                          |
+| `omit`                                           | `skip: true` or `skip: "reason"`                                                                   |
+| `isolate`                                        | `only: true`                                                                                       |
+| `skipRequestParams` / `skipDependencyInjection`  | `defaults: false`                                                                                  |
+| `setupDuplicate`                                 | `duplicate: true`, or nothing: `{ unique: true }` on the field generates it                              |
+| `ErrorModelTypes.NOT_FOUND` on get/update/delete | nothing: "answers 404 for a missing record" is generated                                           |
+
+**Reference:** [`invalid`](/reference/packages/core-suites#invalid), [`InvalidCase`](/reference/packages/core-suites#invalidcase): every option and type, from the code.
+
+<Card title="How do I… invalid cases" icon="circle-question-mark" href="/how-to/invalid-cases">
+  Short answers to the questions this page raises.
+</Card>

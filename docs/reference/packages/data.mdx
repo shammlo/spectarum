@@ -1,0 +1,331 @@
+---
+title: "@spectarum/data"
+sidebarTitle: "data"
+icon: "package"
+description: "Every export of @spectarum/data and @spectarum/data/zod, from their doc comments."
+---
+
+{/* Written by scripts/api-docs.mjs from the doc comments in the code. Do not edit: run `pnpm api`. */}
+
+<Info>
+  Generated from the code's doc comments: every export, with its signature and types. To find an option and its default, start with [Options](/reference/options).
+</Info>
+
+Generated test data, the `password()` and `phone()` builders, and `zod` with typed hints. See [Generated data](/guides/generated-data) for how they fit together.
+
+## `@spectarum/data`
+
+### Functions
+
+#### generate
+
+```ts
+function generate(schema: unknown, options: GenerateOptions): unknown;
+```
+
+A value valid for `schema`: a JSON Schema, or a schema with Standard JSON Schema (zod ≥ 4.2, arktype). Each field draws from its own seeded stream, so adding a field leaves the others as they were.
+
+#### makeFile
+
+```ts
+function makeFile(kind: FileKind, random?: Random, type?: string): File;
+```
+
+A small, valid file of `kind`: `image` (PNG), `pdf`, `text`, `csv` or `json`. Its name comes from `random`, so a failing upload can be traced; `type` overrides its media type.
+
+**Example**
+
+```ts
+await api.categories.image({ id, body: { image: makeFile("image") } }); // sent as multipart
+```
+
+#### password
+
+```ts
+function password(rules?: PasswordRules): PasswordBuilder;
+```
+
+Starts password rules: `password().length(12).uppercase().digits()`.
+
+#### phone
+
+```ts
+function phone(shape?: PhoneShape): PhoneBuilder;
+```
+
+Starts a phone number's shape: `phone().prefix("7").length(10).unique()`.
+
+#### random
+
+```ts
+function random(seed: string | number): Random;
+```
+
+A seeded source of randomness: the same `seed` always gives the same values.
+
+#### schemaData
+
+```ts
+function schemaData(options?: SchemaDataOptions): DataSource;
+```
+
+Generates valid bodies from schemas: each resource's `create: { body }`, and the bodies of actions. Put it in the config:
+
+```ts
+export default defineConfig({ platforms: { … }, data: schemaData() });
+```
+
+A resource's `sample`, `dependsOn` and per-call overrides win field by field.
+
+### Classes
+
+#### GenerateError
+
+A schema asks for something that cannot be generated; the message says which field and why.
+
+Extends `Error`.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `name` | `` | Always `"GenerateError"`. |
+
+#### PatternError
+
+A pattern uses a feature strings cannot be generated from (backreferences, for example).
+
+Extends `Error`.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `name` | `` | Always `"PatternError"`. |
+
+### Interfaces
+
+#### FakerLike
+
+What `faker` hints need from `@faker-js/faker`: its `faker` export, or any `Faker` instance.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `seed(seed?)` | `unknown` | Seeds the generator; faker's own `seed()`. |
+
+#### GenerateOptions
+
+What `generate` takes: the seed, and how to make unique and faker values.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `faker?` | [`FakerLike`](/reference/packages/data#fakerlike) | Needed for `faker` hints: `import { faker } from "@faker-js/faker"`. |
+| `label?` | `string` | Names the data in messages: `"products"` gives `products.sku: …`. |
+| `omit?` | `readonly string[]` | Top-level fields to leave out, such as those `dependsOn` fills. |
+| `optional?` | `"include" \| "omit"` | Fill optional fields too (`"include"`, the default) or leave them out. |
+| `seed` | `string \| number` | The same seed gives the same data. |
+| `unique?` | `(label?: string) => string` | Makes run-unique values for `unique` hints; pass `run.unique` in a test. |
+
+#### Random
+
+A seeded source of randomness. The same seed always gives the same values, and `fork` gives an independent stream per label, so adding a field to a schema does not change the others.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `chance(probability?)` | `boolean` | `true` with this probability: half the time by default. |
+| `fork(label)` | [`Random`](/reference/packages/data#random) | An independent stream for `label`, the same for every run of the same seed. |
+| `int(min, max)` | `number` | An integer in [min, max], both included. |
+| `next()` | `number` | A number in [0, 1). |
+| `pick(items)` | `T` | One of `items`, at random. Throws on an empty list. |
+| `seed` | `string` | The seed it was made from, as a string. |
+
+#### SchemaDataOptions
+
+What `schemaData` takes: how the runners generate payloads from schemas.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `faker?` | `FakerLike \| false` | The faker for `faker` hints. Defaults to `@faker-js/faker`; `false` never loads it. |
+| `optional?` | `"include" \| "omit"` | Fill optional fields too (`"include"`, the default) or leave them out. |
+
+### Types
+
+#### FakerPath
+
+```ts
+type FakerPath = "airline.aircraftType" | "airline.airline" | "airline.airplane" | "airline.airport" | "airline.flightNumber" | "airline.recordLocator" | "airline.seat" | "animal.bear" | "animal.bird" | "animal.cat" | "animal.cetacean" | "animal.cow" | "animal.crocodilia" | "animal.dog" | "animal.fish" | "animal.horse" | "animal.insect" | "animal.lion" | "animal.petName" | "animal.rabbit" | "animal.rodent" | "animal.snake" | "animal.type" | "book.author" | "book.format" | "book.genre" | "book.publisher" | "book.series" | "book.title" | "color.cmyk" | "color.colorByCSSColorSpace" | "color.cssS…
+```
+
+Every faker generator a `faker` hint can call: `"person.lastName"`, `"internet.email"`. Only those that need no arguments, since the hint calls them with none.
+
+#### FileKind
+
+```ts
+type FileKind = "image" | "pdf" | "text" | "csv" | "json";
+```
+
+The kinds of file a `file` hint can ask for.
+
+#### PasswordBuilder
+
+```ts
+type PasswordBuilder = {
+    readonly password: PasswordRules;
+    length(min: number, max?: number): PasswordBuilder;
+    maxLength(max: number): PasswordBuilder;
+    uppercase(count?: number): PasswordBuilder;
+    lowercase(count?: number): PasswordBuilder;
+    digits(count?: number): PasswordBuilder;
+    symbols(count?: number, set?: string): PasswordBuilder;
+};
+```
+
+Password rules written as a chain, for a schema's meta:
+
+```ts
+password: z.string().meta(password().length(12).uppercase().lowercase().digits(2).symbols())
+```
+
+Generated data meets every rule, and each rule gets an invalid case (too short, without a digit, …). Each count is the fewest of that kind; leave a method out and that kind is not required. The builder is the `password` hint itself: spread it, or pass it to `.meta()`.
+
+#### PhoneBuilder
+
+```ts
+type PhoneBuilder = {
+    readonly phone: PhoneShape;
+    prefix(prefix: string): PhoneBuilder;
+    length(length: number): PhoneBuilder;
+    unique(label?: string): PhoneBuilder;
+};
+```
+
+A phone number's shape, written as a chain for a schema's meta:
+
+```ts
+phoneNumber: z.string().regex(/^\d{4,15}$/).meta(phone().prefix("7").length(10).unique())
+```
+
+Generated numbers are the prefix, then digits up to the length: `7` and 9 digits here. With `unique()`, the digits are the run's unique value, so no two tests make the same number, and the field gets a duplicate case like any unique field. It shapes generated data only: the invalid cases still come from the schema's own pattern and lengths, which say what the API rejects. The builder is the hint itself: pass it to `.meta()`.
+
+## `@spectarum/data/zod`
+
+### Functions
+
+#### array
+
+```ts
+function array<T extends z.core.SomeType>(element: T, options?: string | (z.core.$ZodArrayParams & ArrayHints<z.output<T>>)): z.ZodArray<T>;
+```
+
+`z.array()`, plus hints: `zod.array(zod.enum(PLATFORMS), { uniqueItems: true })`.
+
+#### boolean
+
+```ts
+const boolean: (options?: WithHints<z.core.$ZodBooleanParams, boolean>) => z.ZodBoolean
+```
+
+`z.boolean()`, plus hints: `zod.boolean({ static: true })`.
+
+#### e164
+
+```ts
+const e164: (options?: WithHints<z.core.$ZodE164Params, string>) => z.ZodE164
+```
+
+`z.e164()`, plus hints: `zod.e164({ phone: { prefix: "+9647" } })`.
+
+#### email
+
+```ts
+const email: (options?: WithHints<z.core.$ZodEmailParams, string>) => z.ZodEmail
+```
+
+`z.email()`, plus hints: `zod.email({ unique: "email" })`.
+
+#### file
+
+```ts
+const file: (options?: WithHints<z.core.$ZodFileParams, File>) => z.ZodFile
+```
+
+`z.file()`, plus hints: `zod.file({ file: "pdf" })`.
+
+#### int
+
+```ts
+const int: (options?: WithHints<z.core.$ZodCheckNumberFormatParams, number>) => z.ZodInt
+```
+
+`z.int()`, plus hints.
+
+#### number
+
+```ts
+const number: (options?: WithHints<z.core.$ZodNumberParams, number>) => z.ZodNumber
+```
+
+`z.number()`, plus hints: `zod.number({ faker: "number.int" })`.
+
+#### string
+
+```ts
+const string: (options?: WithHints<z.core.$ZodStringParams, string>) => z.ZodString
+```
+
+`z.string()`, plus hints: `zod.string({ faker: "person.lastName" })`.
+
+#### url
+
+```ts
+const url: (options?: WithHints<z.core.$ZodURLParams, string>) => z.ZodURL
+```
+
+`z.url()`, plus hints.
+
+#### uuid
+
+```ts
+const uuid: (options?: WithHints<z.core.$ZodUUIDParams, string>) => z.ZodUUID
+```
+
+`z.uuid()`, plus hints.
+
+### Interfaces
+
+#### ArrayHints
+
+The hints an array of `T` takes.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `static?` | `readonly T[] \| null` | Always this value, or `null` for an array made `.nullable()`. |
+| `uniqueItems?` | `boolean` | No two items alike: generated arrays hold distinct items. |
+
+#### FieldHints
+
+How Spectarum fills and tests a field: what `.meta()` would carry, typed. `T` is the field's value, for `static`.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `faker?` | [`FakerPath`](/reference/packages/data#fakerpath) | A faker generator, seeded: `"person.lastName"`. The editor lists them. |
+| `file?` | `string` | A small valid file of this kind, sent as multipart: `"image"`, `"pdf"`, `"text"`. |
+| `password?` | `PasswordBuilder \| PasswordRules \| true` | A password that meets these rules, and a case per rule: `password().length(8, 72).digits()`, the rules themselves, or `true` for the defaults. |
+| `phone?` | `PhoneBuilder \| PhoneShape \| true` | A phone number's shape: `phone().prefix("7").length(10).unique()`, or the shape itself. |
+| `requiredWith?` | `string \| readonly string[]` | Fields that must be sent with this one, each optional on its own; each gets a case. |
+| `static?` | `T \| null` | Always this value: one of the field's own type, or `null` for a field made `.nullable()`. |
+| `unique?` | `boolean \| string \| { readonly scope?: string \| readonly string[]; readonly label?: string; }` | A run-unique value, and a `rejects duplicate` case. A string is its label (`"sku"`); `{ scope }` makes it unique within other fields only, e.g. a name per warehouse. |
+
+### Types
+
+#### FakerPath
+
+```ts
+type FakerPath = "airline.aircraftType" | "airline.airline" | "airline.airplane" | "airline.airport" | "airline.flightNumber" | "airline.recordLocator" | "airline.seat" | "animal.bear" | "animal.bird" | "animal.cat" | "animal.cetacean" | "animal.cow" | "animal.crocodilia" | "animal.dog" | "animal.fish" | "animal.horse" | "animal.insect" | "animal.lion" | "animal.petName" | "animal.rabbit" | "animal.rodent" | "animal.snake" | "animal.type" | "book.author" | "book.format" | "book.genre" | "book.publisher" | "book.series" | "book.title" | "color.cmyk" | "color.colorByCSSColorSpace" | "color.cssS…
+```
+
+Every faker generator a `faker` hint can call: `"person.lastName"`, `"internet.email"`. Only those that need no arguments, since the hint calls them with none.
+
+#### WithHints
+
+```ts
+type WithHints<P, T> = string | (P & FieldHints<T>);
+```
+
+A constructor's options: Zod's own (or its message), plus the hints for a value of type `T`.

@@ -1,0 +1,225 @@
+---
+title: "The React example"
+icon: "atom"
+description: "A React admin app built with shadcn/ui on Base UI, and the Spectarum specs that test every page of it."
+---
+
+[`examples/demo-web-react`](https://github.com/shammlo/spectarum/tree/main/examples/demo-web-react)
+is the demo store's admin app, written as a real React app would be. It runs on the same demo API
+as the plain HTML app, so the same specs run against both. Its own pages are tested in
+[`examples/demo-qa/web-react`](https://github.com/shammlo/spectarum/tree/main/examples/demo-qa/web-react).
+Every snippet that names its file on this page is an excerpt of that file, checked by
+`pnpm lint`.
+
+## The app
+
+The app is built from:
+
+- **UI:** [shadcn/ui](https://ui.shadcn.com) components on [Base UI](https://base-ui.com),
+  kept as the shadcn CLI generates them, so the specs meet the kit's real markup.
+- **Forms:** react-hook-form with zod.
+- **Tables:** TanStack Table.
+- **The rest:** React Router for pages and sonner for toasts.
+
+The pages:
+
+- **Lists:** products, categories, customers, orders, roles, staff and the activity log. Each has
+  search, filters, sort headers, pages, a menu of columns, row selection and a row actions menu.
+- **Forms:** a product page with one of each control a kit brings (a markdown editor, a combobox of
+  chips, a checkbox group, a slider, a number stepper, a date picker), a new order page with line
+  items and an address, and role, category and customer forms.
+- **Detail pages:** a staff member's page with dialogs that change a password or assign a role,
+  and an order's page with its next steps and notes.
+- **Flows:** login, a password reset through the demo outbox, a command menu (Ctrl+K), a CSV
+  import, a trash with restore, and a warning when someone else saved a record first.
+
+Run it on its own:
+
+```bash
+pnpm --filter @spectarum-examples/demo-web-react dev    # http://localhost:5173/app
+```
+
+Run its specs. This builds the app and starts it with the demo API:
+
+```bash
+pnpm --filter @spectarum-examples/demo-qa qa:web:react
+```
+
+Sign in as `admin@spectarum.store` with the password `spectarum-admin`.
+
+## Three projects
+
+```ts playwright.react.config.ts
+// Specs that differ between the two apps read this (the React app's row actions menu).
+process.env.DEMO_WEB_KIT = "react";
+
+export default defineConfig(spectarum({ config, resources }), {
+  projects: [
+    // The specs both apps share.
+    { name: "web-react", testDir: "./web" },
+    // The pages only the React app has: lists, detail pages, dialogs and flows.
+    { name: "react-pages", testDir: "./web-react", testIgnore: "**/sign-in/**" },
+    // Signing in through the login page types a real password: no trace or video keeps it.
+    {
+      name: "react-sign-in",
+      testDir: "./web-react/sign-in",
+      use: { trace: "off", video: "off" },
+    },
+  ],
+```
+
+- **`web-react`** runs `web/`, the specs both apps share, against the React app. Where the two
+  differ, a spec reads `DEMO_WEB_KIT`: the React app puts a row's Edit and Delete in an "Actions"
+  menu.
+- **`react-pages`** runs `web-react/`, the pages only the React app has.
+- **`react-sign-in`** runs the login page's suite. `signInSuite` types a real password, so it
+  refuses to run in a project that records a trace or video.
+
+## A data table
+
+```ts web-react/products/products.pages.ts
+export const productsTable = tableSpec({
+  url: "/app/products",
+  resource: products,
+  // SKUs are unique; names are made up and may repeat.
+  row: "sku",
+  rowMenu: "Actions",
+  columnToggle: "Columns",
+  export: "Export",
+  bulk: { action: /^Delete selected/ },
+  summary: /(\d+) products?/,
+  keepsState: true,
+```
+
+- `rowMenu` is the button in each row that opens its actions. Delete is looked for in the menu
+  it opens.
+- `columnToggle`, `export`, `bulk`, `summary` and `keepsState` each add a case: hiding a column,
+  the CSV export, deleting two rows at once, the row count, and the search kept in the URL.
+
+The same spec, with its columns and filters, covers categories, customers and roles.
+[Tables and detail pages](/web/tables-and-detail-pages) lists every case.
+
+## Every kind of control
+
+```ts web-react/products/products.pages.ts
+export const productFormFull = formSpec({
+  name: "product form, every control",
+  url: "/app/products/new",
+  resource: products,
+  fields: {
+    description: textarea(),
+    // Chips in a combobox, picked by their labels.
+    tags: multiselect({ value: ["Sale", "Gift idea"] }),
+    // A group of checkboxes, with Web shop ticked at first: these two replace it.
+    channels: multiselect({ label: "Sales channels", value: ["Retail store", "Marketplace"] }),
+    discount: number({ value: 15 }).noCases(),
+    reorderLevel: number({ label: "Reorder level" }),
+    availableFrom: date({ label: "Available from" }),
+  },
+```
+
+- **`tags`** is a Base UI combobox with chips. `multiselect()` picks each option and closes the
+  list.
+- **`channels`** is a group of checkboxes. The two named are ticked, and Web shop is cleared.
+- **`discount`** is a slider in steps of 5. It cannot hold a value outside its range, so it has no
+  invalid cases (`noCases()`).
+- **`reorderLevel`** is a number stepper and **`availableFrom`** a date picker you can type into.
+  Both are filled as text.
+
+[Choice fields in UI kits](/web/ui-kits) says how each of these is found and filled.
+
+## A form of nested values
+
+The new order page fills an order's first line and its address. Each field names its place in
+the API's body with a dotted `property`:
+
+```ts web-react/orders/orders.pages.ts
+export const orderForm = formSpec({
+  name: "new order form",
+  url: "/app/orders/new",
+  resource: orders,
+  fields: {
+    product: select({
+      label: "Product",
+      property: "items.0.productId",
+      resource: products,
+      optionLabel: (product) => String(product.name),
+    }),
+    quantity: number({ label: "Quantity", property: "items.0.quantity" }),
+    customer: select({ label: "Customer (optional)", value: "Grace Kim" }),
+    ship: checkbox({ label: /^Ship to an address/, value: true }),
+    city: text({ property: "shippingAddress.city" }).when({ field: "ship", is: true }),
+  },
+  submit: { name: "Place order" },
+  success: { text: /^Order #\d+ placed\.$/ },
+});
+```
+
+- **`product`** fills `items.0.productId`. The order's `dependsOn` makes the product, and
+  `resource` and `optionLabel` pick its option by name.
+- **`customer`** is a combobox that searches the API as you type: the name is typed, then picked.
+- **`city`** fills `shippingAddress.city`, with that field's rules from the API's schema. It is
+  filled only once `ship` is on.
+
+[Forms and the API](/web/forms-and-the-api#nested-properties) has the rules for nested
+properties.
+
+## Dialogs that send an action
+
+A staff member's page has dialogs that call the API's staff actions, not its create or update.
+A form spec takes the action:
+
+```ts web-react/staff/staff-actions.pages.ts
+export const changePasswordForm = formSpec({
+  name: "change password dialog",
+  url: "/app/staff/:id",
+  open: { name: "Change password" },
+  action: changePassword,
+  fields: { password: password({ label: "New password" }) },
+  // The dialog's own button, inside it, has the same name as the one that opens it.
+  submit: { name: "Change password" },
+  success: { text: /^Password changed\./ },
+});
+```
+
+Each case makes a staff member, opens their page, and tests the dialog against the action's
+rules: a password of 7 characters is refused.
+
+## Flows
+
+What is not a form or a table is a test of its own, with the same fixtures:
+
+```ts web-react/flows/flows.spec.ts
+  test("an edit saved by someone else since is offered, not overwritten", async ({
+    page,
+    create,
+    api,
+  }) => {
+    const product = await create(products);
+    await page.goto(`/app/products/${product.id}/edit`);
+    // Someone else renames it after the page loaded.
+    const theirs = `${product.name} (theirs)`;
+    await api.products.patch(product.id, { name: theirs });
+
+    await page.getByLabel("Name").fill(`${product.name} (mine)`);
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByRole("alert")).toContainText("Someone else saved this product");
+```
+
+The other flows:
+
+- the command menu opens a page by its name;
+- a CSV import with a wrong row lists it by line and imports nothing;
+- a deleted product comes back from the trash;
+- a forgotten password is reset through the link in the demo outbox.
+
+## What the specs found
+
+Running the specs against the app found real problems, all fixed in the app:
+
+- The category page's description and image fields showed their errors without `aria-invalid`,
+  so neither a screen reader nor a test could tell which field was wrong.
+- Each permission checkbox on the role page was named only "view" or "add", once per area.
+  Each is now named in full: "Products: view".
+- The role page's legend sat beside "Grant everything", where it did not name its fieldset.
+- A discount badge shared the price's cell, so the price column could not be sorted as numbers.

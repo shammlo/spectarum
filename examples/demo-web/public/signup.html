@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sign up · Spectarum Store</title>
+    <link rel="stylesheet" href="/app/assets/app.css" />
+    <script type="module" src="/app/assets/signup.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>Create your account</h1>
+      <!-- Native constraint validation only: the browser blocks submit and holds the messages. -->
+      <form id="signup">
+        <label for="email">Email</label>
+        <input id="email" name="email" type="email" autocomplete="off" required />
+
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" minlength="8" required />
+
+        <label for="birthday">Birthday (optional)</label>
+        <input id="birthday" name="birthday" type="date" min="1900-01-01" />
+
+        <label for="meeting">Preferred call time (optional)</label>
+        <input id="meeting" name="meeting" type="time" min="09:00" max="17:00" />
+
+        <fieldset>
+          <legend>Plan</legend>
+          <label><input type="radio" name="plan" value="free" required /> Free</label>
+          <label><input type="radio" name="plan" value="team" /> Team</label>
+        </fieldset>
+
+        <div id="company-field" hidden>
+          <label for="company">Company</label>
+          <input id="company" name="company" required disabled />
+        </div>
+
+        <label for="seats">Seats</label>
+        <select id="seats" name="seats">
+          <option value="1">1</option>
+          <option value="5">Up to 5</option>
+          <option value="20">Up to 20</option>
+        </select>
+
+        <label for="topics">Topics</label>
+        <select id="topics" name="topics" multiple>
+          <option value="api">API testing</option>
+          <option value="ui">Web forms</option>
+          <option value="mobile">Mobile</option>
+        </select>
+
+        <label for="colour">Favourite colour</label>
+        <input id="colour" name="colour" type="color" value="#2f6fde" />
+
+        <div class="inline">
+          <!-- A custom switch: a button with role="switch" and aria-checked, no checkbox. -->
+          <button
+            id="newsletter"
+            type="button"
+            role="switch"
+            aria-checked="false"
+            aria-labelledby="newsletter-label"
+          ></button>
+          <span id="newsletter-label">Newsletter</span>
+        </div>
+
+        <label class="inline">
+          <input id="terms" name="terms" type="checkbox" required /> I accept the terms
+        </label>
+
+        <button type="submit">Create account</button>
+      </form>
+    </main>
+  </body>
+</html>
