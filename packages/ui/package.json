@@ -1,6 +1,6 @@
 {
   "name": "@spectarum/ui",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Declarative form specs for Spectarum: fields, constraints, and the cases they imply, for any UI library.",
   "license": "MIT",
   "author": "zoth",

@@ -1,5 +1,12 @@
 # @spectarum/ui
 
+## 0.2.0
+
+### Minor Changes
+
+- Text fields take `notBlank()`, which adds "rejects blank name": a value of spaces only, which browsers let through `required`. `matches("password")` makes a field equal another (a password's confirmation): the valid fill copies that field, and "rejects confirm that does not match password" changes one character. `when` also takes `not`, `in`, `filled` and `empty`, besides `is`.
+- Forms inside an iframe. A form spec's `frame` names the iframe, with a CSS selector (`"iframe[name=payment]"`) or a locate (`{ title: "Secure payment" }`), and the fields, their errors, the submit button and the lists a select opens are looked for inside it. Success shows inside the frame or on the page around it. A frame that never loads fails as one, naming it.
+
 ## 0.1.0
 
 ### Minor Changes

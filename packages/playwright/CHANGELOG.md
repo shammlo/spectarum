@@ -1,5 +1,19 @@
 # @spectarum/playwright
 
+## 0.2.0
+
+### Minor Changes
+
+- Text fields take `notBlank()`, which adds "rejects blank name": a value of spaces only, which browsers let through `required`. `matches("password")` makes a field equal another (a password's confirmation): the valid fill copies that field, and "rejects confirm that does not match password" changes one character. `when` also takes `not`, `in`, `filled` and `empty`, besides `is`.
+- Forms inside an iframe. A form spec's `frame` names the iframe, with a CSS selector (`"iframe[name=payment]"`) or a locate (`{ title: "Secure payment" }`), and the fields, their errors, the submit button and the lists a select opens are looked for inside it. Success shows inside the frame or on the page around it. A frame that never loads fails as one, naming it.
+- `formSuite` takes `unsafeText`, which adds "shows unsafe text as text": text that runs if a page treats it as HTML (`<img src=x onerror=…>`) is saved through the form's plain text fields, and must not run, on the form's page and on `shownAt`, where it must show as text.
+
+### Patch Changes
+
+- Table suites wait for the table to fetch its rows again after a filter or a range is filled, so rows shown before the filter no longer pass the check. A column's position is read again on each check, so a column a table adds late (a checkbox column once permissions load) no longer makes a check read the wrong column.
+- Updated dependencies
+  - @spectarum/ui@0.2.0
+
 ## 0.1.0
 
 ### Minor Changes
