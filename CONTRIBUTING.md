@@ -68,7 +68,7 @@ is published by hand, from a maintainer's machine:
 ```bash
 npm login                 # an account in the spectarum npm org, with 2FA
 pnpm install
-pnpm changeset version    # the new version, and its changelog
+pnpm version:packages     # the new version, its changelog, and the docs' changelog page
 pnpm release              # builds and publishes; npm asks for the 2FA code
 ```
 

@@ -11,7 +11,7 @@
     "typecheck": "pnpm -r run typecheck",
     "test": "pnpm -r run test",
     "test:e2e": "pnpm -r run test:e2e",
-    "lint": "biome check . && node scripts/check-guide.mjs && node scripts/diagrams.mjs --check && node packages/data/scripts/faker-paths.mjs --check",
+    "lint": "biome check . && node scripts/check-guide.mjs && node scripts/changelog-docs.mjs --check && node scripts/diagrams.mjs --check && node packages/data/scripts/faker-paths.mjs --check",
     "api": "node scripts/api-report.mjs && node scripts/api-docs.mjs",
     "api:check": "node scripts/api-report.mjs --check && node scripts/api-docs.mjs --check",
     "pack:check": "node scripts/pack-check.mjs",
@@ -27,6 +27,7 @@
     "qa:ui": "pnpm --filter @spectarum-examples/demo-qa run qa:ui",
     "qa:report": "pnpm --filter @spectarum-examples/demo-qa run qa:report",
     "changeset": "changeset",
+    "version:packages": "changeset version && node scripts/changelog-docs.mjs",
     "release": "pnpm build && node scripts/publish.mjs"
   },
   "devDependencies": {

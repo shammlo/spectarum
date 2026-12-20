@@ -280,3 +280,18 @@ article[data-page-href="/cheat-sheet"] {
 .dark [data-layout-item="not-found"] p a {
   color: #7b7bff;
 }
+
+/* The changelog (scripts/changelog-docs.mjs): the packages a change is in, after it. */
+.changelog-packages {
+  margin-inline-start: 0.375rem;
+  padding: 0.0625rem 0.375rem;
+  border-radius: 9999px;
+  background: rgb(61 61 245 / 0.08);
+  color: #3d3df5;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+.dark .changelog-packages {
+  background: rgb(123 123 255 / 0.14);
+  color: #a5a5ff;
+}
