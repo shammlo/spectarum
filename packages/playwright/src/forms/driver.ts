@@ -1,5 +1,6 @@
 import type { FrameLocator, Locator, Page, Response } from "@playwright/test";
 import {
+  type ConditionValue,
   type Constraint,
   type FieldValue,
   type FormSpec,
@@ -7,7 +8,7 @@ import {
   type SuccessDef,
   submitStrategies,
 } from "@spectarum/ui";
-import { brokenConstraint, formValues } from "@spectarum/ui/internal";
+import { brokenConstraint, formValues, matched } from "@spectarum/ui/internal";
 import { currentValue, fill, reported } from "./controls.js";
 import { type FieldErrorReport, readErrors, shows, VALIDITY } from "./errors.js";
 import {
@@ -227,15 +228,17 @@ export class FormDriver {
     // What each field gets: `set` (a case's wrong value), then the spec's `values`, then the
     // generated value. Custom fills see all of them, to set several fields with one widget.
     const given = this.options.values ?? {};
-    const all: Record<string, FieldValue> = {};
+    const chosen: Record<string, FieldValue> = {};
     for (const key of Object.keys(this.spec.fields)) {
-      all[key] =
+      chosen[key] =
         key in set
           ? (set[key] as FieldValue)
           : key in given
             ? (given[key] as FieldValue)
             : (values[key] as FieldValue);
     }
+    // A field that must equal another (a confirmation) copies it, unless it was given its own.
+    const all = matched(this.spec, chosen, new Set([...Object.keys(set), ...Object.keys(given)]));
     for (const [key, def] of Object.entries(this.spec.fields)) {
       const value = all[key] as FieldValue;
       if (def.when && !(await this.holds(key))) {
@@ -536,9 +539,17 @@ export class FormDriver {
     if (filled && !filled.filled) return false; // its own condition did not hold
     const control = await this.field(condition.field);
     const now = await currentValue(control);
-    if (typeof condition.is === "boolean") return now.checked === condition.is;
-    const wanted = String(condition.is).trim().toLowerCase();
-    return now.texts.some((text) => text.trim().toLowerCase() === wanted);
+    const holds = (value: ConditionValue) => {
+      if (typeof value === "boolean") return now.checked === value;
+      const wanted = String(value).trim().toLowerCase();
+      return now.texts.some((text) => text.trim().toLowerCase() === wanted);
+    };
+    const hasValue = now.checked === true || now.texts.some((text) => text.trim() !== "");
+    if ("is" in condition) return holds(condition.is);
+    if ("not" in condition) return !holds(condition.not);
+    if ("in" in condition) return condition.in.some(holds);
+    if ("filled" in condition) return hasValue;
+    return !hasValue;
   }
 
   private filledText(): string {
