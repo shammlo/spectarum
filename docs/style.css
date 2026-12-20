@@ -199,7 +199,9 @@ figure[data-component-item="frame"]:has(img.diagram) {
 }
 
 /* The options pages, the generated reference pages and the cheat sheet hold wide tables and
-   signatures: let them use the full content column. */
+   signatures: a wider column than the guides' (72rem, not about 44), still centred with the
+   page's margins, so lines stay readable and the "On this page" panel keeps its room on large
+   screens. */
 article[data-page-href^="/reference/packages/"],
 article[data-page-href="/reference/options"],
 article[data-page-href="/web/options"],
@@ -207,7 +209,7 @@ article[data-page-href="/cheat-sheet"] {
   /* biome-ignore lint/complexity/noImportantStyles: Mintlify caps the article's width with utility classes. */
   max-width: none !important;
   /* biome-ignore lint/complexity/noImportantStyles: Mintlify caps the article's width with utility classes. */
-  width: 100% !important;
+  width: min(100% - 2 * var(--spacing-gutter), 72rem) !important;
 }
 
 /* QA walkthrough: "Part N of 5" and a link to each part (snippets/walkthrough.jsx). */
