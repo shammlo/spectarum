@@ -466,6 +466,7 @@ export function formCases(spec: FormSpec, options?: CaseOptions): readonly FormC
 export interface FormSpec {
     readonly action?: Action;
     readonly fields: Readonly<Record<string, FieldDef>>;
+    readonly frame?: Locate;
     readonly name: string;
     readonly open?: OpenDef;
     readonly ready?: readonly (Locate | LocateFn)[];
@@ -499,6 +500,7 @@ export class FormSpecError extends Error {
 export interface FormSpecInput {
     readonly action?: Action;
     readonly fields: Readonly<Record<string, Field>>;
+    readonly frame?: string | Locate;
     readonly name?: string;
     readonly open?: OpenSpec;
     readonly ready?: Where;

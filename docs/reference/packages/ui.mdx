@@ -630,6 +630,7 @@ A form as data: what `formCases` derives cases from and runners fill.
 | --- | --- | --- |
 | `action?` | [`Action`](/reference/packages/core-resources#action) | The resource action the form sends. |
 | `fields` | `Readonly<Record<string, FieldDef>>` | The fields in the order they are filled, by key. |
+| `frame?` | [`Locate`](/reference/packages/ui#locate) | The iframe the form is in. |
 | `name` | `string` | Names the form in test titles. |
 | `open?` | [`OpenDef`](/reference/packages/ui#opendef) | A form behind a button: what to click once the page is open. |
 | `ready?` | `readonly (Locate \| LocateFn)[]` | What shows once the page has loaded. |
@@ -649,6 +650,7 @@ What `formSpec` takes: a form's fields, and how to open, send and check it.
 | --- | --- | --- |
 | `action?` | [`Action`](/reference/packages/core-resources#action) | The resource action the form sends, instead of a `resource`: a dialog that changes a password or assigns a role. Each case creates the record the action works on (its `:id` in the url), the action's body schema gives the fields' rules, and its `sample` (or a body generated from its schema) the values. |
 | `fields` | `Readonly<Record<string, Field>>` | The fields in the order they are filled. |
+| `frame?` | `string \| Locate` | The iframe the form is in, for a payment field or an embedded widget: a CSS selector, `"iframe[name=payment]"`, or a locate, `{ title: "Secure payment" }`. Fields, errors, the submit button and the lists of choices are looked for inside it; `scope` then narrows it to one form. It is found on the page once the page is open and the form's `open` button clicked. Success shows inside the frame or on the page around it. |
 | `name?` | `string` | Names the form in test titles. Defaults to the URL's last meaningful part: `/app/signup` → "signup form". |
 | `open?` | [`OpenSpec`](/reference/packages/ui#openspec) | A form behind a button, as in a dialog: what to click once the page is open. |
 | `ready?` | [`Where`](/reference/packages/ui#where) | What shows once the page has loaded, waited for after opening it and before anything else: `"table tbody tr"`, `{ role: "heading", name: "Users" }`. For pages that render late. |

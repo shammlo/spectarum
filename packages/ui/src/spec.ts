@@ -82,6 +82,7 @@ export function formSpec(input: FormSpecInput): FormSpec {
   const ready = attempt(problems, () =>
     input.ready === undefined ? undefined : toLocates(input.ready, "ready"),
   );
+  const frame = attempt(problems, () => frameOf(input.frame));
   if (open?.row !== undefined && input.url !== undefined && /:\w/.test(input.url)) {
     problems.push(
       "open.row: an edit form opened from a row has no :id in its url; give one or the other.",
@@ -97,14 +98,27 @@ export function formSpec(input: FormSpecInput): FormSpec {
     ...(input.action !== undefined && { action: input.action }),
     ...(submit !== undefined && { submit }),
     ...(success !== undefined && { success }),
+    // A dialog is on the page: inside a frame, the frame is the form's whole document.
     ...(input.scope !== undefined
       ? { scope: input.scope }
-      : open !== undefined && { scope: { role: "dialog" } as Locate }),
+      : open !== undefined && frame === undefined && { scope: { role: "dialog" } as Locate }),
+    ...(frame !== undefined && { frame }),
     ...(open !== undefined && { open }),
     ...(ready !== undefined && { ready }),
     ...(input.readyResponse !== undefined && { readyResponse: responseOf(input.readyResponse) }),
     ...(input.timeout !== undefined && { timeout: input.timeout }),
   });
+}
+
+/** The iframe a form is in, as one locate: a CSS selector or a locate. */
+function frameOf(frame: string | Locate | undefined): Locate | undefined {
+  if (frame === undefined) return undefined;
+  if (typeof frame !== "string" && (typeof frame !== "object" || frame === null)) {
+    throw new TypeError(
+      `frame: expected a selector, "iframe[name=payment]", or a locate such as { title: "Payment" }.`,
+    );
+  }
+  return toLocates(frame, "frame")[0] as Locate;
 }
 
 /** Runs a check that throws, collecting its message as a problem. */
