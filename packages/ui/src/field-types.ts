@@ -34,7 +34,9 @@ export type Constraint =
   | "max"
   | "accept"
   | "maxSize"
-  | "maxFiles";
+  | "maxFiles"
+  | "blank"
+  | "matches";
 
 /**
  * An option of a select, multiselect or radio group:
@@ -123,13 +125,25 @@ export type FillHook = (control: Control, value: FieldValue) => unknown;
  */
 export type OptionLabel = (record: Readonly<Record<string, unknown>>) => unknown;
 
-/** Shows the field only when another one holds a value: `{ field: "plan", is: "Team" }`. */
-export interface Condition {
-  /** The other field's key. */
-  readonly field: string;
-  /** The value the other field must hold: an option's label or value, `true` for checked. */
-  readonly is: string | number | boolean;
-}
+/**
+ * Shows the field only when another one holds a value. Exactly one test besides `field`:
+ * - `{ field: "plan", is: "Team" }`: holds that value (an option's label or value, `true` for
+ *   checked);
+ * - `{ field: "plan", not: "Free" }`: holds anything else;
+ * - `{ field: "plan", in: ["Team", "Business"] }`: holds one of these;
+ * - `{ field: "company", filled: true }`: has a value, or is checked;
+ * - `{ field: "company", empty: true }`: has none.
+ */
+export type Condition = { readonly field: string } & (
+  | { readonly is: ConditionValue }
+  | { readonly not: ConditionValue }
+  | { readonly in: readonly ConditionValue[] }
+  | { readonly filled: true }
+  | { readonly empty: true }
+);
+
+/** A value a condition compares with: an option's label or value, text, a number, or checked. */
+export type ConditionValue = string | number | boolean;
 
 /** Which of a field's constraints give invalid cases: all, none, or some. */
 export type CaseChoice =
@@ -168,6 +182,13 @@ export interface FieldDef {
   readonly property?: string;
   /** Must be filled; a missing value is an invalid case. */
   readonly required: boolean;
+  /** Must hold more than spaces: `notBlank()`. A value of spaces only is an invalid case. */
+  readonly notBlank?: boolean;
+  /**
+   * Must equal another field, by key: a password's confirmation, `matches("password")`. A valid
+   * fill copies that field's value; a different one is an invalid case.
+   */
+  readonly matches?: string;
   /** `optional()` was called, so a resource's schema cannot make the field required. */
   readonly optional?: boolean;
   /** The fewest characters; one fewer is an invalid case. */
@@ -329,6 +350,13 @@ export interface TextField extends BaseField<TextField, GeneratedOptions> {
   pattern(pattern: RegExp, message?: string | RegExp): TextField;
   /** The error text shown for a malformed email or URL. */
   formatMessage(message: string | RegExp): TextField;
+  /** More than spaces: a value of spaces only is an invalid case. `message` is the error text to expect. */
+  notBlank(message?: string | RegExp): TextField;
+  /**
+   * Equal to another field, by key: a password's confirmation. A valid fill copies it; a different
+   * value is an invalid case. `message` is the error text to expect.
+   */
+  matches(field: string, message?: string | RegExp): TextField;
 }
 
 /** A number field and its constraints. */

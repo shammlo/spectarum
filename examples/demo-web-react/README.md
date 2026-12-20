@@ -32,22 +32,22 @@ Pages shared with demo-web:
 
 This app's own:
 
-| Page                                        | What it uses                                                                                                                            |
-| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `/app/dashboard`                            | counts, stock under each product's reorder level, the latest orders and recent activity, read from the lists the user may see           |
-| `/app/products`, `/app/categories`          | `DataTable`: search, filters, sort headers, pages, a Columns menu, row selection and bulk delete, a row actions menu (publish, archive) |
-| products' More details                      | a Markdown editor (Write / Preview Tabs), a multiple Combobox with chips, a CheckboxGroup, a Slider, a NumberField, a date picker       |
-| products' edit pages                        | ETag and If-Match: a 412 when someone else saved first, with the latest version one click away                                          |
-| `/app/products` Import, Export              | a CSV import with its errors per row and column; an export as a job (202, poll, download)                                               |
-| `/app/products/trash`                       | soft delete: restore, or delete for good                                                                                                |
-| `/app/categories/:id/edit`                  | a file Input with a preview of the picked image, sent with the fields in one multipart request                                          |
-| `/app/customers`                            | a table and a dialog form; each customer's orders                                                                                       |
-| `/app/orders`, `/app/orders/:id`            | state transitions (pay, cancel, refund) with the API's 409s as toasts; notes, a nested resource; a date range filter                    |
-| `/app/orders/new`                           | line items as rows (useFieldArray), a Combobox the server searches (customers), a Switch that shows the address; per-row errors         |
-| `/app/roles`, `/app/roles/new`, `/:id/edit` | a grid of permission Checkboxes, by area and all at once (indeterminate states)                                                         |
-| `/app/activity`                             | the activity log: who changed what, filtered by person, collection and date                                                             |
-| `/app/profile`                              | the user's own picture, details and password (`/auth/me`, no permission needed)                                                         |
-| `/app/forgot-password`, `/app/outbox`       | a password reset by email: the demo API keeps the emails it sends in an outbox (`/__outbox`) instead of sending them                    |
+| Page                                        | What it uses                                                                                                                                   |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/app/dashboard`                            | counts, stock under each product's reorder level, the latest orders and recent activity, read from the lists the user may see                  |
+| `/app/products`, `/app/categories`          | `DataTable`: search, filters, sort headers, pages, a Columns menu, row selection and bulk delete, a row actions menu (publish, archive)        |
+| products' More details                      | a Markdown editor (Write / Preview Tabs), a multiple Combobox with chips, a CheckboxGroup, a Slider, a NumberField, a date picker              |
+| products' edit pages                        | ETag and If-Match: a 412 when someone else saved first, with the latest version one click away                                                 |
+| `/app/products` Import, Export              | a CSV import with its errors per row and column; an export as a job (202, poll, download)                                                      |
+| `/app/products/trash`                       | soft delete: restore, or delete for good                                                                                                       |
+| `/app/categories/:id/edit`                  | a file Input with a preview of the picked image, sent with the fields in one multipart request                                                 |
+| `/app/customers`                            | a table and a dialog form; each customer's orders                                                                                              |
+| `/app/orders`, `/app/orders/:id`            | state transitions (pay, cancel, refund) with the API's 409s as toasts; notes, a nested resource; a date range filter; a card form in an iframe |
+| `/app/orders/new`                           | line items as rows (useFieldArray), a Combobox the server searches (customers), a Switch that shows the address; per-row errors                |
+| `/app/roles`, `/app/roles/new`, `/:id/edit` | a grid of permission Checkboxes, by area and all at once (indeterminate states)                                                                |
+| `/app/activity`                             | the activity log: who changed what, filtered by person, collection and date                                                                    |
+| `/app/profile`                              | the user's own picture, details and password (`/auth/me`, no permission needed)                                                                |
+| `/app/forgot-password`, `/app/outbox`       | a password reset by email: the demo API keeps the emails it sends in an outbox (`/__outbox`) instead of sending them                           |
 
 Lists keep their search, filters, sort and page in the URL, so a table can be linked to, reloaded
 and walked back through. Five failed sign-ins lock the account for 30 seconds (429 with

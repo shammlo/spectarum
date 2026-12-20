@@ -1,4 +1,10 @@
-import { type FieldDef, isChoiceKind, isField, type OptionRef } from "./fields.js";
+import {
+  type ConditionValue,
+  type FieldDef,
+  isChoiceKind,
+  isField,
+  type OptionRef,
+} from "./fields.js";
 import { type Locate, toLocates } from "./locator.js";
 import { withSchema } from "./spec-schema.js";
 import type {
@@ -82,6 +88,7 @@ export function formSpec(input: FormSpecInput): FormSpec {
   const ready = attempt(problems, () =>
     input.ready === undefined ? undefined : toLocates(input.ready, "ready"),
   );
+  const frame = attempt(problems, () => frameOf(input.frame));
   if (open?.row !== undefined && input.url !== undefined && /:\w/.test(input.url)) {
     problems.push(
       "open.row: an edit form opened from a row has no :id in its url; give one or the other.",
@@ -97,14 +104,27 @@ export function formSpec(input: FormSpecInput): FormSpec {
     ...(input.action !== undefined && { action: input.action }),
     ...(submit !== undefined && { submit }),
     ...(success !== undefined && { success }),
+    // A dialog is on the page: inside a frame, the frame is the form's whole document.
     ...(input.scope !== undefined
       ? { scope: input.scope }
-      : open !== undefined && { scope: { role: "dialog" } as Locate }),
+      : open !== undefined && frame === undefined && { scope: { role: "dialog" } as Locate }),
+    ...(frame !== undefined && { frame }),
     ...(open !== undefined && { open }),
     ...(ready !== undefined && { ready }),
     ...(input.readyResponse !== undefined && { readyResponse: responseOf(input.readyResponse) }),
     ...(input.timeout !== undefined && { timeout: input.timeout }),
   });
+}
+
+/** The iframe a form is in, as one locate: a CSS selector or a locate. */
+function frameOf(frame: string | Locate | undefined): Locate | undefined {
+  if (frame === undefined) return undefined;
+  if (typeof frame !== "string" && (typeof frame !== "object" || frame === null)) {
+    throw new TypeError(
+      `frame: expected a selector, "iframe[name=payment]", or a locate such as { title: "Payment" }.`,
+    );
+  }
+  return toLocates(frame, "frame")[0] as Locate;
 }
 
 /** Runs a check that throws, collecting its message as a problem. */
@@ -141,6 +161,15 @@ function checkField(key: string, def: FieldDef, fields: Readonly<Record<string, 
     problems.push(`${at}: give a value, or faker or unique to make one, not both.`);
   }
   if (def.when) problems.push(...checkCondition(key, def, fields));
+  if (def.matches !== undefined) {
+    const other = fields[def.matches];
+    if (def.matches === key) problems.push(`${at}.matches: a field cannot match itself.`);
+    else if (!other) {
+      problems.push(
+        `${at}.matches: no field "${def.matches}" (fields: ${Object.keys(fields).join(", ")}).`,
+      );
+    }
+  }
   return problems;
 }
 
@@ -159,22 +188,33 @@ function checkCondition(key: string, def: FieldDef, fields: Readonly<Record<stri
     if (seen.has(next)) return [`${at}: conditions go round in a circle through "${next}".`];
     seen.add(next);
   }
-  if ((other.kind === "checkbox" || other.kind === "switch") && typeof condition.is !== "boolean") {
-    return [`${at}: "${condition.field}" is a ${other.kind}, so \`is\` is true or false.`];
+  const values = conditionValues(condition);
+  const toggle = other.kind === "checkbox" || other.kind === "switch";
+  if (toggle && values.some((value) => typeof value !== "boolean")) {
+    const test = "is" in condition ? "is" : "not" in condition ? "not" : "in";
+    return [`${at}: "${condition.field}" is a ${other.kind}, so \`${test}\` is true or false.`];
   }
-  if (
-    isChoiceKind(other.kind) &&
-    Array.isArray(other.options) &&
-    typeof condition.is === "string"
-  ) {
+  if (isChoiceKind(other.kind) && Array.isArray(other.options)) {
     const options = other.options as readonly OptionRef[];
     const known = options.flatMap(optionTexts);
-    if (known.length === options.length && !known.includes(condition.is)) {
+    const unknown = values.find(
+      (value) =>
+        typeof value === "string" && known.length === options.length && !known.includes(value),
+    );
+    if (unknown !== undefined) {
       return [
-        `${at}: "${condition.field}" has no option ${JSON.stringify(condition.is)} (options: ${known.join(", ")}).`,
+        `${at}: "${condition.field}" has no option ${JSON.stringify(unknown)} (options: ${known.join(", ")}).`,
       ];
     }
   }
+  return [];
+}
+
+/** The values a condition names: what `is`, `not` or `in` compare with. */
+function conditionValues(condition: NonNullable<FieldDef["when"]>): readonly ConditionValue[] {
+  if ("is" in condition) return [condition.is];
+  if ("not" in condition) return [condition.not];
+  if ("in" in condition) return condition.in;
   return [];
 }
 

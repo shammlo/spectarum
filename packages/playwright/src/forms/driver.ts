@@ -1,5 +1,6 @@
-import type { Locator, Page, Response } from "@playwright/test";
+import type { FrameLocator, Locator, Page, Response } from "@playwright/test";
 import {
+  type ConditionValue,
   type Constraint,
   type FieldValue,
   type FormSpec,
@@ -7,7 +8,7 @@ import {
   type SuccessDef,
   submitStrategies,
 } from "@spectarum/ui";
-import { brokenConstraint, formValues } from "@spectarum/ui/internal";
+import { brokenConstraint, formValues, matched } from "@spectarum/ui/internal";
 import { currentValue, fill, reported } from "./controls.js";
 import { type FieldErrorReport, readErrors, shows, VALIDITY } from "./errors.js";
 import {
@@ -19,7 +20,18 @@ import {
   SUCCESS_TIMEOUT,
   shownValue,
 } from "./form-options.js";
-import { FormError, find, firstLine, type Root, resolve, show, showRow, sleep } from "./locate.js";
+import {
+  explain,
+  FormError,
+  find,
+  firstLine,
+  frameDoc,
+  type Root,
+  resolve,
+  show,
+  showRow,
+  sleep,
+} from "./locate.js";
 import { openPage } from "./page-load.js";
 import {
   describeSent,
@@ -53,7 +65,21 @@ export async function openForm(
     await options.afterLoad?.(page);
   }
   if (spec.open) await openBehind(page, spec, options);
+  if (spec.frame) await frameShows(page, spec, options);
   return new FormDriver(page, spec, options);
+}
+
+/** Waits for the iframe a form is in, so a missing frame fails as one, not as a missing field. */
+async function frameShows(page: Page, spec: FormSpec, options: FormOptions): Promise<void> {
+  const frame = spec.frame as NonNullable<FormSpec["frame"]>;
+  const timeout = spec.timeout ?? options.timeout ?? FIELD_TIMEOUT;
+  try {
+    await resolve(page, frame).waitFor({ state: "attached", timeout });
+  } catch {
+    throw new FormError(
+      `${spec.name} › frame: no iframe ${explain(frame)} on the page within ${timeout} ms.`,
+    );
+  }
 }
 
 /** Clicks what opens a form behind a button (in its record's row, for `open.row`). */
@@ -91,7 +117,7 @@ async function openBehind(page: Page, spec: FormSpec, options: FormOptions): Pro
   await button.click({ timeout });
   if (spec.scope !== undefined) {
     const scope = typeof spec.scope === "string" ? { selector: spec.scope } : spec.scope;
-    await resolve(page, scope).first().waitFor({ state: "visible", timeout });
+    await resolve(frameDoc(page, spec.frame), scope).first().waitFor({ state: "visible", timeout });
   }
 }
 
@@ -103,8 +129,10 @@ export class FormAcceptedError extends FormError {
 
 /** An opened form: fills its fields, submits it, and checks the errors and success it shows. `openForm` makes one. */
 export class FormDriver {
-  /** Where the form's fields are: the page, or the form `scope` names. */
+  /** Where the form's fields are: the page or the form's iframe, or the form `scope` names in it. */
   readonly root: Root;
+  /** The form's document: the iframe the spec's `frame` names, or the page. */
+  readonly frame: Page | FrameLocator;
   /** How the form shows it accepted a submission: the spec's `success`, with `response` added. */
   readonly success: SuccessDef;
   private filled: FilledField[] = [];
@@ -124,10 +152,14 @@ export class FormDriver {
     readonly spec: FormSpec,
     private readonly options: FormOptions = {},
   ) {
+    this.frame = frameDoc(page, spec.frame);
     this.root =
       spec.scope === undefined
-        ? page
-        : resolve(page, typeof spec.scope === "string" ? { selector: spec.scope } : spec.scope);
+        ? this.frame
+        : resolve(
+            this.frame,
+            typeof spec.scope === "string" ? { selector: spec.scope } : spec.scope,
+          );
     this.success = successFor(spec, options);
   }
 
@@ -196,15 +228,17 @@ export class FormDriver {
     // What each field gets: `set` (a case's wrong value), then the spec's `values`, then the
     // generated value. Custom fills see all of them, to set several fields with one widget.
     const given = this.options.values ?? {};
-    const all: Record<string, FieldValue> = {};
+    const chosen: Record<string, FieldValue> = {};
     for (const key of Object.keys(this.spec.fields)) {
-      all[key] =
+      chosen[key] =
         key in set
           ? (set[key] as FieldValue)
           : key in given
             ? (given[key] as FieldValue)
             : (values[key] as FieldValue);
     }
+    // A field that must equal another (a confirmation) copies it, unless it was given its own.
+    const all = matched(this.spec, chosen, new Set([...Object.keys(set), ...Object.keys(given)]));
     for (const [key, def] of Object.entries(this.spec.fields)) {
       const value = all[key] as FieldValue;
       if (def.when && !(await this.holds(key))) {
@@ -216,6 +250,7 @@ export class FormDriver {
         key,
         def,
         page: this.page,
+        doc: this.frame,
         timeout: this.timeoutOf(key),
         values: all,
         api: this.options.api ?? noApi(this.spec.name),
@@ -246,7 +281,7 @@ export class FormDriver {
    */
   async submit(how: { readonly keyboard?: boolean } = {}): Promise<void> {
     const success = this.success;
-    this.before = new Set(await showing(this.page, success));
+    this.before = new Set(await showing(this.page, success, this.frame));
     this.sent = [];
     // Listen from the first submit only, and once: a form opened just to fill or read errors
     // leaves nothing on the page.
@@ -296,6 +331,7 @@ export class FormDriver {
       (response) => {
         this.accepted = response;
       },
+      this.frame,
     );
     if (success.logic === "or") {
       try {
@@ -450,7 +486,7 @@ export class FormDriver {
   private async acceptedBy(success: SuccessDef): Promise<string | undefined> {
     const signs = INSTANT.filter((name) => success[name] !== undefined);
     const read = async () => {
-      const now = signs.length === 0 ? [] : await showing(this.page, success);
+      const now = signs.length === 0 ? [] : await showing(this.page, success, this.frame);
       const fresh = now.filter((name) => !this.before.has(name));
       const held = fresh.length > 0 && (success.logic === "or" || now.length === signs.length);
       return { fresh, held };
@@ -503,9 +539,17 @@ export class FormDriver {
     if (filled && !filled.filled) return false; // its own condition did not hold
     const control = await this.field(condition.field);
     const now = await currentValue(control);
-    if (typeof condition.is === "boolean") return now.checked === condition.is;
-    const wanted = String(condition.is).trim().toLowerCase();
-    return now.texts.some((text) => text.trim().toLowerCase() === wanted);
+    const holds = (value: ConditionValue) => {
+      if (typeof value === "boolean") return now.checked === value;
+      const wanted = String(value).trim().toLowerCase();
+      return now.texts.some((text) => text.trim().toLowerCase() === wanted);
+    };
+    const hasValue = now.checked === true || now.texts.some((text) => text.trim() !== "");
+    if ("is" in condition) return holds(condition.is);
+    if ("not" in condition) return !holds(condition.not);
+    if ("in" in condition) return condition.in.some(holds);
+    if ("filled" in condition) return hasValue;
+    return !hasValue;
   }
 
   private filledText(): string {

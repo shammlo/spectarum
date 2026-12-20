@@ -82,7 +82,7 @@
           {
             "group": "Help",
             "icon": "/assets/icons/help.svg",
-            "pages": ["guides/troubleshooting", "guides/faq", "roadmap"]
+            "pages": ["guides/troubleshooting", "guides/faq", "roadmap", "changelog"]
           },
           {
             "group": "Reference",
@@ -165,7 +165,7 @@
           {
             "group": "Help",
             "icon": "/assets/icons/help.svg",
-            "pages": ["web/troubleshooting", "web/faq", "roadmap"]
+            "pages": ["web/troubleshooting", "web/faq", "roadmap", "changelog"]
           },
           {
             "group": "Reference",

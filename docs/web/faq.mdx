@@ -50,8 +50,9 @@ description: "Short answers to what people ask about testing web pages with Spec
   </Accordion>
   <Accordion title="Shadow DOM, iframes, canvas?">
   Playwright's locators reach into open Shadow DOM, so labels and roles inside web components are
-  found. Fields inside an iframe, or drawn on a canvas, need a custom `locate` function, or a `fill`
-  of your own for the field.
+  found. A form inside an iframe names it with `frame` (see
+  [Forms in an iframe](/web/selects-files-dialogs#forms-in-an-iframe)); one field in an iframe can
+  use a `locate` function instead. Fields drawn on a canvas need a `fill` of your own.
   </Accordion>
   <Accordion title="My test is flaky.">
   Almost always the page isn't ready when the test acts. Give the spec a `ready` element or a

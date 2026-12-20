@@ -29,7 +29,11 @@ pnpm pack:check   # install the packed packages into a copy of the quickstart an
 ## Conventions
 
 - TypeScript strict, ESM only, no `any` in public APIs.
-- Every package change needs tests and, if user-facing, a changeset (`pnpm changeset`).
+- Every package change needs tests and, if user-facing, a changeset (`pnpm changeset`). A change
+  to the docs site worth telling readers about gets a line in `docs/CHANGES.md` instead, under the
+  release it ships with (`- New: …` or `- Fixed: …`); both feed the docs' Changelog page. End
+  either with a link to the docs that explain the change, as a full `https://spectarum.shamlo.dev/…`
+  URL: it works on npm and GitHub, and the Changelog page turns it into a checked link.
 - A change to a public API shows in `packages/*/api/*.api.md`: run `pnpm build && pnpm api` and
   commit the reports with it, so the change is reviewed. The same command rewrites the reference
   pages, `docs/reference/packages/*.mdx`, from the doc comments: a doc comment is what users read
@@ -68,9 +72,13 @@ is published by hand, from a maintainer's machine:
 ```bash
 npm login                 # an account in the spectarum npm org, with 2FA
 pnpm install
-pnpm changeset version    # the new version, and its changelog
+pnpm version:packages     # the new version, its changelog, and the docs' changelog page
 pnpm release              # builds and publishes; npm asks for the 2FA code
 ```
+
+npm confirms 2FA in a browser. Where it can't open one, run `npm_config_browser=false pnpm release`
+and open the link it prints. npm may hold a new version for a few minutes before it shows on the
+registry.
 
 Then commit the version change through a pull request, push the tags (`git push origin --tags`),
 and add the trusted publishers. When the pull request merges, the workflow finds every version on

@@ -48,7 +48,52 @@ export async function formValues(
     } as ValueContext;
     values[key] = await fieldValue(key, def, context, faker);
   }
-  return values;
+  return matched(spec, values, new Set());
+}
+
+/**
+ * Stands for "not what the matched field holds" in a case's `set`: the field that must equal
+ * another (`matches`) gets that field's value with its last character changed, worked out when
+ * the form is filled.
+ */
+export const DIFFERENT = "\u0000spectarum:different";
+
+/**
+ * The values with every `matches` field resolved: a copy of the field it matches, unless `set`
+ * gave it its own value; `DIFFERENT` becomes a value of the same length and kind that differs.
+ */
+export function matched(
+  spec: FormSpec,
+  values: Readonly<Record<string, FieldValue>>,
+  set: ReadonlySet<string>,
+): Record<string, FieldValue> {
+  const out = { ...values };
+  for (const [key, def] of Object.entries(spec.fields)) {
+    if (def.matches === undefined) continue;
+    const other = out[def.matches];
+    if (out[key] === DIFFERENT) out[key] = differentFrom(other);
+    else if (!set.has(key)) out[key] = other ?? null;
+  }
+  return out;
+}
+
+/** Text like `value`, its last character changed to another of the same kind. */
+function differentFrom(value: FieldValue | undefined): string {
+  const text = typeof value === "string" || typeof value === "number" ? String(value) : "";
+  if (text === "") return "different";
+  const last = text.at(-1) as string;
+  const next = /[0-9]/.test(last)
+    ? String((Number(last) + 1) % 10)
+    : /[a-y]/i.test(last)
+      ? String.fromCharCode(last.charCodeAt(0) + 1)
+      : /[zZ]/.test(last)
+        ? last === "z"
+          ? "a"
+          : "A"
+        : last === "!"
+          ? "?"
+          : "!";
+  return `${text.slice(0, -1)}${next}`;
 }
 
 /** A valid value for one field. */

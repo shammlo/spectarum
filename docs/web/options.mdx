@@ -69,6 +69,10 @@ types are in the package reference: [@spectarum/ui](/reference/packages/ui) for 
   The form, for pages with more than one
 </ResponseField>
 
+<ResponseField name="frame" type="string | Locate">
+  The iframe the form is in: `"iframe[name=payment]"` or `{ title: "Secure payment" }`. See [Forms in an iframe](/web/selects-files-dialogs#forms-in-an-iframe)
+</ResponseField>
+
 <ResponseField name="ready" type="Where">
   What shows once the page has loaded
 </ResponseField>
@@ -158,6 +162,10 @@ types are in the package reference: [@spectarum/ui](/reference/packages/ui) for 
 </ResponseField>
 
 <ResponseField name="keyboard" type="boolean" default="off">
+  Add one case each. See [More cases](/web/forms-on-playwright#more-cases)
+</ResponseField>
+
+<ResponseField name="unsafeText" type="boolean | UnsafeTextOptions" default="off">
   Add one case each. See [More cases](/web/forms-on-playwright#more-cases)
 </ResponseField>
 

@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import type { FrameLocator, Locator, Page } from "@playwright/test";
 import type { FieldDef, FieldKind, FieldValue } from "@spectarum/ui";
 import { CHECKBOXES, chooseAria, chooseCheckboxes, chooseRadio, selectNative } from "./choices.js";
 import { setFiles } from "./files.js";
@@ -89,6 +89,8 @@ export interface FillContext {
   readonly key: string;
   readonly def: FieldDef;
   readonly page: Page;
+  /** Where lists of choices open: the page, or the form's iframe. Defaults to the page. */
+  readonly doc?: Page | FrameLocator;
   readonly timeout: number;
   /** Every field's value in this fill, for custom fills that set several. */
   readonly values?: Readonly<Record<string, FieldValue>>;

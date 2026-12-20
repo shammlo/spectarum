@@ -206,6 +206,7 @@ Filled:
 | `unsavedChanges`    | Adds a case that leaves a filled form and expects to be asked first                                |
 | `keyboard`          | Adds a case that fills and submits the form with the keyboard                                      |
 | `visual`            | Adds a screenshot comparison of the open form                                                      |
+| `unsafeText`        | Adds a case that saves text which runs if treated as HTML, and expects it shown as text            |
 | `browser`, `matrix` | The browser the cases run in, or one suite per browser: see [Browsers](/web/browsers) |
 | `clock`, `mock`     | A fixed time for the page, and requests answered without the server                                |
 
@@ -219,6 +220,7 @@ formSuite(staffForm, {
   unsavedChanges: true, // or { leave: { role: "link", name: "Back" }, text: "Discard changes?" }
   keyboard: true,
   visual: { mask: ".last-saved", maxDiffPixelRatio: 0.01 },
+  unsafeText: { shownAt: "/app/staff" }, // or true, or { fields: ["name"] }
 });
 ```
 
@@ -227,6 +229,7 @@ staff form › shows an error when the server fails
 staff form › warns before leaving with unsaved changes
 staff form › fills and submits with the keyboard
 staff form › looks as it did
+staff form › shows unsafe text as text
 ```
 
 - **`serverError`** fills the form with valid values, makes its request (the spec's
@@ -244,6 +247,12 @@ staff form › looks as it did
   changes on every run. Screenshots differ between operating systems, and Playwright keeps one
   baseline per platform (`…-linux.png`, `…-darwin.png`): take and commit the baselines where the
   suite runs for real, usually CI, and keep other platforms' out of the repository.
+- **`unsafeText`** puts `<img src=x onerror=…>`, with a mark of its own, in the form's plain text
+  fields (text, textarea or search, without a pattern, long enough to hold it), or in `fields`.
+  The form must accept it, as any text, and nothing may run: on the form's page, and on `shownAt`,
+  a page where the saved text shows (a list), which must show it as the text it is. It fails, naming
+  the page, when the text became an element or opened a dialog. Invalid cases never try such
+  strings: a correct form may take them, and showing them safely is what matters.
 
 ## Also on suites
 

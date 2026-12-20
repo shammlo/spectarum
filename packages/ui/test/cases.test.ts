@@ -16,6 +16,7 @@ import {
   toggle,
   url,
 } from "../src/index.js";
+import { DIFFERENT } from "../src/internal.js";
 
 const titles = (spec: Parameters<typeof formCases>[0]) => formCases(spec).map((c) => c.title);
 
@@ -346,5 +347,96 @@ describe("formCases", () => {
     expect(() => formCases(spec, { cases: [{ title: " -- " }] })).toThrow(
       "formCases(form): cases[0]: a case needs a title with letters or digits.",
     );
+  });
+
+  it("tries spaces only for a field that must not be blank, within its length", () => {
+    const spec = formSpec({
+      fields: {
+        name: text().required().notBlank("Enter a name."),
+        code: text().notBlank().minLength(5).maxLength(8),
+      },
+    });
+    expect(formCases(spec).filter((c) => c.constraint === "blank")).toEqual([
+      expect.objectContaining({
+        title: "rejects blank name",
+        set: { name: "   " },
+        expect: { accepted: false, field: "name", message: "Enter a name." },
+      }),
+      expect.objectContaining({ title: "rejects blank code", set: { code: "     " } }),
+    ]);
+    expect(() => (number() as never as ReturnType<typeof text>).notBlank()).toThrow(
+      "notBlank() is for",
+    );
+  });
+
+  it("tries a confirmation that differs from the field it must match", () => {
+    const spec = formSpec({
+      fields: {
+        password: password().required(),
+        confirm: password({ label: "Confirm password" }).matches("password", /do not match/),
+      },
+    });
+    expect(formCases(spec).at(-1)).toMatchObject({
+      title: "rejects confirm that does not match password",
+      constraint: "matches",
+      set: { confirm: DIFFERENT },
+      expect: { accepted: false, field: "confirm", message: /do not match/ },
+    });
+    expect(() => formSpec({ fields: { confirm: password().matches("passwrd") } })).toThrow(
+      'fields.confirm.matches: no field "passwrd" (fields: confirm).',
+    );
+    expect(() => formSpec({ fields: { confirm: password().matches("confirm") } })).toThrow(
+      "fields.confirm.matches: a field cannot match itself.",
+    );
+  });
+
+  it("shows a field for each kind of condition", () => {
+    const spec = formSpec({
+      fields: {
+        plan: select().options(["Free", "Team", "Business"]),
+        newsletter: checkbox(),
+        nickname: text(),
+        seats: number().required().when({ field: "plan", not: "Free" }),
+        invoice: text()
+          .required()
+          .when({ field: "plan", in: ["Team", "Business"] }),
+        topics: text().required().when({ field: "newsletter", not: false }),
+        alias: text().required().when({ field: "nickname", empty: true }),
+        greeting: text().required().when({ field: "newsletter", filled: true }),
+        motto: text().required().when({ field: "nickname", filled: true }),
+      },
+    });
+    const sets = Object.fromEntries(
+      formCases(spec)
+        .filter((c) => c.constraint === "required")
+        .map((c) => [c.field, c.set]),
+    );
+    expect(sets).toEqual({
+      seats: { plan: "Team", seats: null },
+      invoice: { plan: "Team", invoice: null },
+      topics: { newsletter: true, topics: null },
+      alias: { nickname: null, alias: null },
+      greeting: { newsletter: true, greeting: null },
+      // Its own valid value fills it: nothing to set.
+      motto: { motto: null },
+    });
+  });
+
+  it("names a condition that tests nothing, or two things", () => {
+    expect(() => text().when({ field: "plan" } as never)).toThrow(
+      "when() takes one of is, not, in, filled, empty besides the field; got none.",
+    );
+    expect(() => text().when({ field: "plan", is: "A", not: "B" } as never)).toThrow(
+      "got is and not.",
+    );
+    expect(() => text().when({ field: "plan", in: [] })).toThrow("`in` is a list of values");
+    expect(() =>
+      formSpec({
+        fields: {
+          plan: select().options(["Free", "Team"]),
+          seats: number().when({ field: "plan", in: ["Team", "Enterprise"] }),
+        },
+      }),
+    ).toThrow('fields.seats.when: "plan" has no option "Enterprise" (options: Free, Team).');
   });
 });

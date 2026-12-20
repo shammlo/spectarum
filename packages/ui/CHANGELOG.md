@@ -1,5 +1,12 @@
 # @spectarum/ui
 
+## 0.2.0
+
+### Minor Changes
+
+- Text fields take `notBlank()`, which adds "rejects blank name": a value of spaces only, which browsers let through `required`. `matches("password")` makes a field equal another (a password's confirmation): the valid fill copies that field, and "rejects confirm that does not match password" changes one character. `when` also takes `not`, `in`, `filled` and `empty`, besides `is`. See [Blank values and matching fields](https://spectarum.shamlo.dev/web/forms#blank-values-and-matching-fields) and [Conditional fields](https://spectarum.shamlo.dev/web/forms#conditional-fields).
+- Forms inside an iframe. A form spec's `frame` names the iframe, with a CSS selector (`"iframe[name=payment]"`) or a locate (`{ title: "Secure payment" }`), and the fields, their errors, the submit button and the lists a select opens are looked for inside it. Success shows inside the frame or on the page around it. A frame that never loads fails as one, naming it. See [Forms in an iframe](https://spectarum.shamlo.dev/web/selects-files-dialogs#forms-in-an-iframe), and the [React example](https://spectarum.shamlo.dev/web/react-example#a-form-inside-an-iframe) for one in a real app.
+
 ## 0.1.0
 
 ### Minor Changes
@@ -16,7 +23,7 @@
   A field's `faker` hint is typed with faker's generator names, as `zod` from `@spectarum/data/zod` types it: a misspelled generator is a type error.
   A table spec can test a page built on the resource's `list` (`from: "list"`), and uses the list on its own when the resource has no table.
   A table spec tests paging whatever style the resource states (`true`, `"page"`, `"offset"`, `"cursor"` or its options); before, only `true` added the case.
-  A field's `property` can be a dotted path into the body (`shippingAddress.city`, `items.0.quantity`), with its rules from the nested schema. A choice field can name the `resource` its id points to. A form spec can send a resource's `action` instead of a create or update. A table spec takes `ranges`, the two controls of each range filter. A multiselect is also found as a group, so a fieldset of checkboxes is found by its legend.
+  A field's `property` can be a dotted path into the body (`shippingAddress.city`, `items.0.quantity`), with its rules from the nested schema. A choice field can name the `resource` its id points to. A form spec can send a resource's `action` instead of a create or update. A table spec takes `ranges`, the two controls of each range filter. A multiselect is also found as a group, so a fieldset of checkboxes is found by its legend. See [Forms](https://spectarum.shamlo.dev/web/forms) and [Tables and detail pages](https://spectarum.shamlo.dev/web/tables-and-detail-pages).
 
 ### Patch Changes
 

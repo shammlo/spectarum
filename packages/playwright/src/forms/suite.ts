@@ -18,8 +18,11 @@ import {
   SERVER_ERROR_CASE,
   type ServerErrorOptions,
   serverErrorCase,
+  UNSAFE_TEXT_CASE,
   UNSAVED_CASE,
+  type UnsafeTextOptions,
   type UnsavedChangesOptions,
+  unsafeTextCase,
   unsavedChangesCase,
   VISUAL_CASE,
   type VisualOptions,
@@ -117,6 +120,11 @@ export interface FormSuiteOptions extends PageSetupOptions {
    * (Playwright's `toHaveScreenshot`; `--update-snapshots` accepts a new look).
    */
   readonly visual?: boolean | VisualOptions;
+  /**
+   * Adds "shows unsafe text as text": `<img src=x onerror=…>` saved through the form's plain text
+   * fields must not run, on the form's page and on `shownAt`, where it must show as text.
+   */
+  readonly unsafeText?: boolean | UnsafeTextOptions;
 }
 
 const SUITE_KEYS = {
@@ -141,6 +149,7 @@ const SUITE_KEYS = {
   unsavedChanges: 1,
   keyboard: 1,
   visual: 1,
+  unsafeText: 1,
   ...PAGE_SETUP_KEYS,
 } satisfies Record<keyof FormSuiteOptions, unknown>;
 
@@ -248,6 +257,14 @@ export function formSuite(spec: FormSpec, options: FormSuiteOptions = {}): TestS
     );
   if (visual) {
     extra(VISUAL_CASE, (form) => visualCase(form.page, spec, visual === true ? {} : visual));
+  }
+  const unsafeText = options.unsafeText;
+  if (unsafeText) {
+    extra(UNSAFE_TEXT_CASE, (form, context) =>
+      unsafeTextCase(form, spec, unsafeText === true ? {} : unsafeText, (title, body) =>
+        context.step(title, body),
+      ),
+    );
   }
   // suite() rejects two cases with one title.
   return pageSuite(

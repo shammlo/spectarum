@@ -6,6 +6,7 @@ import { NotFound, RouteError } from "@/components/route-error";
 import { Toaster } from "@/components/ui/sonner";
 import { ThemeProvider } from "@/lib/theme";
 import { ActivityLog } from "@/pages/activity";
+import { CardPayment } from "@/pages/card-payment";
 import { Categories } from "@/pages/categories";
 import { CategoryEdit } from "@/pages/category-edit";
 import { CategoryNew } from "@/pages/category-new";
@@ -40,6 +41,8 @@ const router = createBrowserRouter(
         { path: "/forgot-password", element: <ForgotPassword /> },
         { path: "/reset-password", element: <ResetPassword /> },
         { path: "/outbox", element: <Outbox /> },
+        // The card form the order page embeds in an iframe: no app shell around it.
+        { path: "/embed/card-payment/:id", element: <CardPayment /> },
         {
           // Every other page, beside the sidebar.
           element: <AppShell />,

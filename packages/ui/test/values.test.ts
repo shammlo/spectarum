@@ -19,7 +19,7 @@ import {
   time,
   url,
 } from "../src/index.js";
-import { formValues } from "../src/internal.js";
+import { DIFFERENT, formValues, matched } from "../src/internal.js";
 
 const spec = formSpec({
   name: "everything",
@@ -245,5 +245,18 @@ describe("formValues", () => {
     const seen = new Set<unknown>();
     for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) seen.add((await formValues(form, { seed })).news);
     expect(seen).toEqual(new Set([true, false]));
+  });
+
+  it("copies a field into the one that must match it, and makes a different one on demand", async () => {
+    const spec = formSpec({
+      fields: { password: password().minLength(8), confirm: password().matches("password") },
+    });
+    const values = await formValues(spec, { seed: 3 });
+    expect(values.confirm).toBe(values.password);
+    const wrong = matched(spec, { ...values, confirm: DIFFERENT }, new Set(["confirm"]));
+    expect(wrong.confirm).not.toBe(values.password);
+    expect(String(wrong.confirm)).toHaveLength(String(values.password).length);
+    // Given its own value, it keeps it.
+    expect(matched(spec, { password: "a", confirm: "b" }, new Set(["confirm"])).confirm).toBe("b");
   });
 });
