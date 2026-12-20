@@ -180,20 +180,22 @@ export async function serverErrorCase(
     },
   );
   await step("fill", () => form.fill());
-  const before = new Set(await showing(form.page, form.success));
+  const before = new Set(await showing(form.page, form.success, form.frame));
   await step("submit", () => form.submit());
   await step(`expect an error for the ${status}`, async () => {
     const shown =
       options.text === undefined
-        ? form.page.locator(ALERT).filter({ hasText: /\S/ })
-        : form.page.getByText(options.text);
+        ? form.frame.locator(ALERT).filter({ hasText: /\S/ })
+        : form.frame.getByText(options.text);
     await expect(shown.first()).toBeVisible();
     if (failed === 0) {
       throw new FormError(
         `${spec.name}: the form never sent the request to fail (${options.request ?? "success.response"}), so the error shown is not about it.`,
       );
     }
-    const success = (await showing(form.page, form.success)).filter((sign) => !before.has(sign));
+    const success = (await showing(form.page, form.success, form.frame)).filter(
+      (sign) => !before.has(sign),
+    );
     if (success.length > 0) {
       throw new FormError(
         `${spec.name}: the server answered ${status}, yet the page shows success (${success.join(", ")}).`,

@@ -1,4 +1,10 @@
-import { expect, type Page, type Response } from "@playwright/test";
+import {
+  expect,
+  type FrameLocator,
+  type Locator,
+  type Page,
+  type Response,
+} from "@playwright/test";
 import { Redactor } from "@spectarum/core";
 import type { FormSpec, ResponseSpec, SuccessDef } from "@spectarum/ui";
 import { successOf } from "@spectarum/ui/internal";
@@ -113,18 +119,53 @@ export function describeResponse(success: SuccessDef): string {
     .join(" ");
 }
 
-/** The signs of success that can be read at once, and show now. */
-export async function showing(page: Page, success: SuccessDef): Promise<string[]> {
+/** Where success can show: the form's iframe, when it has one, and the page around it. */
+function docsOf(page: Page, frame: Page | FrameLocator | undefined): (Page | FrameLocator)[] {
+  return frame === undefined || frame === page ? [page] : [frame, page];
+}
+
+/** Passes when any of the checks does, failing with the first one's error. */
+async function either(checks: readonly (() => Promise<unknown>)[]): Promise<void> {
+  if (checks.length === 1) {
+    await (checks[0] as () => Promise<unknown>)();
+    return;
+  }
+  try {
+    await Promise.any(checks.map((check) => check()));
+  } catch (error) {
+    throw error instanceof AggregateError ? error.errors[0] : error;
+  }
+}
+
+async function anyVisible(locators: readonly Locator[]): Promise<boolean> {
+  for (const locator of locators) if (await locator.first().isVisible()) return true;
+  return false;
+}
+
+/** The signs of success that can be read at once, and show now: in the form's frame or the page. */
+export async function showing(
+  page: Page,
+  success: SuccessDef,
+  frame?: Page | FrameLocator,
+): Promise<string[]> {
+  const docs = docsOf(page, frame);
   const names: string[] = [];
-  if (success.text !== undefined && (await page.getByText(success.text).first().isVisible()))
+  const text = success.text;
+  if (text !== undefined && (await anyVisible(docs.map((doc) => doc.getByText(text)))))
     names.push("text");
-  if (success.element) {
-    const any = success.element.map((where) => resolve(page, where)).reduce((a, b) => a.or(b));
-    if (await any.first().isVisible()) names.push("element");
+  const element = success.element;
+  if (element) {
+    const any = docs.map((doc) =>
+      element.map((where) => resolve(doc, where)).reduce((a, b) => a.or(b)),
+    );
+    if (await anyVisible(any)) names.push("element");
   }
   if (success.url !== undefined && urlMatches(page.url(), success.url)) names.push("url");
-  if (success.gone) {
-    const counts = await Promise.all(success.gone.map((where) => resolve(page, where).count()));
+  const gone = success.gone;
+  if (gone) {
+    const counts = await Promise.all(
+      docs.flatMap((doc) => gone.map((where) => resolve(doc, where).count())),
+    );
     if (counts.every((count) => count === 0)) names.push("gone");
   }
   return names;
@@ -141,21 +182,31 @@ export function successSigns(
   timeout: number,
   response: Promise<Response> | undefined,
   accept: (response: Response) => void,
+  frame?: Page | FrameLocator,
 ) {
+  const docs = docsOf(page, frame);
   const signs: { name: string; check: () => Promise<unknown> }[] = [];
   if (success.text !== undefined) {
     const text = success.text;
     signs.push({
       name: `text ${show(text)}`,
-      check: () => expect(page.getByText(text).first()).toBeVisible({ timeout }),
+      check: () =>
+        either(
+          docs.map((doc) => () => expect(doc.getByText(text).first()).toBeVisible({ timeout })),
+        ),
     });
   }
   if (success.element) {
     const element = success.element;
-    const any = element.map((where) => resolve(page, where)).reduce((a, b) => a.or(b));
     signs.push({
       name: `element ${element.map(explain).join(" or ")}`,
-      check: () => expect(any.first()).toBeVisible({ timeout }),
+      check: () =>
+        either(
+          docs.map((doc) => () => {
+            const any = element.map((where) => resolve(doc, where)).reduce((a, b) => a.or(b));
+            return expect(any.first()).toBeVisible({ timeout });
+          }),
+        ),
     });
   }
   if (success.gone) {
@@ -163,7 +214,11 @@ export function successSigns(
     signs.push({
       name: `${gone.map(explain).join(" and ")} going away`,
       check: () =>
-        Promise.all(gone.map((where) => expect(resolve(page, where)).toHaveCount(0, { timeout }))),
+        Promise.all(
+          docs.flatMap((doc) =>
+            gone.map((where) => expect(resolve(doc, where)).toHaveCount(0, { timeout })),
+          ),
+        ),
     });
   }
   if (success.url !== undefined) {

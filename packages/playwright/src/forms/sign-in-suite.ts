@@ -121,14 +121,16 @@ export function signInSuite(spec: FormSpec, options: SignInSuiteOptions): TestSu
     cases.push(
       testCase(WRONG_PASSWORD_CASE, (context) =>
         attempt(spec, options, context, where, wrong.field, async (form, page) => {
-          const before = new Set(await showing(page, form.success));
+          const before = new Set(await showing(page, form.success, form.frame));
           await context.step("expect an error, and not to be signed in", async () => {
             const shown =
               wrong.error === undefined
                 ? page.locator(ALERT).filter({ hasText: /\S/ })
                 : page.getByText(wrong.error);
             await shown.first().waitFor({ state: "visible", timeout: 10_000 });
-            const success = (await showing(page, form.success)).filter((sign) => !before.has(sign));
+            const success = (await showing(page, form.success, form.frame)).filter(
+              (sign) => !before.has(sign),
+            );
             if (success.length > 0) {
               throw new FormAcceptedError(
                 `${spec.name}: a wrong ${wrong.field} signed in (${success.join(", ")}).`,

@@ -144,6 +144,7 @@ export class FormDriver {
     expectRejected(key: string, message?: string | RegExp, timeout?: number, constraint?: Constraint): Promise<FieldErrorReport>;
     field(key: string): Promise<Locator>;
     fill(set?: Readonly<Record<string, FieldValue>>): Promise<readonly FilledField[]>;
+    readonly frame: Page | FrameLocator;
     heldValue(key: string): Promise<string | undefined>;
     readonly page: Page;
     get responses(): readonly Response_2[];
