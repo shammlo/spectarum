@@ -58,11 +58,16 @@ token is stored anywhere, and every version carries a provenance statement.
 
 1. Merging a change with a changeset to `main` opens, or updates, a "chore: version packages" pull
    request. It bumps the versions and writes each package's `CHANGELOG.md`.
-2. Merging that pull request publishes every package whose new version is not on npm yet
-   (`pnpm release`, which runs `scripts/publish.mjs`), and pushes a tag per package.
+2. Merging that pull request **stages** every package whose new version is not on npm yet
+   (`pnpm release:stage`, which runs `scripts/publish.mjs --stage`), and pushes a tag per package.
+3. A maintainer approves each staged version with 2FA, on npmjs.com or with `npm stage list` and
+   `npm stage approve <stage-id>`. Only then is it public. Nothing reaches npm without that step,
+   even if the workflow or a dependency were compromised. Approve or reject a staged version before
+   re-running the workflow: npm doesn't show it until then, so it looks unpublished.
 
 The workflow needs a trusted publisher on each package on npmjs.com (package › Settings › Trusted
-Publisher: GitHub Actions, `shammlo` / `spectarum` / `release.yml`), and "Allow GitHub Actions to
+Publisher: GitHub Actions, `shammlo` / `spectarum` / `release.yml`), with only staged publishing
+allowed (leave "npm publish" unticked), and "Allow GitHub Actions to
 create and approve pull requests" in the repository's Actions settings. It does nothing in any
 other repository.
 

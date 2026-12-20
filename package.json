@@ -28,7 +28,8 @@
     "qa:report": "pnpm --filter @spectarum-examples/demo-qa run qa:report",
     "changeset": "changeset",
     "version:packages": "changeset version && node scripts/changelog-docs.mjs",
-    "release": "pnpm build && node scripts/publish.mjs"
+    "release": "pnpm build && node scripts/publish.mjs",
+    "release:stage": "pnpm build && node scripts/publish.mjs --stage"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

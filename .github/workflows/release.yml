@@ -60,10 +60,11 @@ jobs:
           commit: "chore: version packages"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      # Trusted publishing needs npm 11.5.1 or later.
-      - name: Publish what npm does not have yet
+      # Stages each new version with trusted publishing (npm 11.15 or later): a maintainer then
+      # approves it with 2FA, on npmjs.com or with `npm stage approve`, and only then is it public.
+      - name: Stage what npm does not have yet
         if: steps.changesets.outputs.hasChangesets == 'false'
         run: |
-          npm install --global npm@^11.5.1
-          pnpm release
+          npm install --global npm@^11.15.0
+          pnpm release:stage
           git push origin --tags
