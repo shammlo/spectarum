@@ -1,4 +1,4 @@
-import { Ban, CreditCard, Trash2, Undo2 } from "lucide-react";
+import { Ban, CreditCard, Trash2, Undo2, WalletCards } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
@@ -15,6 +15,13 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import {
   Table,
@@ -28,12 +35,14 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { api, flatErrors, useRequireLogin } from "@/lib/api";
 import { useMe } from "@/lib/me";
+import { PAID } from "@/pages/card-payment";
 import type { Customer } from "@/pages/customers";
 import { ORDER_STATUS, type Order, type OrderStep, runStep } from "@/pages/orders";
 import { money } from "@/pages/products";
 
 // One order (/app/orders/:id): its lines and address, its next steps (pay, cancel, refund),
-// delete, and its notes: the API's nested resource, /orders/:id/notes.
+// delete, and its notes: the API's nested resource, /orders/:id/notes. "Pay by card" opens the
+// card form in an iframe, as a payment provider's form is embedded (pages/card-payment.tsx).
 
 interface Note {
   id: number;
@@ -56,6 +65,20 @@ export function OrderDetail() {
   const [noteError, setNoteError] = useState("");
   const [denied, setDenied] = useState("");
   const [deleting, setDeleting] = useState(false);
+  const [paying, setPaying] = useState(false);
+
+  // The card form's frame says when the payment went through.
+  useEffect(() => {
+    function paid(event: MessageEvent) {
+      if (event.origin !== location.origin || event.data?.type !== PAID) return;
+      const updated: Order = event.data.order;
+      setPaying(false);
+      setOrder(updated);
+      toast.success(`Order #${updated.id} paid.`);
+    }
+    window.addEventListener("message", paid);
+    return () => window.removeEventListener("message", paid);
+  }, []);
 
   async function loadNotes() {
     const response = await api("GET", `/orders/${id}/notes`);
@@ -155,6 +178,10 @@ export function OrderDetail() {
                   <Button onClick={() => step("pay")}>
                     <CreditCard />
                     Pay
+                  </Button>
+                  <Button variant="outline" onClick={() => setPaying(true)}>
+                    <WalletCards />
+                    Pay by card
                   </Button>
                   <Button variant="outline" onClick={() => step("cancel")}>
                     <Ban />
@@ -290,6 +317,21 @@ export function OrderDetail() {
             )}
           </section>
 
+          <Dialog open={paying} onOpenChange={setPaying}>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Pay by card</DialogTitle>
+                <DialogDescription>
+                  The card form is the payment provider's, in a frame of its own.
+                </DialogDescription>
+              </DialogHeader>
+              <iframe
+                title="Card payment"
+                src={`/app/embed/card-payment/${order.id}`}
+                className="h-[26rem] w-full rounded-lg border"
+              />
+            </DialogContent>
+          </Dialog>
           <AlertDialog open={deleting} onOpenChange={setDeleting}>
             <AlertDialogContent>
               <AlertDialogHeader>
