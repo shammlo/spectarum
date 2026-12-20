@@ -2,9 +2,13 @@
 // it after `pnpm build`. Each package is packed with `pnpm pack`, which turns `workspace:` ranges
 // into versions, and the tarball is published with npm.
 //
-// - In the release workflow, npm signs in through trusted publishing (the job's GitHub OIDC
-//   token): no npm token, and every version gets a provenance statement.
-// - On a maintainer's machine, after `npm login`, npm asks for the account's 2FA code.
+// - In the release workflow (`pnpm release:stage`), each version is staged with `npm stage
+//   publish`: npm signs in through trusted publishing (the job's GitHub OIDC token, no npm
+//   token), and the version waits until a maintainer approves it with 2FA (`npm stage approve`,
+//   or on npmjs.com). Nothing reaches npm without that approval. Every version gets a
+//   provenance statement.
+// - On a maintainer's machine (`pnpm release`), after `npm login`, npm asks for the account's
+//   2FA code and publishes at once.
 //
 // Each published package gets a git tag, `@spectarum/core@0.1.0`, and a "New tag:" line, which
 // changesets/action reads to push the tags and make the GitHub releases. The tags are lightweight,
@@ -18,6 +22,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const root = new URL("..", import.meta.url).pathname;
+// Stage each version for a maintainer to approve, instead of publishing it.
+const stage = process.argv.includes("--stage");
 const out = mkdtempSync(join(tmpdir(), "spectarum-publish-"));
 
 // pnpm passes its own settings to scripts as npm_config_* variables; npm warns about each one.
@@ -59,9 +65,15 @@ for (const dir of readdirSync(join(root, "packages"))) {
   run("pnpm", ["pack", "--pack-destination", out], cwd, true);
   const tarball = readdirSync(out).find((file) => !before.has(file));
   if (!tarball) throw new Error(`pnpm pack made no tarball for ${id}.`);
-  run("npm", ["publish", join(out, tarball), "--access", "public"], root);
+  const publish = stage ? ["stage", "publish"] : ["publish"];
+  run("npm", [...publish, join(out, tarball), "--access", "public"], root);
   run("git", ["-c", "tag.gpgSign=false", "tag", id], root);
   console.log(`New tag: ${id}`);
   count++;
 }
-console.log(count === 0 ? "Nothing to publish." : `Published ${count} package(s).`);
+if (count === 0) console.log("Nothing to publish.");
+else if (stage) {
+  console.log(
+    `Staged ${count} package(s). Approve each with 2FA to publish it: on npmjs.com, or \`npm stage list\` then \`npm stage approve <stage-id>\`. Until then npm does not show it, so approve or reject before running this again.`,
+  );
+} else console.log(`Published ${count} package(s).`);
