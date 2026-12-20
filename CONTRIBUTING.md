@@ -29,7 +29,9 @@ pnpm pack:check   # install the packed packages into a copy of the quickstart an
 ## Conventions
 
 - TypeScript strict, ESM only, no `any` in public APIs.
-- Every package change needs tests and, if user-facing, a changeset (`pnpm changeset`).
+- Every package change needs tests and, if user-facing, a changeset (`pnpm changeset`). A change
+  to the docs site worth telling readers about gets a line in `docs/CHANGES.md` instead, under the
+  release it ships with (`- New: …` or `- Fixed: …`); both feed the docs' Changelog page.
 - A change to a public API shows in `packages/*/api/*.api.md`: run `pnpm build && pnpm api` and
   commit the reports with it, so the change is reviewed. The same command rewrites the reference
   pages, `docs/reference/packages/*.mdx`, from the doc comments: a doc comment is what users read

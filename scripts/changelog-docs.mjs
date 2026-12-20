@@ -1,5 +1,5 @@
 // Writes the docs' changelog page, docs/changelog.mdx, from the packages' CHANGELOG.md files, which
-// `changeset version` writes. One <Update> per version, newest first: each change once, with the
+// `changeset version` writes, and the docs site's own changes, in docs/CHANGES.md. One <Update> per version, newest first: each change once, with the
 // packages it is in. `pnpm version:packages` runs it after `changeset version`; `pnpm lint` runs it with
 // --check and fails when the page differs, so the docs never miss a release.
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -64,6 +64,34 @@ for (const dir of readdirSync(join(root, "packages")).sort()) {
   finish();
 }
 
+// The docs site's own changes, written by hand in docs/CHANGES.md: `- New: …` or `- Fixed: …`
+// under the release they ship with.
+const DOCS_KINDS = { New: "Minor Changes", Fixed: "Patch Changes", Breaking: "Major Changes" };
+let docsVersion;
+for (const line of readFileSync(join(root, "docs", "CHANGES.md"), "utf8").split("\n")) {
+  const heading = /^## (\d+\.\d+\.\d+\S*)\s*$/.exec(line);
+  if (heading) {
+    docsVersion = heading[1];
+    continue;
+  }
+  const entry = /^- (New|Fixed|Breaking): (.+)$/.exec(line);
+  if (!entry || !docsVersion) {
+    if (/^- /.test(line)) {
+      throw new Error(
+        `docs/CHANGES.md: "${line}" needs a release heading above it and New:, Fixed: or Breaking:.`,
+      );
+    }
+    continue;
+  }
+  const kinds = versions.get(docsVersion) ?? new Map();
+  versions.set(docsVersion, kinds);
+  const kind = DOCS_KINDS[entry[1]];
+  const entries = kinds.get(kind) ?? new Map();
+  kinds.set(kind, entries);
+  const body = entry[2].replace(/^./, (c) => c.toUpperCase());
+  entries.set(body, [...(entries.get(body) ?? []), "docs"]);
+}
+
 /** MDX reads `{` and `<` as code: escape them outside `code spans`. */
 function mdx(text) {
   return text
@@ -106,8 +134,8 @@ description: "What changed in each release of the Spectarum packages."
 
 {/* Written by scripts/changelog-docs.mjs from each package's CHANGELOG.md, by \`pnpm version:packages\`. Do not edit. */}
 
-Each release lists what changed and, after each change, the packages it is in. Every package also
-has its own \`CHANGELOG.md\`, on npm and in the repository. Until 1.0, a minor release (0.2.0) can
+Each release lists what changed and, after each change, the packages it is in (or \`docs\`, for
+this site). Every package also has its own \`CHANGELOG.md\`, on npm and in the repository. Until 1.0, a minor release (0.2.0) can
 change APIs; read its **New** entries before upgrading.
 
 ${blocks.join("\n\n")}
