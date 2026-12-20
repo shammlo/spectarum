@@ -10,6 +10,7 @@ import {
 } from "./fields.js";
 import type { FormSpec } from "./spec.js";
 import {
+  DIFFERENT,
   formatDate,
   formatDateTime,
   formatTime,
@@ -197,9 +198,42 @@ function conditionsFor(key: string, spec: FormSpec): Record<string, FieldValue> 
     condition;
     condition = spec.fields[condition.field]?.when
   ) {
-    chain[condition.field] = condition.is;
+    const value = holding(condition, spec.fields[condition.field]);
+    if (value !== undefined) chain[condition.field] = value;
   }
   return chain;
+}
+
+/**
+ * A value that makes the condition hold, or `undefined` when the field's valid value already
+ * does (`filled`) or none can be told from the spec (`not` on a field without listed options).
+ */
+function holding(
+  condition: NonNullable<FieldDef["when"]>,
+  other: FieldDef | undefined,
+): FieldValue | undefined {
+  if ("is" in condition) return condition.is;
+  if ("in" in condition) return condition.in[0];
+  if ("empty" in condition) return null;
+  if ("filled" in condition) {
+    return other?.kind === "checkbox" || other?.kind === "switch" ? true : undefined;
+  }
+  const not = condition.not;
+  if (typeof not === "boolean") return !not;
+  const options = Array.isArray(other?.options) ? (other.options as readonly FieldValue[]) : [];
+  const text = (option: FieldValue) =>
+    typeof option === "string"
+      ? option
+      : option !== null && typeof option === "object" && "label" in option
+        ? String(option.label)
+        : option !== null && typeof option === "object" && "value" in option
+          ? String(option.value)
+          : undefined;
+  const another = options.find((option) => {
+    const shown = text(option);
+    return shown !== undefined && shown.toLowerCase() !== String(not).toLowerCase();
+  });
+  return another === undefined ? undefined : (text(another) as string);
 }
 
 interface Draft {
@@ -211,6 +245,18 @@ interface Draft {
 function invalidDrafts(key: string, def: FieldDef): Draft[] {
   const drafts: Draft[] = [];
   if (def.required) drafts.push(requiredDraft(key, def));
+  if (def.notBlank) {
+    // Spaces as long as the field's length rules allow, so the case is about blankness alone.
+    const length = Math.min(Math.max(def.minLength ?? 0, 3), def.maxLength ?? 3);
+    drafts.push({ constraint: "blank", title: `rejects blank ${key}`, value: " ".repeat(length) });
+  }
+  if (def.matches !== undefined) {
+    drafts.push({
+      constraint: "matches",
+      title: `rejects ${key} that does not match ${def.matches}`,
+      value: DIFFERENT,
+    });
+  }
   if (isTextKind(def.kind)) drafts.push(...textDrafts(key, def));
   if (def.kind === "number") drafts.push(...numberDrafts(key, def));
   if (def.kind === "date" || def.kind === "time" || def.kind === "datetime") {

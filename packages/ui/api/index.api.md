@@ -123,15 +123,29 @@ export interface ColumnDef {
 // Warning: (ae-missing-release-tag) "Condition" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
-export interface Condition {
+export type Condition = {
     readonly field: string;
-    readonly is: string | number | boolean;
-}
+} & ({
+    readonly is: ConditionValue;
+} | {
+    readonly not: ConditionValue;
+} | {
+    readonly in: readonly ConditionValue[];
+} | {
+    readonly filled: true;
+} | {
+    readonly empty: true;
+});
+
+// Warning: (ae-missing-release-tag) "ConditionValue" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public
+export type ConditionValue = string | number | boolean;
 
 // Warning: (ae-missing-release-tag) "Constraint" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
-export type Constraint = "required" | "minLength" | "maxLength" | "pattern" | "format" | "min" | "max" | "accept" | "maxSize" | "maxFiles";
+export type Constraint = "required" | "minLength" | "maxLength" | "pattern" | "format" | "min" | "max" | "accept" | "maxSize" | "maxFiles" | "blank" | "matches";
 
 // Warning: (ae-missing-release-tag) "Control" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -342,6 +356,7 @@ export interface FieldDef {
     readonly kind: FieldKind;
     readonly label?: string | RegExp;
     readonly locate?: readonly (Locate | LocateFn)[];
+    readonly matches?: string;
     readonly max?: number | string;
     readonly maxFiles?: number;
     readonly maxLength?: number;
@@ -351,6 +366,7 @@ export interface FieldDef {
     readonly min?: number | string;
     readonly minLength?: number;
     readonly multiple?: boolean;
+    readonly notBlank?: boolean;
     readonly optional?: boolean;
     readonly optionLabel?: OptionLabel;
     readonly options?: OptionsInput;
@@ -870,8 +886,10 @@ export const textarea: (options?: GeneratedOptions) => TextField;
 // @public
 export interface TextField extends BaseField<TextField, GeneratedOptions> {
     formatMessage(message: string | RegExp): TextField;
+    matches(field: string, message?: string | RegExp): TextField;
     maxLength(length: number, message?: string | RegExp): TextField;
     minLength(length: number, message?: string | RegExp): TextField;
+    notBlank(message?: string | RegExp): TextField;
     pattern(pattern: RegExp, message?: string | RegExp): TextField;
 }
 

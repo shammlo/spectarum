@@ -377,15 +377,6 @@ A column (or a detail page's value), read from its spec.
 | `label` | `string \| RegExp` | Its header, or its label on a detail page. |
 | `text?` | [`ShownAs`](/reference/packages/ui#shownas) | The text shown for the record, when it is not its value. |
 
-### Condition
-
-Shows the field only when another one holds a value: `{ field: "plan", is: "Team" }`.
-
-| Member | Type | What it is |
-| --- | --- | --- |
-| `field` | `string` | The other field's key. |
-| `is` | `string \| number \| boolean` | The value the other field must hold: an option's label or value, `true` for checked. |
-
 ### CustomCase
 
 A case written by hand: values on top of a valid fill, and what the form must do with them.
@@ -527,6 +518,7 @@ A field as data. Built with `text()`, `select()` and the other builders.
 | `kind` | [`FieldKind`](/reference/packages/ui#fieldkind) | Which builder made it: `"text"`, `"select"`, `"file"`… |
 | `label?` | `string \| RegExp` | Its accessible name: the label text. Defaults to the field's key in words (`firstName` → "First name"). |
 | `locate?` | `readonly (Locate \| LocateFn)[]` | How to find it. When given, it replaces the standard rules. |
+| `matches?` | `string` | Must equal another field, by key: a password's confirmation, `matches("password")`. A valid fill copies that field's value; a different one is an invalid case. |
 | `max?` | `number \| string` | The largest value, in the same form as `min`; a larger one is an invalid case. |
 | `maxFiles?` | `number` | The most files a file field takes; one more is an invalid case. |
 | `maxLength?` | `number` | The most characters; one more is an invalid case. |
@@ -536,6 +528,7 @@ A field as data. Built with `text()`, `select()` and the other builders.
 | `min?` | `number \| string` | A number for number fields, `"2024-01-31"` for dates, `"09:00"` for times. |
 | `minLength?` | `number` | The fewest characters; one fewer is an invalid case. |
 | `multiple?` | `boolean` | A file field takes several files. |
+| `notBlank?` | `boolean` | Must hold more than spaces: `notBlank()`. A value of spaces only is an invalid case. |
 | `optional?` | `boolean` | `optional()` was called, so a resource's schema cannot make the field required. |
 | `optionLabel?` | [`OptionLabel`](/reference/packages/ui#optionlabel) | The option's label for a record a `dependsOn` filled: `(category) => category.name`. |
 | `options?` | [`OptionsInput`](/reference/packages/ui#optionsinput) | The options a valid value is picked from: a list, or a function that loads them. |
@@ -884,8 +877,10 @@ Extends `BaseField<TextField, GeneratedOptions>`.
 | Member | Type | What it is |
 | --- | --- | --- |
 | `formatMessage(message)` | [`TextField`](/reference/packages/ui#textfield) | The error text shown for a malformed email or URL. |
+| `matches(field, message?)` | [`TextField`](/reference/packages/ui#textfield) | Equal to another field, by key: a password's confirmation. A valid fill copies it; a different value is an invalid case. `message` is the error text to expect. |
 | `maxLength(length, message?)` | [`TextField`](/reference/packages/ui#textfield) | At most `length` characters; one more is an invalid case. `message` is the error text to expect. |
 | `minLength(length, message?)` | [`TextField`](/reference/packages/ui#textfield) | At least `length` characters; one fewer is an invalid case. `message` is the error text to expect. |
+| `notBlank(message?)` | [`TextField`](/reference/packages/ui#textfield) | More than spaces: a value of spaces only is an invalid case. `message` is the error text to expect. |
 | `pattern(pattern, message?)` | [`TextField`](/reference/packages/ui#textfield) | A value must match `pattern`; one that does not is an invalid case. `message` is the error text to expect. |
 
 ### ValuesOptions
@@ -936,10 +931,38 @@ type CaseExpectation = {
 
 What a case must show after submitting.
 
+### Condition
+
+```ts
+type Condition = {
+    readonly field: string;
+} & ({
+    readonly is: ConditionValue;
+} | {
+    readonly not: ConditionValue;
+} | {
+    readonly in: readonly ConditionValue[];
+} | {
+    readonly filled: true;
+} | {
+    readonly empty: true;
+});
+```
+
+Shows the field only when another one holds a value. Exactly one test besides `field`: - `{ field: "plan", is: "Team" }`: holds that value (an option's label or value, `true` for  checked); - `{ field: "plan", not: "Free" }`: holds anything else; - `{ field: "plan", in: ["Team", "Business"] }`: holds one of these; - `{ field: "company", filled: true }`: has a value, or is checked; - `{ field: "company", empty: true }`: has none.
+
+### ConditionValue
+
+```ts
+type ConditionValue = string | number | boolean;
+```
+
+A value a condition compares with: an option's label or value, text, a number, or checked.
+
 ### Constraint
 
 ```ts
-type Constraint = "required" | "minLength" | "maxLength" | "pattern" | "format" | "min" | "max" | "accept" | "maxSize" | "maxFiles";
+type Constraint = "required" | "minLength" | "maxLength" | "pattern" | "format" | "min" | "max" | "accept" | "maxSize" | "maxFiles" | "blank" | "matches";
 ```
 
 A constraint a field can have; each one implies an invalid case.

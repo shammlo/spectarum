@@ -11,6 +11,7 @@ export {
   type ChoiceLocators,
   type ChoiceOptions,
   type Condition,
+  type ConditionValue,
   type Constraint,
   type CustomFill,
   type CustomFillContext,

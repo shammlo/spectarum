@@ -1,4 +1,10 @@
-import { type FieldDef, isChoiceKind, isField, type OptionRef } from "./fields.js";
+import {
+  type ConditionValue,
+  type FieldDef,
+  isChoiceKind,
+  isField,
+  type OptionRef,
+} from "./fields.js";
 import { type Locate, toLocates } from "./locator.js";
 import { withSchema } from "./spec-schema.js";
 import type {
@@ -155,6 +161,15 @@ function checkField(key: string, def: FieldDef, fields: Readonly<Record<string, 
     problems.push(`${at}: give a value, or faker or unique to make one, not both.`);
   }
   if (def.when) problems.push(...checkCondition(key, def, fields));
+  if (def.matches !== undefined) {
+    const other = fields[def.matches];
+    if (def.matches === key) problems.push(`${at}.matches: a field cannot match itself.`);
+    else if (!other) {
+      problems.push(
+        `${at}.matches: no field "${def.matches}" (fields: ${Object.keys(fields).join(", ")}).`,
+      );
+    }
+  }
   return problems;
 }
 
@@ -173,22 +188,33 @@ function checkCondition(key: string, def: FieldDef, fields: Readonly<Record<stri
     if (seen.has(next)) return [`${at}: conditions go round in a circle through "${next}".`];
     seen.add(next);
   }
-  if ((other.kind === "checkbox" || other.kind === "switch") && typeof condition.is !== "boolean") {
-    return [`${at}: "${condition.field}" is a ${other.kind}, so \`is\` is true or false.`];
+  const values = conditionValues(condition);
+  const toggle = other.kind === "checkbox" || other.kind === "switch";
+  if (toggle && values.some((value) => typeof value !== "boolean")) {
+    const test = "is" in condition ? "is" : "not" in condition ? "not" : "in";
+    return [`${at}: "${condition.field}" is a ${other.kind}, so \`${test}\` is true or false.`];
   }
-  if (
-    isChoiceKind(other.kind) &&
-    Array.isArray(other.options) &&
-    typeof condition.is === "string"
-  ) {
+  if (isChoiceKind(other.kind) && Array.isArray(other.options)) {
     const options = other.options as readonly OptionRef[];
     const known = options.flatMap(optionTexts);
-    if (known.length === options.length && !known.includes(condition.is)) {
+    const unknown = values.find(
+      (value) =>
+        typeof value === "string" && known.length === options.length && !known.includes(value),
+    );
+    if (unknown !== undefined) {
       return [
-        `${at}: "${condition.field}" has no option ${JSON.stringify(condition.is)} (options: ${known.join(", ")}).`,
+        `${at}: "${condition.field}" has no option ${JSON.stringify(unknown)} (options: ${known.join(", ")}).`,
       ];
     }
   }
+  return [];
+}
+
+/** The values a condition names: what `is`, `not` or `in` compare with. */
+function conditionValues(condition: NonNullable<FieldDef["when"]>): readonly ConditionValue[] {
+  if ("is" in condition) return [condition.is];
+  if ("not" in condition) return [condition.not];
+  if ("in" in condition) return condition.in;
   return [];
 }
 
