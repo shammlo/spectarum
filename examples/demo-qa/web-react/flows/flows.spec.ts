@@ -14,6 +14,8 @@ test.describe("signed in", () => {
 
   test("the command menu opens a page by its name", async ({ page }) => {
     await page.goto("/app/dashboard");
+    // The shortcut is listened for once the app has rendered: wait for the signed-in dashboard.
+    await expect(page.getByRole("heading", { name: /^Welcome back/ })).toBeVisible();
     await page.keyboard.press("ControlOrMeta+k");
     const menu = page.getByRole("dialog", { name: "Go to a page" });
     await menu.getByLabel("Page to go to").fill("Customers");

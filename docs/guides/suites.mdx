@@ -307,6 +307,20 @@ table: {
 },
 ```
 
+Each field the document names is tested by what it does, not only that it answers: a filter's rows
+all hold its value, an ordering sorts both ways, a search finds the record. A check the document
+has nothing for fails and says so; leave it out with `except`, as the demo's customers do, whose
+meta names no filters:
+
+```ts
+crudSuite(customers, { table: { except: ["filters"] } });
+```
+
+<Note>
+  Coming from a `filterTest: { metadataEndpoint }` that called each advertised filter and only
+  checked for a 5xx: `meta` replaces it, and checks the results too.
+</Note>
+
 ### Refusing what it can't do
 
 `rejects: true` adds a test that the table refuses an unknown sort field, a wrong filter value and

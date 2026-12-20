@@ -21,6 +21,9 @@ import type {
 } from "./field-types.js";
 import { toLocates } from "./locator.js";
 
+/** What a condition can test, besides the field it watches. */
+const CONDITION_TESTS = ["is", "not", "in", "filled", "empty"] as const;
+
 const TEXT_KINDS: ReadonlySet<FieldKind> = new Set([
   "text",
   "email",
@@ -106,7 +109,50 @@ class FieldBuilder {
     if (typeof condition?.field !== "string" || condition.field === "") {
       throw new TypeError(`when() needs the field to watch: when({ field: "plan", is: "Team" }).`);
     }
-    return this.next({ when: Object.freeze({ ...condition }) });
+    const tests = CONDITION_TESTS.filter((test) => test in condition);
+    if (tests.length !== 1) {
+      throw new TypeError(
+        `when() takes one of ${CONDITION_TESTS.join(", ")} besides the field; got ${tests.length === 0 ? "none" : tests.join(" and ")}.`,
+      );
+    }
+    if ("in" in condition && (!Array.isArray(condition.in) || condition.in.length === 0)) {
+      throw new TypeError(`when(): \`in\` is a list of values: { field: "plan", in: ["Team"] }.`);
+    }
+    if (
+      ("filled" in condition && condition.filled !== true) ||
+      ("empty" in condition && condition.empty !== true)
+    ) {
+      throw new TypeError(
+        `when(): \`filled\` and \`empty\` are true: { field: "company", filled: true }.`,
+      );
+    }
+    return this.next({
+      when: Object.freeze({
+        ...condition,
+        ...("in" in condition && { in: Object.freeze([...condition.in]) }),
+      }) as Condition,
+    });
+  }
+
+  /**
+   * The field must hold more than spaces. A value of spaces only (`"   "`) is an invalid case:
+   * browsers let it through `required`, so the app must check it.
+   */
+  notBlank(message?: string | RegExp) {
+    this.only("notBlank", TEXT_KINDS);
+    return this.next({ notBlank: true, messages: this.message("blank", message) });
+  }
+
+  /**
+   * The field must equal another one, by key: a password's confirmation. A valid fill copies
+   * that field's value; a different value is an invalid case.
+   */
+  matches(field: string, message?: string | RegExp) {
+    this.only("matches", TEXT_KINDS);
+    if (typeof field !== "string" || field === "") {
+      throw new TypeError(`matches() needs the field to equal: matches("password").`);
+    }
+    return this.next({ matches: field, messages: this.message("matches", message) });
   }
 
   value(value: ValueInput) {

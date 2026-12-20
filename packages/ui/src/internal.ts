@@ -6,4 +6,4 @@ export { brokenConstraint } from "./broken.js";
 export { isField } from "./fields.js";
 export { humanize, namePattern, successOf } from "./locate.js";
 export { toLocates } from "./locator.js";
-export { fieldValue, formValues } from "./values.js";
+export { DIFFERENT, fieldValue, formValues, matched } from "./values.js";

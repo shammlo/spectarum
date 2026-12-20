@@ -144,6 +144,7 @@ export class FormDriver {
     expectRejected(key: string, message?: string | RegExp, timeout?: number, constraint?: Constraint): Promise<FieldErrorReport>;
     field(key: string): Promise<Locator>;
     fill(set?: Readonly<Record<string, FieldValue>>): Promise<readonly FilledField[]>;
+    readonly frame: Page | FrameLocator;
     heldValue(key: string): Promise<string | undefined>;
     readonly page: Page;
     get responses(): readonly Response_2[];
@@ -208,6 +209,8 @@ export interface FormSuiteOptions extends PageSetupOptions {
     readonly tags?: readonly string[];
     readonly timeout?: number;
     readonly title?: string;
+    // Warning: (ae-forgotten-export) The symbol "UnsafeTextOptions" needs to be exported by the entry point index.d.ts
+    readonly unsafeText?: boolean | UnsafeTextOptions;
     // Warning: (ae-forgotten-export) The symbol "UnsavedChangesOptions" needs to be exported by the entry point index.d.ts
     readonly unsavedChanges?: boolean | UnsavedChangesOptions;
     readonly valid?: boolean;

@@ -20,4 +20,4 @@
   Every export has a doc comment, shown in the editor and in the reference pages; `env.secret`, `env.url` and the other `env` helpers now carry theirs into the published types.
   A resource with both `list` and `table` at the same request is an error that says to give the list its own `endpoint`, since it would test one endpoint twice.
   A resource's `list` defaults to `GET /list`, and its `table` to the collection, `GET /`; a list elsewhere gives its `endpoint`.
-  A `date-range` filter with `day: true` sends its bounds as days.
+  A `date-range` filter with `day: true` sends its bounds as days. Start with [Getting started](https://spectarum.shamlo.dev/getting-started).

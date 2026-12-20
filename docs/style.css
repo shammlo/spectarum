@@ -199,7 +199,9 @@ figure[data-component-item="frame"]:has(img.diagram) {
 }
 
 /* The options pages, the generated reference pages and the cheat sheet hold wide tables and
-   signatures: let them use the full content column. */
+   signatures: a wider column than the guides' (72rem, not about 44), still centred with the
+   page's margins, so lines stay readable and the "On this page" panel keeps its room on large
+   screens. */
 article[data-page-href^="/reference/packages/"],
 article[data-page-href="/reference/options"],
 article[data-page-href="/web/options"],
@@ -207,7 +209,7 @@ article[data-page-href="/cheat-sheet"] {
   /* biome-ignore lint/complexity/noImportantStyles: Mintlify caps the article's width with utility classes. */
   max-width: none !important;
   /* biome-ignore lint/complexity/noImportantStyles: Mintlify caps the article's width with utility classes. */
-  width: 100% !important;
+  width: min(100% - 2 * var(--spacing-gutter), 72rem) !important;
 }
 
 /* QA walkthrough: "Part N of 5" and a link to each part (snippets/walkthrough.jsx). */
@@ -277,4 +279,19 @@ article[data-page-href="/cheat-sheet"] {
 }
 .dark [data-layout-item="not-found"] p a {
   color: #7b7bff;
+}
+
+/* The changelog (scripts/changelog-docs.mjs): the packages a change is in, after it. */
+.changelog-packages {
+  margin-inline-start: 0.375rem;
+  padding: 0.0625rem 0.375rem;
+  border-radius: 9999px;
+  background: rgb(61 61 245 / 0.08);
+  color: #3d3df5;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+.dark .changelog-packages {
+  background: rgb(123 123 255 / 0.14);
+  color: #a5a5ff;
 }

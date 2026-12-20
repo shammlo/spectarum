@@ -107,6 +107,14 @@ export interface FormSpecInput {
    */
   readonly scope?: string | Locate;
   /**
+   * The iframe the form is in, for a payment field or an embedded widget: a CSS selector,
+   * `"iframe[name=payment]"`, or a locate, `{ title: "Secure payment" }`. Fields, errors, the
+   * submit button and the lists of choices are looked for inside it; `scope` then narrows it to one
+   * form. It is found on the page once the page is open and the form's `open` button clicked.
+   * Success shows inside the frame or on the page around it.
+   */
+  readonly frame?: string | Locate;
+  /**
    * What shows once the page has loaded, waited for after opening it and before anything else:
    * `"table tbody tr"`, `{ role: "heading", name: "Users" }`. For pages that render late.
    */
@@ -155,6 +163,8 @@ export interface FormSpec {
   readonly success?: SuccessDef;
   /** The form, for pages with more than one. */
   readonly scope?: string | Locate;
+  /** The iframe the form is in. */
+  readonly frame?: Locate;
   /** A form behind a button: what to click once the page is open. */
   readonly open?: OpenDef;
   /** What shows once the page has loaded. */

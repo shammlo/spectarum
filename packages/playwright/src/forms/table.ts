@@ -117,9 +117,13 @@ export function tableSuite(spec: TableSpec, options: PageSuiteOptions): TestSuit
     const record = await page.create();
     const row = await page.rowOf(record);
     for (const column of spec.columns) {
-      await expect(page.cell(row, await page.index(column))).toHaveText(
-        await page.shown(column, record),
-      );
+      const shown = await page.shown(column, record);
+      // The column's position is read again on each try: a column added late moves the others.
+      await expect(async () => {
+        await expect(page.cell(row, await page.index(column))).toHaveText(shown, {
+          timeout: 1000,
+        });
+      }).toPass({ timeout: page.timeout });
     }
   });
 
@@ -160,6 +164,7 @@ export function tableSuite(spec: TableSpec, options: PageSuiteOptions): TestSuit
             ? option
             : option.value
           : option;
+      const requests = page.watchRequests();
       const dialog = spec.filterDialog;
       if (dialog) {
         // Open the dialog, pick the filter (and its operator), give the value, apply.
@@ -206,12 +211,13 @@ export function tableSuite(spec: TableSpec, options: PageSuiteOptions): TestSuit
         });
         await form.fill();
       }
+      // The rows before the filter was given prove nothing: wait for the table to fetch again.
+      await requests.settled();
       const column = spec.columns.find((c) => c.key === key);
       if (column) {
-        const index = await page.index(column);
         const expected = await page.shown(column, record);
         await page.expectRows(`every row's ${key} is ${String(expected)}`, async () => {
-          const values = await page.columnTexts(index);
+          const values = await page.textsOf(column);
           return values.length > 0 && values.every((value) => matches(value, expected));
         });
       }
@@ -230,6 +236,7 @@ export function tableSuite(spec: TableSpec, options: PageSuiteOptions): TestSuit
         if (field.def.kind === "datetime") return own.slice(0, 16);
         return own;
       };
+      const requests = page.watchRequests();
       const form = await openForm(
         page.page,
         formSpec({ name: `${spec.name} ${key} range`, fields: { from: range.from, to: range.to } }),
@@ -240,13 +247,14 @@ export function tableSuite(spec: TableSpec, options: PageSuiteOptions): TestSuit
         },
       );
       await form.fill();
+      // The rows before the range was given prove nothing: wait for the table to fetch again.
+      await requests.settled();
       // A column that shows the bound as it was filled (a day): every row shows it too.
       const column = spec.columns.find((c) => c.key === range.field);
       const day = bound(range.from);
       if (column && typeof day === "string" && (await page.shown(column, record)) === day) {
-        const index = await page.index(column);
         await page.expectRows(`every row's ${range.field} is ${day}`, async () => {
-          const values = await page.columnTexts(index);
+          const values = await page.textsOf(column);
           return values.length > 0 && values.every((value) => value.trim() === day);
         });
       }
@@ -260,13 +268,14 @@ export function tableSuite(spec: TableSpec, options: PageSuiteOptions): TestSuit
       await page.create();
       await page.reload();
       const column = spec.columns.find((c) => c.key === field) as ColumnDef;
-      const index = await page.index(column);
+      // Waits for the table to render its headers before clicking one.
+      await page.index(column);
       let last: Direction | undefined;
       for (let click = 0; click < 2; click++) {
         await (await page.header(column)).click();
         const direction = await page.sortedAs(column, last);
         await page.expectRows(`${field} ${direction}`, async () =>
-          sorted(await page.columnTexts(index), direction),
+          sorted(await page.textsOf(column), direction),
         );
         last = direction;
       }

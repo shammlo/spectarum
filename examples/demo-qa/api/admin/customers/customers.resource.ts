@@ -22,6 +22,9 @@ export const customers = defineResource({
     ordering: ["name", "createdAt"],
     defaultOrdering: "name",
     pagination: true,
+    // The API also lists what the table can do, at GET /customers/meta: every search field,
+    // filter and ordering it names is checked too, even ones not stated here.
+    meta: "/meta",
   },
   retrieve: { response: Customer, permission: "customers.view" },
   create: {

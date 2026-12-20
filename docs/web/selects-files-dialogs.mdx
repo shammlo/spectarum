@@ -95,6 +95,31 @@ export const staffEditForm = formSpec({
 // open: { row: "email", menu: "Actions", name: "Edit" }
 ```
 
+## Forms in an iframe
+
+A payment form or an embedded widget often sits in an iframe. `frame` names it, with a CSS selector
+or a locate, and everything the form has is then looked for inside it: the fields, their errors, the
+submit button, and the lists a select opens.
+
+```ts
+export const paymentForm = formSpec({
+  url: "/checkout",
+  frame: { title: "Secure payment" }, // or "iframe[name=payment]"
+  fields: {
+    holder: text({ locate: { label: "Cardholder" } }).required(),
+    card: text({ locate: { label: "Card number" } }).pattern(/^\d{16}$/),
+  },
+  submit: { name: "Pay" },
+  success: { text: "Payment received." },
+});
+```
+
+- Success can show inside the frame or on the page around it: both are checked.
+- With `open`, the button is clicked on the page and the frame is then found there, so an iframe
+  inside a dialog works. The frame is the form's whole document, so `scope` is not set to the dialog.
+- `scope` still narrows the frame to one form, when it holds several.
+- A frame that never loads fails as one: `payment form › frame: no iframe getByTitle("Secure payment") on the page within 5000 ms.`
+
 <Card title="How do I… forms" icon="circle-question-mark" href="/how-to/web">
   Short answers to the questions this page raises.
 </Card>

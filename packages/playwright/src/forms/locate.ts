@@ -12,6 +12,11 @@ export class FormError extends Error {
   override readonly name: string = "FormError";
 }
 
+/** Where a form's page content is: the page, or the iframe its spec's `frame` names. */
+export function frameDoc(page: Page, frame: Locate | undefined): Page | FrameLocator {
+  return frame === undefined ? page : resolve(page, frame).contentFrame();
+}
+
 /** A locate as a Playwright locator, from `root`. */
 export function resolve(root: Root, where: Locate | LocateFn): Locator {
   if (typeof where === "function") return where(root) as Locator;

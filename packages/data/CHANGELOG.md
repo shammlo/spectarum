@@ -10,7 +10,7 @@
   the same seed gives the same data. `@spectarum/data/zod` exports `zod`, Zod with the field
   constructors taking those hints, typed: `zod.string({ faker: "person.lastName" })`. `@faker-js/faker`
   is a dependency. `loadFaker()` finds an installed `@faker-js/faker`.
-  `FakerPath`, the type of a `faker` hint (faker's generator names), is also exported from `@spectarum/data`.
+  `FakerPath`, the type of a `faker` hint (faker's generator names), is also exported from `@spectarum/data`. See [Generated data](https://spectarum.shamlo.dev/guides/generated-data).
 
 ### Patch Changes
 

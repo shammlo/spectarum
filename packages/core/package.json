@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "description": "Runner-agnostic engine for declarative API and UI testing.",
   "license": "MIT",
+  "author": "zoth",
   "type": "module",
   "sideEffects": false,
   "exports": {

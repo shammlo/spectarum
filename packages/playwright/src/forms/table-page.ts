@@ -23,6 +23,9 @@ const HEADER_ROW_CELLS =
   "td, th, [role=cell], [role=gridcell], [role=columnheader], [role=rowheader]";
 
 /** One case's page: signed in, open at the table's url. */
+/** How long the page sends no request before a table counts as settled, in milliseconds. */
+const QUIET_MS = 500;
+
 export class TablePage {
   private constructor(
     readonly spec: TableSpec,
@@ -66,6 +69,41 @@ export class TablePage {
 
   reload(): Promise<unknown> {
     return this.page.reload();
+  }
+
+  /**
+   * Watches the page's requests from now on. `settled()` then waits until none is in flight and
+   * none has started for a moment (up to the timeout): after a filter is filled, the table has
+   * fetched its rows again and shows them, so what was on the page before proves nothing.
+   */
+  watchRequests(): { settled(): Promise<void> } {
+    const page = this.page;
+    let inFlight = 0;
+    let last = Date.now();
+    const started = () => {
+      inFlight++;
+      last = Date.now();
+    };
+    const ended = () => {
+      inFlight = Math.max(0, inFlight - 1);
+      last = Date.now();
+    };
+    page.on("request", started);
+    page.on("requestfinished", ended);
+    page.on("requestfailed", ended);
+    const deadline = () => Date.now() + Math.min(this.timeout, 5000);
+    return {
+      async settled() {
+        // A quiet moment long enough for a debounced search or filter to send its request.
+        const until = deadline();
+        while (Date.now() < until && (inFlight > 0 || Date.now() - last < QUIET_MS)) {
+          await page.waitForTimeout(50);
+        }
+        page.off("request", started);
+        page.off("requestfinished", ended);
+        page.off("requestfailed", ended);
+      },
+    };
   }
 
   rows(): Locator {
@@ -203,6 +241,15 @@ export class TablePage {
     return row
       .locator(":scope > td, :scope > th, :scope > [role=cell], :scope > [role=gridcell]")
       .nth(index);
+  }
+
+  /**
+   * The text of a column in every row, its position read again each time: a table can add a
+   * column after it first shows (a checkbox column once the user's permissions load), which moves
+   * the others along.
+   */
+  async textsOf(column: ColumnDef): Promise<string[]> {
+    return this.columnTexts(await this.index(column));
   }
 
   /** The text of one column in every row that has cells. */

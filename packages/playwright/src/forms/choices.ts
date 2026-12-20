@@ -167,7 +167,8 @@ export async function chooseAria(
  * options already in the page, without opening the list.
  */
 async function expectNothingChosen(control: Locator, shape: Shape, context: FillContext) {
-  const { def, page } = context;
+  const { def } = context;
+  const page = context.doc ?? context.page;
   const id =
     (await control.getAttribute("aria-controls")) ?? (await control.getAttribute("aria-owns"));
   const popup =
@@ -197,7 +198,8 @@ function cannotClear({ key }: FillContext, why: string): FormError {
 
 /** Opens a combobox and returns the popup that holds its options. */
 async function openPopup(control: Locator, context: FillContext): Promise<Locator> {
-  const { def, page } = context;
+  const { def } = context;
+  const page = context.doc ?? context.page;
   const expanded = await control.getAttribute("aria-expanded");
   if (expanded !== "true") {
     const opener = def.choice?.open ? resolve(page, toLocate(def.choice.open)) : control;
@@ -316,7 +318,8 @@ async function choosePath(
   path: readonly (string | RegExp)[],
   context: FillContext,
 ) {
-  const { page, key, timeout } = context;
+  const { key, timeout } = context;
+  const page = context.doc ?? context.page;
   let scope: Locator = popup;
   for (const [i, segment] of path.entries()) {
     const last = i === path.length - 1;

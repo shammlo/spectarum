@@ -122,9 +122,41 @@ const mobile = shape().prefix("75").length(10).unique();
 fields: { phoneNumber: phone({ label: "Phone", phone: mobile }) },
 ```
 
-Every field also has `required(message?)`, `optional()`, `when({ field, is })`, `value(…)`,
+Every field also has `required(message?)`, `optional()`, `when(condition)`, `value(…)`,
 `noCases(constraints?)` and `with(options)`. Each constraint takes the error text it should show
 as its last argument: `maxLength(50, "Too long")`.
+
+### Blank values and matching fields
+
+Two checks browsers leave to the app, each with its own case:
+
+```ts
+fields: {
+  // Spaces only pass `required` in every browser: "rejects blank name" types "   ".
+  name: text().required().notBlank("Enter your name."),
+  password: password().required().minLength(8),
+  // Filled with the password's value; "rejects confirm that does not match password" changes its
+  // last character.
+  confirm: password({ label: "Confirm password" }).matches("password", /do not match/),
+},
+```
+
+### Conditional fields
+
+`when` shows a field only while another holds a value. Each case sets that other field first, so
+the field shows before it is tested:
+
+| Condition                                   | Shows the field when `plan`…        |
+| ------------------------------------------- | ----------------------------------- |
+| `{ field: "plan", is: "Team" }`             | is Team                             |
+| `{ field: "plan", not: "Free" }`            | is anything but Free                |
+| `{ field: "plan", in: ["Team", "Business"] }` | is Team or Business               |
+| `{ field: "referral", filled: true }`       | has a value (or is checked)         |
+| `{ field: "referral", empty: true }`        | is empty (or unchecked)             |
+
+For `not`, the case picks another of the field's listed options, or the opposite for a checkbox.
+Without listed options it leaves the field's own valid value, so give it one that holds the
+condition when it matters.
 
 ## Submit and success
 

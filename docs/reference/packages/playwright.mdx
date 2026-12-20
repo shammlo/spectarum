@@ -306,10 +306,11 @@ An opened form: fills its fields, submits it, and checks the errors and success 
 | `expectRejected(key, message?, timeout?, constraint?)` | `Promise<FieldErrorReport>` | After submitting an invalid value: waits for the field's error, as `expectError` does, and fails with a `FormAcceptedError` if the form accepted the value instead: the request `success.response` describes succeeded, or a sign of success showed that was not there before submitting. |
 | `field(key)` | `Promise<Locator>` | The control of the field `key`, found by the spec's rules; fails with every way it searched when none matches. |
 | `fill(set?)` | `Promise<readonly FilledField[]>` | Fills every field in order with a valid value, or the value `set` gives. A field whose `when` condition does not hold in the page is left alone. |
+| `frame` | `Page \| FrameLocator` | The form's document: the iframe the spec's `frame` names, or the page. |
 | `heldValue(key)` | `Promise<string \| undefined>` | What a text-like field holds now, or `undefined` for a control that is not an input: to see whether it took the value typed into it. |
 | `page` | `Page` | The page the form is on. |
 | `responses` | `readonly Response[]` | Every response to the request `success.response` describes since the last `submit()`, whatever its status: a form can create a record and still fail afterwards. |
-| `root` | [`Root`](/reference/packages/ui#root) | Where the form's fields are: the page, or the form `scope` names. |
+| `root` | [`Root`](/reference/packages/ui#root) | Where the form's fields are: the page or the form's iframe, or the form `scope` names in it. |
 | `spec` | [`FormSpec`](/reference/packages/ui#formspec) | The spec the form follows. |
 | `submit(how?)` | `Promise<void>` | Submits the form: clicks its submit control, or presses the spec's key in the last field. With `keyboard: true`, moves to the submit control with Tab and presses Enter instead. |
 | `success` | [`SuccessDef`](/reference/packages/ui#successdef) | How the form shows it accepted a submission: the spec's `success`, with `response` added. |
@@ -433,6 +434,7 @@ Extends [`PageSetupOptions`](/reference/packages/playwright#pagesetupoptions).
 | `tags?` | `readonly string[]` | Tags for every case: `["forms"]` lets `--grep @forms` pick them. |
 | `timeout?` | `number` | Milliseconds to wait for each field, unless the spec or the field says otherwise. |
 | `title?` | `string` | The suite's title. Defaults to the spec's name: "product form". |
+| `unsafeText?` | `boolean \| UnsafeTextOptions` | Adds "shows unsafe text as text": `<img src=x onerror=…>` saved through the form's plain text fields must not run, on the form's page and on `shownAt`, where it must show as text. |
 | `unsavedChanges?` | `boolean \| UnsavedChangesOptions` | Adds "warns before leaving with unsaved changes": `true` closes the filled page and expects the browser's "Leave site?"; `{ leave, text }` clicks away and expects the app's own dialog. |
 | `valid?` | `boolean` | Include the valid submission. Defaults to `true`. |
 | `visual?` | `boolean \| VisualOptions` | Adds "looks as it did": a screenshot of the open form, compared with the one accepted before (Playwright's `toHaveScreenshot`; `--update-snapshots` accepts a new look). |

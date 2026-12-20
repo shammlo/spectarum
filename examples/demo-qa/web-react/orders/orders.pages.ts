@@ -1,4 +1,5 @@
 import { checkbox, date, formSpec, number, select, tableSpec, text } from "@spectarum/ui";
+import { pay } from "../../api/admin/orders/orders.actions.ts";
 import { orders } from "../../api/admin/orders/orders.resource.ts";
 import { products } from "../../api/admin/products/products.resource.ts";
 
@@ -65,4 +66,33 @@ export const orderForm = formSpec({
   },
   submit: { name: "Place order" },
   success: { text: /^Order #\d+ placed\.$/ },
+});
+
+/**
+ * The card form on an order's page: "Pay by card" opens a dialog with the payment provider's form
+ * in an iframe. Every field, its error and the list of card types are inside the frame; the page
+ * around it says the order is paid. Each case makes a pending order through the API, as the pay
+ * action's own tests do.
+ */
+export const cardPaymentForm = formSpec({
+  name: "card payment form",
+  url: "/app/orders/:id",
+  open: { name: "Pay by card" },
+  frame: { title: "Card payment" },
+  action: pay,
+  fields: {
+    holder: text({ label: "Cardholder name" }).required(),
+    number: text({ label: "Card number", value: "4242424242424242" })
+      .required()
+      .pattern(/^\d{16}$/),
+    expiry: text({ label: "Expiry", value: "12/30" })
+      .required()
+      .pattern(/^(0[1-9]|1[0-2])\/\d{2}$/),
+    cvc: text({ label: "Security code", value: "123" })
+      .required()
+      .pattern(/^\d{3,4}$/),
+    brand: select({ label: "Card type", value: "Visa" }).required(),
+  },
+  submit: { name: "Pay now" },
+  success: { text: /^Order #\d+ paid\.$/ },
 });
