@@ -10,6 +10,7 @@ export const SERVER_ERROR_CASE = "shows an error when the server fails";
 export const UNSAVED_CASE = "warns before leaving with unsaved changes";
 export const KEYBOARD_CASE = "fills and submits with the keyboard";
 export const VISUAL_CASE = "looks as it did";
+export const UNSAFE_TEXT_CASE = "shows unsafe text as text";
 
 /**
  * The form's request answers with a server error, and the page must say so, and not show
@@ -48,6 +49,24 @@ export interface VisualOptions {
   readonly fullPage?: boolean;
 }
 
+/**
+ * Text that would run as HTML if a page put it in unescaped: saved through the form, it must show
+ * as the text it is. `true` puts it in every plain text field the form has (text, textarea or
+ * search, without a pattern, long enough to hold it), submits, and checks the page after.
+ */
+export interface UnsafeTextOptions {
+  /** The fields to put it in. Defaults to every plain text field that can hold it. */
+  readonly fields?: readonly string[];
+  /**
+   * A page where the saved text shows, relative to `baseURL`: a list, `"/app/categories"`. Opened
+   * after the form is accepted, it must show the text as text, and run nothing.
+   */
+  readonly shownAt?: string;
+}
+
+/** What runs if a page treats the text as HTML: it sets a flag on `window`. */
+const UNSAFE = "<img src=x onerror=spUnsafe=1>";
+
 const TYPED = new Set([
   "text",
   "email",
@@ -68,10 +87,32 @@ export function extraCaseProblems(
     readonly unsavedChanges?: unknown;
     readonly keyboard?: unknown;
     readonly visual?: unknown;
+    readonly unsafeText?: unknown;
   },
 ): string[] {
   const problems: string[] = [];
-  const { serverError, unsavedChanges, keyboard, visual } = options;
+  const { serverError, unsavedChanges, keyboard, visual, unsafeText } = options;
+  if (unsafeText !== undefined && unsafeText !== false) {
+    const given = unsafeText === true ? {} : unsafeText;
+    if (typeof given !== "object" || given === null) {
+      problems.push("unsafeText: must be true or { fields, shownAt }");
+    } else {
+      const { fields, shownAt, ...rest } = given as Record<string, unknown>;
+      for (const key of Object.keys(rest))
+        problems.push(`unsafeText.${key}: unknown option (expected fields or shownAt)`);
+      if (shownAt !== undefined && typeof shownAt !== "string")
+        problems.push('unsafeText.shownAt: must be a path, such as "/app/categories"');
+      if (fields !== undefined && !Array.isArray(fields))
+        problems.push('unsafeText.fields: must be a list of field keys, such as ["name"]');
+      else {
+        try {
+          unsafeFields(spec, fields as readonly string[] | undefined);
+        } catch (error) {
+          problems.push((error as Error).message.replace(/\.$/, ""));
+        }
+      }
+    }
+  }
   if (serverError !== undefined && serverError !== false) {
     const given = serverError === true ? {} : serverError;
     if (typeof given !== "object" || given === null) {
@@ -296,4 +337,93 @@ export async function visualCase(
 async function firstOf(page: Page, where: Where): Promise<Locator> {
   const list = toLocates(where, "unsavedChanges.leave").map((item) => resolve(page, item));
   return list.reduce((a, b) => a.or(b)).first();
+}
+
+/** The fields unsafe text goes in: those given, or every plain text field that can hold it. */
+export function unsafeFields(spec: FormSpec, given?: readonly string[]): string[] {
+  const length = UNSAFE.length + 12;
+  const fits = (key: string) => {
+    const def = spec.fields[key];
+    return (
+      def !== undefined &&
+      ["text", "textarea", "search"].includes(def.kind) &&
+      def.pattern === undefined &&
+      (def.maxLength === undefined || def.maxLength >= length) &&
+      (def.minLength === undefined || def.minLength <= length)
+    );
+  };
+  if (given) {
+    for (const key of given) {
+      if (!(key in spec.fields))
+        throw new TypeError(
+          `unsafeText.fields: no field "${key}" (fields: ${Object.keys(spec.fields).join(", ")}).`,
+        );
+      if (!fits(key))
+        throw new TypeError(
+          `unsafeText.fields: "${key}" cannot hold the text: it needs a text, textarea or search field without a pattern that takes ${length} characters.`,
+        );
+    }
+    return [...given];
+  }
+  const found = Object.keys(spec.fields).filter(fits);
+  if (found.length === 0) {
+    throw new TypeError(
+      `unsafeText: the form has no plain text field that takes ${length} characters; name one with fields.`,
+    );
+  }
+  return found;
+}
+
+/**
+ * Saves text that runs if treated as HTML, then checks it did not run, on the form's page and on
+ * `shownAt`, where it must also show as the text it is.
+ */
+export async function unsafeTextCase(
+  form: FormDriver,
+  spec: FormSpec,
+  options: UnsafeTextOptions,
+  step: <T>(title: string, body: () => Promise<T>) => Promise<T>,
+): Promise<void> {
+  const page = form.page;
+  const fields = unsafeFields(spec, options.fields);
+  // A mark of its own, so a unique field takes it and the text can be found again.
+  const text = `${UNSAFE}sp${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
+  const dialogs: string[] = [];
+  page.on("dialog", (dialog) => {
+    dialogs.push(dialog.message());
+    void dialog.dismiss().catch(() => {});
+  });
+  const ran = async (where: string) => {
+    // An image that fails to load fires its handler a moment later.
+    await page.waitForTimeout(500);
+    const flagged = await page.evaluate(
+      () =>
+        (window as unknown as { spUnsafe?: number }).spUnsafe === 1 ||
+        document.querySelector('img[onerror*="spUnsafe"]') !== null,
+    );
+    if (flagged || dialogs.length > 0) {
+      throw new FormError(
+        `${spec.name}: the text put in ${fields.join(", ")} ran as HTML ${where}: ${JSON.stringify(text)} became an element${dialogs.length > 0 ? ` and opened a dialog ("${dialogs[0]}")` : ""}. Show saved text as text (escape it), not as markup.`,
+      );
+    }
+  };
+  await step(`fill ${fields.join(", ")} with ${JSON.stringify(UNSAFE)}`, () =>
+    form.fill(Object.fromEntries(fields.map((key) => [key, text]))),
+  );
+  await step("submit", () => form.submit());
+  await step("expect the form to accept it", () => form.expectAccepted());
+  await step("expect it not to run on the form's page", () => ran("on the form's page"));
+  const shownAt = options.shownAt;
+  if (shownAt !== undefined) {
+    await step(`open ${shownAt}`, () => page.goto(shownAt));
+    await step(`expect ${shownAt} to show it as text`, async () => {
+      // Markup it became is the failure to report; text missing for another reason comes after.
+      await page.waitForLoadState("load");
+      await ran(`on ${shownAt}`);
+      await expect(
+        page.getByText(text).first(),
+        `${spec.name}: ${shownAt} does not show the saved text ${JSON.stringify(text)}`,
+      ).toBeVisible();
+    });
+  }
 }

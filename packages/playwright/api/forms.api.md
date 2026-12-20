@@ -209,6 +209,8 @@ export interface FormSuiteOptions extends PageSetupOptions {
     readonly tags?: readonly string[];
     readonly timeout?: number;
     readonly title?: string;
+    // Warning: (ae-forgotten-export) The symbol "UnsafeTextOptions" needs to be exported by the entry point index.d.ts
+    readonly unsafeText?: boolean | UnsafeTextOptions;
     // Warning: (ae-forgotten-export) The symbol "UnsavedChangesOptions" needs to be exported by the entry point index.d.ts
     readonly unsavedChanges?: boolean | UnsavedChangesOptions;
     readonly valid?: boolean;

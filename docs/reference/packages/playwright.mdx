@@ -434,6 +434,7 @@ Extends [`PageSetupOptions`](/reference/packages/playwright#pagesetupoptions).
 | `tags?` | `readonly string[]` | Tags for every case: `["forms"]` lets `--grep @forms` pick them. |
 | `timeout?` | `number` | Milliseconds to wait for each field, unless the spec or the field says otherwise. |
 | `title?` | `string` | The suite's title. Defaults to the spec's name: "product form". |
+| `unsafeText?` | `boolean \| UnsafeTextOptions` | Adds "shows unsafe text as text": `<img src=x onerror=…>` saved through the form's plain text fields must not run, on the form's page and on `shownAt`, where it must show as text. |
 | `unsavedChanges?` | `boolean \| UnsavedChangesOptions` | Adds "warns before leaving with unsaved changes": `true` closes the filled page and expects the browser's "Leave site?"; `{ leave, text }` clicks away and expects the app's own dialog. |
 | `valid?` | `boolean` | Include the valid submission. Defaults to `true`. |
 | `visual?` | `boolean \| VisualOptions` | Adds "looks as it did": a screenshot of the open form, compared with the one accepted before (Playwright's `toHaveScreenshot`; `--update-snapshots` accepts a new look). |
