@@ -92,11 +92,21 @@ for (const line of readFileSync(join(root, "docs", "CHANGES.md"), "utf8").split(
   entries.set(body, [...(entries.get(body) ?? []), "docs"]);
 }
 
-/** MDX reads `{` and `<` as code: escape them outside `code spans`. */
+/**
+ * MDX reads `{` and `<` as code: escape them outside `code spans`. Links to the docs site are full
+ * URLs in the changelogs, so they work on npm and GitHub; here they become the site's own paths,
+ * which `mint broken-links` checks.
+ */
 function mdx(text) {
   return text
     .split(/(`[^`]*`)/)
-    .map((part, i) => (i % 2 === 1 ? part : part.replace(/[{}<>]/g, (c) => `\\${c}`)))
+    .map((part, i) =>
+      i % 2 === 1
+        ? part
+        : part
+            .replace(/[{}<>]/g, (c) => `\\${c}`)
+            .replaceAll("](https://spectarum.shamlo.dev/", "](/"),
+    )
     .join("");
 }
 
