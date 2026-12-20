@@ -185,6 +185,36 @@ export const changePasswordForm = formSpec({
 Each case makes a staff member, opens their page, and tests the dialog against the action's
 rules: a password of 7 characters is refused.
 
+## A form inside an iframe
+
+An order's page has "Pay by card", which opens a dialog with a card form in an iframe, the way a
+payment provider's form is embedded. `frame` names the iframe; the fields, their errors and the
+card type's list are found inside it, and the toast on the page around it shows success:
+
+```ts web-react/orders/orders.pages.ts
+export const cardPaymentForm = formSpec({
+  name: "card payment form",
+  url: "/app/orders/:id",
+  open: { name: "Pay by card" },
+  frame: { title: "Card payment" },
+  action: pay,
+  fields: {
+    holder: text({ label: "Cardholder name" }).required(),
+    number: text({ label: "Card number", value: "4242424242424242" })
+      .required()
+      .pattern(/^\d{16}$/),
+    // expiry and cvc are the same, with their own patterns
+    brand: select({ label: "Card type", value: "Visa" }).required(),
+  },
+  submit: { name: "Pay now" },
+  success: { text: /^Order #\d+ paid\.$/ },
+});
+```
+
+Each case makes a pending order, opens its page and the dialog, and fills the form in the frame:
+a missing field or a card number of `"!!!"` is refused by the browser's own checks, and a valid
+card pays the order. See [Forms in an iframe](/web/selects-files-dialogs#forms-in-an-iframe).
+
 ## Flows
 
 What is not a form or a table is a test of its own, with the same fixtures:
