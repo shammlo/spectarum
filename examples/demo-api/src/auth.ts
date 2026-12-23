@@ -1,14 +1,33 @@
-import { Hono, type MiddlewareHandler } from "hono";
+import { type Context, Hono, type MiddlewareHandler } from "hono";
 import type { AppEnv } from "./context.ts";
 import { ApiError, forbidden, unauthorized, validationError } from "./errors.ts";
 import { readImage, saveImage } from "./resources/media.ts";
 import { checkProfile } from "./resources/staff.ts";
+import type { Store } from "./store.ts";
 import { validateObject } from "./validate.ts";
 
 /** Wrong passwords in a row before an email is locked, and for how long. */
 export const MAX_FAILED_LOGINS = 5;
 export const LOCKOUT_SECONDS = 30;
 const RESET_TOKEN_MS = 60 * 60 * 1000;
+
+/** Refuses a sign-in while `key` is locked after too many wrong passwords: even the right one waits. */
+export function checkLock(store: Store, key: string): void {
+  const { lockedUntil = 0 } = store.loginFailures.get(key) ?? {};
+  if (lockedUntil > store.clock()) throw tooManyAttempts(lockedUntil - store.clock());
+}
+
+/** Counts a wrong password, and gives the error to answer: a 401, or the lock's 429. */
+export function failedLogin(store: Store, key: string): ApiError {
+  const count = (store.loginFailures.get(key)?.count ?? 0) + 1;
+  if (count >= MAX_FAILED_LOGINS) {
+    const lockedUntil = store.clock() + LOCKOUT_SECONDS * 1000;
+    store.loginFailures.set(key, { count: 0, lockedUntil });
+    return tooManyAttempts(LOCKOUT_SECONDS * 1000);
+  }
+  store.loginFailures.set(key, { count, lockedUntil: 0 });
+  return unauthorized("Invalid email or password.", "invalid_credentials");
+}
 
 /** 429 with `Retry-After`, in whole seconds, as the header has it. */
 function tooManyAttempts(waitMs: number): ApiError {
@@ -32,22 +51,11 @@ export const auth = new Hono<AppEnv>()
 
     const store = c.var.store;
     const email = String(value.email).toLowerCase();
-    const now = store.clock();
-    const failures = store.loginFailures.get(email);
-    // Locked after too many wrong passwords: even the right one waits.
-    if (failures && failures.lockedUntil > now) throw tooManyAttempts(failures.lockedUntil - now);
+    checkLock(store, email);
     const user = [...store.users.values()].find(
       (candidate) => candidate.email === value.email && candidate.password === value.password,
     );
-    if (!user) {
-      const count = (failures?.count ?? 0) + 1;
-      if (count >= MAX_FAILED_LOGINS) {
-        store.loginFailures.set(email, { count: 0, lockedUntil: now + LOCKOUT_SECONDS * 1000 });
-        throw tooManyAttempts(LOCKOUT_SECONDS * 1000);
-      }
-      store.loginFailures.set(email, { count, lockedUntil: 0 });
-      throw unauthorized("Invalid email or password.", "invalid_credentials");
-    }
+    if (!user) throw failedLogin(store, email);
     store.loginFailures.delete(email);
     if (user.status === "suspended") {
       throw new ApiError(403, "This account is suspended.", "account_suspended");
@@ -169,17 +177,25 @@ export const auth = new Hono<AppEnv>()
     return c.json({ data: rest });
   });
 
+/** The request's bearer token. */
+export function bearer(c: Context<AppEnv>): string {
+  const header = c.req.header("authorization");
+  if (!header) {
+    throw unauthorized("Authentication credentials were not provided.", "not_authenticated");
+  }
+  const [scheme, token] = header.split(" ");
+  if (scheme?.toLowerCase() !== "bearer" || !token) {
+    throw unauthorized("Invalid token.", "token_invalid");
+  }
+  return token;
+}
+
 /** Bearer-token authentication with distinct 401 codes for missing, invalid and expired tokens. */
 export function requireAuth(): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
-    const header = c.req.header("authorization");
-    if (!header) {
-      throw unauthorized("Authentication credentials were not provided.", "not_authenticated");
-    }
-    const [scheme, token] = header.split(" ");
-    const session =
-      scheme?.toLowerCase() === "bearer" && token ? c.var.store.sessions.get(token) : undefined;
-    if (!session || !token) throw unauthorized("Invalid token.", "token_invalid");
+    const token = bearer(c);
+    const session = c.var.store.sessions.get(token);
+    if (!session) throw unauthorized("Invalid token.", "token_invalid");
     if (session.expiresAt <= c.var.options.now()) {
       c.var.store.sessions.delete(token);
       throw unauthorized("Token has expired.", "token_expired");

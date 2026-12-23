@@ -1,5 +1,5 @@
 import type { ErrorFormat } from "./errors.ts";
-import type { Store, User } from "./store.ts";
+import type { Customer, Store, User } from "./store.ts";
 
 export interface DemoApiOptions {
   /** Error body format. Defaults to `"drf"`. */
@@ -19,5 +19,7 @@ export interface AppEnv {
     store: Store;
     options: ResolvedOptions;
     user: User;
+    /** The signed-in customer, on the shop's own API. */
+    customer: Customer;
   };
 }
