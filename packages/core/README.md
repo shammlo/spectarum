@@ -906,7 +906,8 @@ fresh test scope, `assert` whose failures carry the case's title (`Products › 
   suites and cases, and are inherited.
 - **What each generated case proves, as a tag.** Cases from `crudSuite` carry one of `happy` (an
   operation or action works: about one test each), `validation` (a request the API must reject),
-  `list` (search, filters, ordering, pages) or `access` (unauthenticated, permissions, personas).
+  `list` (search, filters, ordering, pages) or `access` (unauthenticated, permissions, ownership, protected
+  fields, personas).
   Run a quick pass on every pull request with `--grep @happy` (Vitest: `--tags-filter happy`) and
   everything nightly.
 - **What a case needs from its runner.** `{ needs: ["page"] }` marks cases that need a browser, such
@@ -916,7 +917,7 @@ fresh test scope, `assert` whose failures carry the case's title (`Products › 
 - **One case at a time.** `{ serial: true }` on a suite (or on a crud, form, table or detail suite)
   runs its cases one after another in one worker, never side by side, even under Playwright's
   `fullyParallel`. For cases that share state the API keeps globally: settings, counters, stats.
-- **The browser a suite runs in.** `{ browser: { viewport, locale, timezone, colorScheme, mobile } }`
+- **The browser a suite runs in.** `{ browser: { viewport, locale, timezone, colorScheme, mobile, userAgent } }`
   on a suite sets it for every case below it; Playwright applies it with `test.use`, and other
   runners ignore it. A bad value is an error naming it (`browser.timezone: must be an IANA time
   zone`). `browserMatrix(["mobile", "rtl"])` reads the presets in `BROWSER_PRESETS`.
@@ -1058,7 +1059,9 @@ pagination: { next: "links.next", prev: "links.prev", total: "meta.total" },
 marks the last page. A cursor without `next` looks in `next_cursor`, `nextCursor`,
 `meta.next_cursor`, `links.next` and `next`. When `next` or `prev` is stated, the pagination check
 also asserts it: a first page with more after it has a `next` and no `prev`, a second page has a
-`prev`. With `total`, a `pagination-meta` check (`counts its rows in its total`) reads every page
+`prev`. With `maxSize: 100`, a `page-size` check (`holds a page to 100 rows`) asks for 101 rows: the API must
+refuse or give 100 at most (`size: "meta.page_size"` says where the response has its page size).
+With `total`, a `pagination-meta` check (`counts its rows in its total`) reads every page
 of a search for fresh records and compares the rows it found with the total. `sweep` and
 `existing()` walk pages the same way, so an API that pages by cursor is swept to the end.
 
@@ -1216,6 +1219,10 @@ crudSuite(products, { unauthenticated: true });
 crudSuite(products, { unauthenticated: { operations: ["list", "create"], status: [401, 403] } });
 ```
 
+To have this and other checks in every suite, turn them on in the config, for the API and the web
+apart: `suites: { api: { unauthenticated: true, permissions: true }, web: { a11y: true } }`. A suite's
+own setting wins: `crudSuite(notes, { permissions: false })`.
+
 ### Permissions
 
 With `access` in the config and a `permission` on the operations (see
@@ -1248,6 +1255,35 @@ crudSuite(products, {
 
 The record and payload are made with the default credentials first, so each case's outcome depends
 only on who sends the request.
+
+**Records that belong to one user.** `ownership: true` makes a record as one user, then tries every
+operation and action on it as another **with the same permissions**, who must be refused (403 or 404)
+and must not find it in the lists. The owner reads the record before, so a refusal is about who asks,
+and after, so a refused change that was saved anyway fails too:
+
+```ts
+crudSuite(savedViews, { ownership: true });
+// Records shared in a team or tenant: give an account from outside it.
+crudSuite(invoices, { ownership: { owner: "acmeClerk", other: "globexClerk" } });
+```
+
+In your own tests, `as(["notes.view"], { user: "ben" })` gives a second user with the same permissions.
+
+**Fields a request must not set.** `protectedFields: true` adds each field the `retrieve` response has
+and the body does not (`id`, `createdAt`, `role`) to a valid create, update and patch. The API must
+refuse it or leave the field alone. Refusing only the value ("not a valid choice") fails: the API read
+the field. Name fields no response shows, and who sends the requests:
+
+```ts
+crudSuite(staff, { protectedFields: true });
+crudSuite(users, {
+  protectedFields: { fields: { role: "admin" }, operations: ["patch"], as: "editor" },
+});
+```
+
+**Values at the limit.** `boundaries: true` sends each field of a write's body exactly at its limits (a
+`max(100)` name of 100 characters, a `min(0)` price of 0). The API must accept it and store it whole.
+The invalid cases only show that one past a limit is refused.
 
 **Fixed accounts.** Where users cannot be provisioned, list `personas` in `access` and say what each
 may do:
@@ -1375,6 +1411,10 @@ crudSuite(orders, {
   `replays a create with the same Idempotency-Key`: the same request twice makes one record.
   `idempotency: { header: "x-request-id", conflict: 422 }` names the header and checks that the
   same key with another body is refused.
+- **Old versions.** `versioned: true` on a resource says its API refuses a change made from an old
+  version, by `ETag` and `If-Match` (412); `versioned: { field: "version" }`, by a field in the body
+  (409 or 412). Update and patch each get `refuses a change to an old version`: a second change, sent
+  with the version read before the first, must be refused and change nothing.
 - **Soft deletes.** `delete: { soft: true }` checks that a deleted record leaves the table (or
   list) as well as answering 404; `soft: { includeDeleted: { include_deleted: true } }` also
   checks that the table still shows it when asked. Both look for it by its first `search` field.
