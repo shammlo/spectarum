@@ -173,7 +173,7 @@ One per worker. Holds the run context and the worker's clients; hands each test 
 | `run` | [`RunContext`](/reference/packages/core-sessions#runcontext) | The run this worker belongs to. |
 | `signIn(credentials)` | [`AuthStrategy`](/reference/packages/core-http#authstrategy) | Credentials signed in through `access.login`. |
 | `test(options?)` | `TestScope<TResources>` | A new test scope. Close it when the test ends; `session.close()` sweeps any left open. Pass the test's `id` so its generated data is the same on every run of the same seed. |
-| `userWith(permissions)` | `Promise<AuthStrategy>` | Credentials of a user with exactly `permissions`. Provisioned once per worker for each permission set; the records `provision` creates are deleted at `close()`. |
+| `userWith(permissions, name?)` | `Promise<AuthStrategy>` | Credentials of a user with exactly `permissions`. Provisioned once per worker for each permission set, and for each `user` name with it; the records `provision` creates are deleted at `close()`. |
 
 **Example**
 
@@ -220,6 +220,14 @@ Prefix carried by every value Spectarum generates for unique fields.
 
 ## Interfaces
 
+### ActOptions
+
+Which of several provisioned users to act as; see `TestScope.as`.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `user?` | `string` | A name for the user, any you like: another name is another user, even with the same permissions. The same name and permissions give the same user, for the whole worker. |
+
 ### Actor
 
 A provisioned user with exactly some permissions; see `TestScope.as`.
@@ -228,9 +236,10 @@ A provisioned user with exactly some permissions; see `TestScope.as`.
 | --- | --- | --- |
 | `call` | [`CallAction`](/reference/packages/core-sessions#callaction) | Calls an action as this user. |
 | `client(resource, params?)` | `ResourceClient<TDef>` | The typed client of a resource, signed in as this user. Records it creates are deleted with the default credentials, so a user without delete permission can still create. |
-| `http(platform?)` | [`HttpClient`](/reference/packages/core-http#httpclient) | A platform client signed in as this user; defaults to the access platform. |
+| `http(platform?)` | [`HttpClient`](/reference/packages/core-http#httpclient) | A platform client signed in as this user; defaults to the platform it signs in to. |
 | `permissions` | `readonly string[]` | What this user has, sorted; empty for a persona or a sign-in with credentials. |
 | `persona?` | `string` | The persona's name, when acting as one. |
+| `platform` | `string` | The platform it signs in to. On any other, its requests carry the default credentials. |
 | `signsIn()` | `Promise<boolean>` | Whether this user can sign in now: `false` when the login is rejected, as it should be after a password change or for a suspended account. Other errors (the API is down) throw. |
 
 ### BodyUnion
@@ -502,7 +511,7 @@ What one test works with: a client whose creations are cleaned up when the test 
 | --- | --- | --- |
 | `allPermissions()` | `Promise<readonly string[]>` | Every permission `access.permissions` lists, read once per worker. |
 | `api` | `TypedClient<TResources>` | The typed client; what it creates is deleted when the test ends. |
-| `as(permissions)` | `Promise<Actor>` | Acts as a user with exactly `permissions`, provisioned through the config's `access` once per worker for each permission set and removed when the worker finishes. |
+| `as(permissions, options?)` | `Promise<Actor>` | Acts as a user with exactly `permissions`, provisioned through the config's `access` once per worker for each permission set and removed when the worker finishes. |
 | `as(persona)` | `Promise<Actor>` | Acts as a fixed account from `access.personas`: `await test.as("viewer")`. |
 | `as(credentials)` | `Promise<Actor>` | Signs in with credentials through `access.login`, e.g. to check a changed password: `await test.as({ email: member.email, password: "N3w-passw0rd!" })`. A rejected sign-in fails on the first request. |
 | `build(resource, overrides?, options?)` | `Promise<Built<TDef>>` | The payload `create` would send, with dependencies created, for sending it yourself: `const { body } = await test.build(products, { name: "" })`. |

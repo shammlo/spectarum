@@ -180,7 +180,7 @@ How Spectarum gets users with an exact set of permissions, so it can test that e
 | --- | --- | --- |
 | `login?(credentials)` | [`AuthStrategy`](/reference/packages/core-http#authstrategy) | How a provisioned user signs in, e.g. `(user) => auth.login({ path, credentials: user })`. |
 | `permissions?` | `readonly string[] \| ((context: { readonly http: HttpClient; }) => Promise<readonly string[]>)` | Every permission there is: a list, or read from the API. "Everything except P" grants all of these but P. |
-| `personas?` | `Readonly<Record<string, AuthStrategy>>` | Fixed accounts, by name, for when users cannot be provisioned (an external identity provider). Suites then say what each persona may do: `personas: { viewer: { create: 403 } }`. |
+| `personas?` | `Readonly<Record<string, Persona>>` | Fixed accounts, by name, for when users cannot be provisioned (an external identity provider). Suites then say what each persona may do: `personas: { viewer: { create: 403 } }`. |
 | `platform` | `string` | The platform whose users are provisioned, e.g. `admin`. |
 | `provision?(context)` | `Promise<TCredentials>` | Creates a user with exactly `permissions` and returns what `login` needs. Create it with `context.create` so it is cleaned up. Called once per worker for each permission set. |
 
@@ -400,6 +400,7 @@ What `defineConfig` takes: the platforms, and the settings shared by every test.
 | `data?` | `DataSource \| false` | Generates create payloads from each resource's `create.body`. A resource's `sample`, `dependsOn` and per-call overrides win over it. Left out, the Playwright and Vitest runners use `schemaData()` from `@spectarum/data` when it is installed; `false` turns generated data off, so every resource needs a `sample`. |
 | `platforms` | `TPlatforms` | Each API you test, by a name you choose: where it is and how to sign in. |
 | `redact?` | [`RedactSettings`](/reference/packages/core-config#redactsettings) | Masks more than Spectarum masks on its own (passwords, tokens, keys…) in errors, reports and logs: `keys`, field and header names whose values are always masked (`"iban"`, `/^x-tenant/`); `patterns`, text masked wherever it appears (`/\b\d{3}-\d{2}-\d{4}\b/` for a US SSN). |
+| `suites?` | [`SuiteDefaults`](/reference/packages/core-suites#suitedefaults) | Checks every suite of a kind gets, so each does not have to ask: `{ api: { unauthenticated: true, permissions: true }, web: { a11y: true } }`. A suite's own setting wins: `crudSuite(staff, { permissions: false })` leaves them out of that one. |
 
 #### TlsConfig
 
@@ -463,6 +464,17 @@ declare module "@spectarum/core" {
   interface Register { permissions: (typeof PERMISSIONS)[number] }
 }
 ```
+
+#### Persona
+
+```ts
+type Persona = AuthStrategy | {
+    readonly platform: string;
+    readonly auth: AuthStrategy;
+};
+```
+
+A fixed account: how it signs in, on the access platform or, with `platform`, on another one: a shop's customers sign in to an API of their own, beside its staff's.
 
 #### PlatformName
 

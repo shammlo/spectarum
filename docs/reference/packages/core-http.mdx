@@ -378,6 +378,7 @@ One request's options: query, body, headers, and the statuses to expect.
 | `multipart?` | `boolean` | Send `body` as multipart/form-data, nested fields flattened per the platform's `multipart.notation`. Defaults to `true` when `body` holds a `File` or `Blob`. |
 | `query?` | [`Query`](/reference/packages/core-http#query) | Query parameters, added to the URL. |
 | `redirect?` | [`RedirectMode`](/reference/packages/core-config#redirectmode) | Which redirects this request follows; the platform's `redirect` otherwise. |
+| `retry?` | `false` | `false` never sends it again, whatever the platform's `retry` says: to test a 429 or a 503. |
 | `timeoutMs?` | `number` | This request's timeout, in milliseconds, instead of the platform's. |
 
 ### ResponseOptions

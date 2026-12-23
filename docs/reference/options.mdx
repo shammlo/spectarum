@@ -25,6 +25,15 @@ The default export of `spectarum.config.ts`. See [Configuration](/guides/configu
   How to make users with exact permissions, for permission tests: `defineAccess({ … })`
 </ResponseField>
 
+<ResponseField name="suites" type="SuiteDefaults">
+  Checks for every suite, the API's and the web's apart: `{ api: { permissions: true }, web: { a11y: true } }`. A suite's own setting wins. See [Checks for every suite](/guides/configuration#checks-for-every-suite).
+
+  <Expandable title="properties">
+    <ResponseField name="api" type="ApiSuiteDefaults">For every `crudSuite`: `unauthenticated`, `permissions`, `protectedFields`, `boundaries`</ResponseField>
+    <ResponseField name="web" type="WebSuiteDefaults">For every `formSuite`, `tableSuite` and `detailSuite`: `a11y`, `boundaries`, `keyboard`</ResponseField>
+  </Expandable>
+</ResponseField>
+
 <ResponseField name="allowedHosts" type="array" default="any host">
   The only hosts tests may reach: `["localhost", /\.test$/]`. Any other `baseUrl` stops the run
 </ResponseField>
@@ -201,6 +210,10 @@ See [Resources](/guides/resources).
   Send writes as multipart/form-data even without files
 </ResponseField>
 
+<ResponseField name="versioned" type="boolean | VersionedOptions" default="false">
+  The API refuses a change made from an old version: `true` for `ETag` and `If-Match`, or `{ field, refused }`
+</ResponseField>
+
 ### Every operation
 
 <ResponseField name="endpoint" type="EndpointSpec">
@@ -365,6 +378,18 @@ See [Resources](/guides/resources).
 
 <ResponseField name="permissions" type="boolean | PermissionOptions" default="off">
   Permission tests from each `permission`: `true`, or `{ operations, denied }`
+</ResponseField>
+
+<ResponseField name="ownership" type="boolean | OwnershipCases" default="off">
+  Checks a user can't reach another user's record: `true`, or `{ operations, owner, other, denied, record }`
+</ResponseField>
+
+<ResponseField name="protectedFields" type="boolean | ProtectedFieldCases" default="off">
+  Checks a request can't set fields its body's schema doesn't have, such as `role`: `true`, or `{ operations, fields, except, as, refused, read }`
+</ResponseField>
+
+<ResponseField name="boundaries" type="boolean | BoundaryCases" default="off">
+  Checks values exactly at each limit are accepted and stored: `true`, or `{ operations, fields, except }`
 </ResponseField>
 
 <ResponseField name="personas" type="object">
