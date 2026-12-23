@@ -157,6 +157,44 @@ describe("pricing profiles (nested, no create)", () => {
   });
 });
 
+describe("saved views", () => {
+  it("are private to their owner, even from an admin", async () => {
+    const { call, login } = setup();
+    const viewer = await login("viewer");
+    const admin = await login("admin");
+    const body = { name: "Drafts", section: "products", query: "status=draft" };
+    const made = await call("POST", "/api/v1/saved-views", { token: viewer, body });
+    expect(made.status).toBe(201);
+    expect(made.json.data).toMatchObject({ ...body, pinned: false });
+    expect(made.json.data).not.toHaveProperty("owner_id");
+    const path = `/api/v1/saved-views/${(made.json.data as Json).id}`;
+
+    for (const [method, to] of [
+      ["GET", path],
+      ["PUT", path],
+      ["PATCH", path],
+      ["DELETE", path],
+      ["POST", `${path}/pin`],
+    ] as const) {
+      const sent = method === "GET" ? {} : { body };
+      expect((await call(method, to, { token: admin, ...sent })).status).toBe(404);
+    }
+    const listed = async (token: string) =>
+      (await call("GET", "/api/v1/saved-views", { token })).json.data;
+    expect(await listed(admin)).toEqual([]);
+    expect(await listed(viewer)).toEqual([made.json.data]);
+    expect((await call("GET", "/api/v1/activity", { token: admin })).json.data).toEqual([]);
+
+    // The same name is taken for its owner, and free for anyone else.
+    expect((await call("POST", "/api/v1/saved-views", { token: viewer, body })).status).toBe(422);
+    expect((await call("POST", "/api/v1/saved-views", { token: admin, body })).status).toBe(201);
+    expect((await call("POST", `${path}/pin`, { token: viewer })).json.data).toMatchObject({
+      pinned: true,
+    });
+    expect((await call("DELETE", path, { token: viewer })).status).toBe(204);
+  });
+});
+
 describe("roles, users and permissions", () => {
   async function userWith(api: ReturnType<typeof setup>, admin: string, granted: string[]) {
     const role = await api.call("POST", "/api/v1/roles", {
