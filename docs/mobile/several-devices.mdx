@@ -1,0 +1,141 @@
+---
+title: "Several phones and device farms"
+sidebarTitle: "Several phones"
+icon: "tablet-smartphone"
+description: "Run test files side by side on several emulators, try the app on other Android versions, or use phones you rent."
+---
+
+One phone shows one app at a time, so tests run one after another. More phones run more files at once.
+
+## Several phones at once
+
+<Steps>
+  <Step title="Start the emulators">
+    Two emulators can't share one virtual phone, so make one for each in Device Manager. Then:
+
+    ```bash
+    emulator -avd phone_1   # in one terminal
+    emulator -avd phone_2   # in another
+    adb devices             # in a third
+    ```
+
+    ```
+    emulator-5554   device
+    emulator-5556   device
+    ```
+  </Step>
+  <Step title="List them">
+    ```ts
+    // mobile/app.ts
+    export const app = appium({
+      apk: "./my-app.apk",
+      devices: [{ "appium:udid": "emulator-5554" }, { "appium:udid": "emulator-5556" }],
+    });
+    ```
+  </Step>
+  <Step title="Let Vitest run as many files at once">
+    ```ts
+    // vitest.config.ts
+    export default defineConfig({
+      test: {
+        ...spectarum({ mobile: true }),
+        include: ["mobile/**/*.test.ts"],
+        fileParallelism: true,
+        maxWorkers: 2,
+      },
+    });
+    ```
+
+    `fileParallelism` goes **after** `spectarum()`, which turns it off.
+  </Step>
+</Steps>
+
+One `appium` is enough for all of them.
+
+- **Files run side by side, not tests.** Ten files on two phones take about half the time. One big file takes as long as
+  before, so split it.
+- **`maxWorkers` is at most the number of phones.** A worker without one fails, and says so.
+- **Each emulator takes about 2 GB of memory.** Two on a small computer are slower than one.
+- **Data doesn't mix.** Every value a test makes is different from the others', also between phones.
+
+## Other Android versions and sizes
+
+The same tests on another phone, picked from the environment:
+
+```ts
+const udid = process.env.DEVICE;
+
+export const app = appium({
+  apk: "./my-app.apk",
+  remote: { capabilities: udid ? { "appium:udid": udid } : {} },
+});
+```
+
+<CodeGroup>
+```bash macOS and Linux
+DEVICE=emulator-5556 npx vitest run
+```
+```powershell Windows (PowerShell)
+$env:DEVICE = "emulator-5556"
+npx vitest run
+```
+</CodeGroup>
+
+Which ones? Ask what your users have: the Play Console shows it. The newest, the oldest you support, and one small screen
+find most problems.
+
+<Note>
+  Spectarum's own tests run on Android 14. Older versions should work, and their calendars and file pickers look a little
+  different: see [What is supported](/mobile/support).
+</Note>
+
+## A device farm
+
+A farm lends you real phones over the internet. Upload the APK there, and use the id it gives you. The farm's
+documentation has its address and capabilities. This is the shape, for BrowserStack:
+
+```ts
+export const app = appium({
+  apk: "bs://your-app-id",
+  remote: {
+    protocol: "https",
+    hostname: "hub.browserstack.com",
+    port: 443,
+    path: "/wd/hub",
+    user: process.env.BROWSERSTACK_USERNAME,
+    key: process.env.BROWSERSTACK_ACCESS_KEY,
+    capabilities: {
+      "appium:deviceName": "Google Pixel 8",
+      "appium:platformVersion": "14.0",
+    },
+  },
+});
+```
+
+An `apk` that starts with something like `bs://` or `https://` isn't looked for on your computer. The farm's names for its
+phones go in `deviceName` and `platformVersion`.
+
+Set the two keys in your terminal, or as secrets of your CI. Never write them in the file.
+
+**Several of the farm's phones at once**: `devices`, with a name for each.
+
+```ts
+devices: [{ "appium:deviceName": "Google Pixel 8" }, { "appium:deviceName": "Samsung Galaxy S23" }],
+```
+
+**Your API must be on the internet.** A phone in a farm can't reach your computer. Most farms have a tunnel for a test
+server inside your company.
+
+**Every test file is a session**, and farms count sessions and minutes. Run the quick checks there, and the rest on
+emulators.
+
+<Warning>
+  **Not tested by us.** Spectarum's own tests run on local emulators. A farm may refuse some commands, such as turning the
+  network off for `offline`, or copying a file for a file field. [Skip](/mobile/forms#fewer-tests) those tests there, and
+  [tell us](https://github.com/shammlo/spectarum/issues) what you find.
+</Warning>
+
+## Next
+
+- [Running in CI](/mobile/ci)
+- [The app and the device](/mobile/app-and-device)

@@ -1,0 +1,189 @@
+---
+title: "Running in CI"
+icon: "git-branch"
+description: "Run mobile tests on every release or every night: an emulator on GitHub's machines, the APK, secrets, and what to keep of a failure."
+---
+
+CI needs what your computer needs: an emulator, Appium, the APK and the tests. GitHub's Linux machines can run an
+emulator.
+
+## A workflow
+
+```yaml .github/workflows/mobile.yml
+name: Mobile tests
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 2 * * *" # every night
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      API_URL: ${{ vars.STAGING_API_URL }}
+      API_EMAIL: ${{ secrets.QA_EMAIL }}
+      API_PASSWORD: ${{ secrets.QA_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      # Put the APK where mobile/app.ts looks for it: build it here, or download it
+      - run: ./scripts/get-apk.sh
+
+      - run: npm install -g appium && appium driver install uiautomator2
+
+      # Lets the emulator use the machine's hardware. Without it, it is far too slow
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: ./scripts/run-mobile-tests.sh
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: mobile-failures
+          path: test-results/appium
+```
+
+```bash scripts/run-mobile-tests.sh
+#!/usr/bin/env bash
+set -e
+appium > appium.log 2>&1 &
+
+for _ in $(seq 1 60); do
+  curl -sf http://127.0.0.1:4723/status > /dev/null && break
+  sleep 1
+done
+
+npx vitest run
+```
+
+Make the script executable once: `chmod +x scripts/*.sh`.
+
+- **`android-emulator-runner`** makes an emulator, waits until it has started, runs the script, and stops it.
+- **The API's address and account** are only needed for screens that use your API. The two that are secret go in the
+  repository's **Settings → Secrets and variables → Actions**.
+- **`mobile-failures`** has the screenshot, the screen's contents and the phone's log of each test that failed.
+
+## When to run them
+
+| When              | Good for                                                                      |
+| ----------------- | ----------------------------------------------------------------------------- |
+| Every night       | Everything. Somebody looks at it in the morning                               |
+| Before a release  | Everything, on the APK that will be released                                  |
+| On a pull request | Only `npx vitest run -t "submits a valid form"`, or only when somebody adds a label |
+
+An emulator takes a few minutes to start, and a test about 15 seconds. That is too slow for every push, and on a private
+repository the minutes cost money.
+
+To run on a label:
+
+```yaml
+on:
+  pull_request:
+    types: [labeled, synchronize]
+
+jobs:
+  android:
+    if: contains(github.event.pull_request.labels.*.name, 'mobile')
+```
+
+## The APK
+
+**Build it in the same workflow** when the tests are in the app's repository. Keep it between runs, so an app that hasn't
+changed isn't built again:
+
+```yaml
+- id: apk
+  uses: actions/cache@v6
+  with:
+    path: app/android/app/build/outputs/apk/release/app-release.apk
+    key: apk-${{ hashFiles('app/**') }}
+- if: steps.apk.outputs.cache-hit != 'true'
+  run: ./scripts/build-apk.sh
+```
+
+**Build only for the emulator's processor.** It halves the time:
+
+| Framework    | Build                                                                             |
+| ------------ | --------------------------------------------------------------------------------- |
+| React Native | `./gradlew assembleRelease -PreactNativeArchitectures=x86_64`                     |
+| Flutter      | `flutter build apk --release --target-platform android-x64`                       |
+
+**Download it** when another job or repository builds it: `actions/download-artifact`, or `gh release download`.
+
+Building and testing in separate jobs is easier to repeat: a failed test doesn't build the app again.
+
+## The API
+
+- **A test server on the internet**: nothing to do.
+- **An API started in the same workflow**: the app reaches it at `http://10.0.2.2:<port>`, and the tests at
+  `http://localhost:<port>`. The app has to be built with the first.
+
+## Keep passwords out of the log
+
+Appium writes down everything it types, **passwords too**. Don't upload `appium.log`. If you need it, start Appium with a
+filter that hides typed text:
+
+```json appium-log-filters.json
+[
+  {
+    "pattern": "\"text\":\"(?:[^\"\\\\]|\\\\.)*\"",
+    "replacer": "\"text\":\"<typed text>\""
+  }
+]
+```
+
+```bash
+appium --log-filters appium-log-filters.json > appium.log 2>&1 &
+```
+
+What Spectarum saves itself has them hidden already.
+
+## Fix the versions
+
+A new version of Appium or its driver can change how a screen is read. Install the ones that work for you:
+
+```bash
+npm install -g appium@4.0.2
+appium driver install uiautomator2@10.4.1
+```
+
+These are the ones Spectarum is tested with.
+
+## Other CI systems
+
+The emulator needs **KVM**, the hardware support for virtual machines. Ask whether your runners have it:
+
+```bash
+ls /dev/kvm
+```
+
+- **A machine of your own**: usually yes. Leave an emulator running on it, and the tests start at once.
+- **GitLab, CircleCI, Bitrise, Azure**: some of their machines do. Their documentation says which, under "Android emulator".
+- **No KVM anywhere**: use a [device farm](/mobile/several-devices#a-device-farm).
+
+## What a stopped run leaves
+
+A job that is cancelled can't delete its last records. `npx spectarum sweep` lists what earlier runs left in the API, and
+`npx spectarum sweep --delete` removes it. See
+[the command line](/guides/command-line#remove-what-stopped-runs-left).
+
+## Next
+
+- [Running and failures](/mobile/running): tags, reports and retries.
+- [Running in CI](/guides/ci), for the API's tests.
