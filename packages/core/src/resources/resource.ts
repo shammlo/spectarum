@@ -17,7 +17,7 @@ import {
   type WriteOptions,
 } from "./options.js";
 import { paginationProblem } from "./pagination.js";
-import { pathParamNames } from "./path.js";
+import { joinPath, pathParamNames } from "./path.js";
 import { responseHeadersProblem } from "./response-headers.js";
 import type { StandardSchemaV1 } from "./standard-schema.js";
 
@@ -48,6 +48,7 @@ const DEFINITION_KEYS = {
   strict: 1,
   responseHeaders: 1,
   multipart: 1,
+  versioned: 1,
   sample: 1,
   dependsOn: 1,
   cleanup: 1,
@@ -313,11 +314,16 @@ export function defineResource<const TDef extends ResourceDefinition>(
   const record =
     optionsOf("retrieve").response ?? optionsOf("create").response ?? optionsOf("update").response;
   const operations: Partial<Record<Operation, OperationSpec>> = {};
+  // An API whose paths end in a slash (Django's) has it on every one: `/orders/7/`.
+  const defaultEndpoint = (operation: Operation): EndpointSpec => {
+    const endpoint = DEFAULT_ENDPOINTS[operation];
+    return definition.path.endsWith("/") && !endpoint.endsWith("/") ? `${endpoint}/` : endpoint;
+  };
   for (const operation of written) {
     const options = optionsOf(operation);
     const where = `${operation} on ${definition.path}`;
     const { method, path } = parseEndpoint(
-      options.endpoint ?? DEFAULT_ENDPOINTS[operation],
+      options.endpoint ?? defaultEndpoint(operation),
       `${where}: endpoint`,
     );
     const problem =
@@ -365,11 +371,13 @@ export function defineResource<const TDef extends ResourceDefinition>(
     a.path.replace(/\/+$/, "") === b.path.replace(/\/+$/, "");
   // Two names for one request would test the same endpoint twice; an API with both has two.
   if (sameRequest(operations.list, operations.table)) {
-    const request = `${operations.list?.method} ${definition.path}${operations.list?.path}`;
+    const request = `${operations.list?.method} ${joinPath(definition.path, operations.list?.path ?? "")}`;
     throw new TypeError(
       `${definition.path}: list and table are both ${request.replace(/\/+$/, "")}. They are two endpoints: give each its own (the list's default is \`GET /list\`), or keep only the one your API has.`,
     );
   }
+  const stale = versionedProblem(definition.versioned, operations);
+  if (stale) throw new TypeError(`${definition.path}: ${stale}.`);
   checkDependsOn(definition.dependsOn, `dependsOn on ${definition.path}`, false);
   for (const operation of written) {
     checkDependsOn(
@@ -495,6 +503,31 @@ function idempotencyProblem(value: unknown): string | undefined {
         return "idempotency.conflict must be a status or a list of them";
       }
     } else return `idempotency.${key}: unknown option (expected header or conflict)`;
+  }
+  return undefined;
+}
+
+function versionedProblem(
+  value: unknown,
+  operations: Partial<Record<Operation, OperationSpec>>,
+): string | undefined {
+  if (value === undefined || value === false) return undefined;
+  if (value !== true && (typeof value !== "object" || value === null)) {
+    return "versioned must be true or { field, refused }";
+  }
+  for (const [key, setting] of Object.entries(value === true ? {} : value)) {
+    if (key === "field") {
+      if (typeof setting !== "string" || setting === "") return "versioned.field must name a field";
+    } else if (key === "refused") {
+      const statuses = Array.isArray(setting) ? setting : [setting];
+      if (statuses.some((status) => !Number.isInteger(status))) {
+        return "versioned.refused must be a status or a list of them";
+      }
+    } else return `versioned.${key}: unknown option (expected field or refused)`;
+  }
+  if (!operations.retrieve) return "versioned needs `retrieve`, to read a record's version";
+  if (!operations.update && !operations.patch) {
+    return "versioned is about `update` and `patch`, and it has neither";
   }
   return undefined;
 }

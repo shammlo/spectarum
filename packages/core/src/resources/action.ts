@@ -7,7 +7,13 @@ import type { NegativeOptions } from "../plan/negative.js";
 import type { CaseContext, NodeOptions } from "../plan/plan.js";
 import type { CallOptions, ItemOf } from "./client.js";
 import { SchemaValidationError } from "./errors.js";
-import { fillPath, type PathParams, type PathParamValue, pathParamNames } from "./path.js";
+import {
+  fillPath,
+  joinPath,
+  type PathParams,
+  type PathParamValue,
+  pathParamNames,
+} from "./path.js";
 import {
   type DependsOn,
   type EndpointSpec,
@@ -336,7 +342,7 @@ export async function sendAction(
 ): Promise<HttpResponse> {
   const { resource } = action;
   const { body, ...params } = input as AnyRecord & { body?: unknown };
-  const template = `${resource.path}${action.path}`;
+  const template = joinPath(resource.path, action.path);
   const missing = pathParamNames(template).filter((name) => params[name] === undefined);
   if (missing.length > 0) {
     throw new TypeError(
