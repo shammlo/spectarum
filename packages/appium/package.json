@@ -1,0 +1,60 @@
+{
+  "name": "@spectarum/appium",
+  "version": "0.0.0",
+  "description": "Run Spectarum form specs against Android and iOS apps through Appium and WebdriverIO.",
+  "license": "MIT",
+  "author": "zoth",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shammlo/spectarum.git",
+    "directory": "packages/appium"
+  },
+  "homepage": "https://spectarum.shamlo.dev",
+  "bugs": "https://github.com/shammlo/spectarum/issues",
+  "keywords": [
+    "testing",
+    "forms",
+    "appium",
+    "webdriverio",
+    "mobile",
+    "android"
+  ],
+  "peerDependencies": {
+    "@spectarum/core": "workspace:^",
+    "@spectarum/data": "workspace:^",
+    "@spectarum/ui": "workspace:^",
+    "webdriverio": ">=10.2"
+  },
+  "peerDependenciesMeta": {
+    "@spectarum/data": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@spectarum/core": "workspace:*",
+    "@spectarum/data": "workspace:*",
+    "@spectarum/ui": "workspace:*",
+    "webdriverio": "10.2.0"
+  }
+}
