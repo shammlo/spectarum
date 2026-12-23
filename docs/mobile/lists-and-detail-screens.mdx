@@ -1,0 +1,219 @@
+---
+title: "Lists and detail screens"
+icon: "table"
+description: "Test a list and the screen of one item: rows, search, filters, deleting, hidden buttons and long lists."
+---
+
+import { TestOutput } from "/snippets/test-output.jsx";
+
+A list needs records, so these suites use **your API**: each test makes its own, looks for them in the app, and
+deletes them. [Your first list](/mobile/first-list) sets that up, step by step. This page is everything a list
+can have.
+
+## The list
+
+```ts screens/categories.ts
+export const categoriesTable = tableSpec({
+  url: "/categories",
+  resource: categories,
+  row: "name",
+  columns: { name: "Name", description: "Description" },
+  empty: "No categories found",
+  delete: {},
+});
+```
+
+```ts mobile/categories.test.ts
+const link = "spectarum-demo://app";
+
+register([
+  tableSuite(categoriesTable, { app, link, detail: categoryDetail, a11y: true }),
+  detailSuite(categoryDetail, { app, link }),
+]);
+```
+
+| The spec has…                       | Its tests                                                                                         |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `columns`                           | **shows a record in its row**: each value is in it                                                |
+| A search                            | **searches by name**, one for each field the search looks through. The record is found, and one that doesn't match is not |
+| `empty`                             | **shows the empty state when nothing matches**                                                    |
+| `filters`                           | **filters by status**, one for each. The record shows, and every row on the screen has that value |
+| `delete`                            | **deletes a record after confirming**, and **keeps a record when deleting is cancelled**          |
+| `detail` on the suite               | **opens a record's detail screen**: tapping the row shows the record's values                     |
+| `a11y: true` on the suite           | **has no accessibility problems**                                                                 |
+
+A deleted record must be gone from the **API** too, not only from the list.
+
+## Reaching the list
+
+| The list is…                 | Write                                                                                 |
+| ---------------------------- | ------------------------------------------------------------------------------------- |
+| Opened by a deep link        | `link` on the suite. The spec's `url` is added to it                                  |
+| The app's first screen       | Nothing                                                                               |
+| Behind a tab or a menu       | `beforeOpen: (driver) => tap(driver, "tab-orders")`                                   |
+| Behind the sign-in           | `beforeOpen: signedIn`. See [Signing in](/mobile/signing-in#a-screen-behind-the-sign-in) |
+
+The records are made **before** the list opens, so the app never shows a list that is out of date.
+
+## What a row shows
+
+`columns` says which values are in a row. The app often writes them another way than the API. `text` says how:
+
+```ts
+columns: {
+  id: { label: "Order", text: (order) => `Order #${order.id}` },
+  total: { label: "Total", text: (order) => `$${Number(order.total).toFixed(2)}` },
+  status: "Status",
+},
+```
+
+A value has to be there as whole words: "Active" isn't found in "Inactive", nor 12 in 120.
+
+**A value of another record**, such as the name of a product's category, is read from the API:
+
+```ts
+category_id: {
+  label: "Category",
+  text: async (product, { retrieve }) =>
+    String((await retrieve(categories, product.category_id as number)).name),
+},
+```
+
+### Finding the right row
+
+Rows are found by the identifier `row-<id>`. Without it, by the text of the field in **`row`**. That one has to be
+different for every record: a name marked `unique` in the resource, an order number, an email.
+
+## Search
+
+The search box has the identifier `search`, or says "Search". A magnifying glass that opens the box works too: it is
+tapped first.
+
+What the search looks through comes from the resource: `list: { search: ["name", "description"] }`. If the app searches in
+less than the API does, [leave that test out](#leave-a-test-out).
+
+No search in the app: `search: false`.
+
+## Filters
+
+```ts screens/products.ts
+export const productsTable = tableSpec({
+  url: "/products",
+  resource: products,
+  row: "name",
+  columns: { name: "Name", sku: "SKU", status: "Status" },
+  filters: { status: select({ label: "Status" }).options(["draft", "published", "archived"]) },
+  delete: {},
+});
+```
+
+A filter is a [field](/mobile/fields), and is found and filled like one: identifier `status`, options `status-draft` and
+so on. Chips in a row are a `radio()`, a switch is a `toggle()`.
+
+To check that **every** row has the value, the rows need their identifiers, and the value one of its own in the row.
+
+A filter inside a panel that has to be opened first isn't supported. Test it with
+[steps of your own](/mobile/own-tests).
+
+## Deleting
+
+`delete: {}` says: a row has a button "Delete", and the app asks first, with "Delete" and "Cancel". Say what
+your app does differently:
+
+```ts
+delete: {
+  name: "Remove",
+  confirm: { confirm: "Yes, remove it", cancel: "Keep it" },
+  success: { text: "Removed" },
+},
+```
+
+An app that deletes at once: `delete: { confirm: false }`. The test for cancelling is then left out.
+
+### The button is hidden
+
+Many lists show Delete only after a swipe or a long press. `reveal` says which:
+
+```ts mobile/products.test.ts
+register([
+  tableSuite(productsTable, {
+    app,
+    link: "spectarum-demo://app",
+    reveal: "long-press",
+    a11y: true,
+  }),
+]);
+```
+
+| `reveal`         | What the test does                        |
+| ---------------- | ----------------------------------------- |
+| `"swipe-left"`   | Swipes the row to the left                |
+| `"swipe-right"`  | Swipes it to the right                    |
+| `"long-press"`   | Holds it for a second                     |
+
+**Behind a menu on the row?** `rowMenu: { testId: "more" }` in the spec taps that first.
+
+## Long lists
+
+A list that loads more as you scroll is scrolled until the record shows, up to 8 steps. With a search, the record is
+searched for instead, which is faster and always works. Newest first helps too: the test's record is then at the top.
+
+**Sorting and pages aren't tested.** A phone's list has no column headers and no page buttons. Test sorting in the
+[API](/guides/suites).
+
+## The screen of one item
+
+```ts screens/categories.ts
+export const categoryDetail = detailSpec({
+  url: "/categories/:id",
+  resource: categories,
+  values: { name: "Name", description: "Description" },
+});
+```
+
+<TestOutput>{`✓ categories detail page › shows a record's values`}</TestOutput>
+
+A value is found by its identifier (`name`), else as the text beside or below its label ("Name"). `text` works as for a
+list's columns.
+
+There are two ways to test it, and they find different mistakes:
+
+- **`detailSuite(categoryDetail, { app, link })`** opens it by its deep link, as a notification would.
+- **`detail: categoryDetail`** on the list taps the row, as a person does.
+
+## The same table on the web
+
+A web table's spec often says things a phone's list doesn't have. These make the suite fail at once, and it names them:
+
+`export`, `bulk`, `columnToggle`, `summary`, `ranges`, `filterDialog`, `keepsState`, `permissions`, `readyResponse`
+
+Give the app's list a spec of its own, and share what is the same:
+
+```ts
+const shared = {
+  url: "/products",
+  resource: products,
+  row: "name",
+  columns: { name: "Name", status: "Status" },
+};
+
+export const webProducts = tableSpec({ ...shared, export: "Export" });
+export const appProducts = tableSpec(shared);
+```
+
+## Leave a test out
+
+By its title, with the reason:
+
+```ts
+tableSuite(categoriesTable, {
+  app,
+  link,
+  skip: { "searches by description": "the app searches names only until version 3" },
+});
+```
+
+## Next
+
+- [A test of your own](/mobile/own-tests): pull to refresh, sorting menus, sharing.
+- [Resources](/guides/resources) and [permissions](/guides/permissions), for the API's side.
