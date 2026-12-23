@@ -8,6 +8,7 @@ export default defineConfig({
     // One project per platform, so each runs on its own: `npx vitest run --project partner`.
     projects: [
       { extends: true, test: { name: "admin", include: ["api/admin/vitest/**/*.test.ts"] } },
+      { extends: true, test: { name: "customer", include: ["api/customer/vitest/**/*.test.ts"] } },
       { extends: true, test: { name: "partner", include: ["api/partner/vitest/**/*.test.ts"] } },
     ],
   },

@@ -32,6 +32,7 @@ export default async function verifyNoLeftovers(): Promise<void> {
     "/roles",
     "/users",
     "/customers?page_size=100",
+    "/saved-views?page_size=100",
   ]) {
     for (const row of await get(path)) {
       // A product's name may be made up; its SKU is unique to the run.
