@@ -6,12 +6,12 @@
 # Spectarum
 
 **Describe the resource, get the suite.**
-Declarative API, web and mobile testing for Playwright and Vitest (Cypress and Appium on the roadmap).
+Declarative API, web and mobile testing for Playwright and Vitest (Android apps through Appium; Cypress on the roadmap).
 
 [![npm](https://img.shields.io/npm/v/@spectarum/core?label=%40spectarum%2Fcore)](https://www.npmjs.com/package/@spectarum/core)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-**[Documentation](https://spectarum.shamlo.dev)** · [Getting started](https://spectarum.shamlo.dev/getting-started) · [Examples](examples)
+**[Documentation](https://spectarum.shamlo.dev)** · [Getting started](https://spectarum.shamlo.dev/getting-started) · [Examples](examples) · [Skill for coding agents](skills/spectarum/SKILL.md)
 
 > **Early release (0.x).** APIs may still change before 1.0. Changes are listed in each package's
 > changelog.
@@ -72,7 +72,7 @@ it has them it states them the same way and they are tested too.
 | 2 · CRUD + Playwright + Vitest | `crudSuite`, runner adapters, v1 feature parity                          | ✅ done |
 | 3 · Data                       | Schema-driven data generation, auto-negative cases                       | ✅ done |
 | 4 · Web UI                     | Declarative forms, tables and detail pages, UI-library agnostic          | ✅ done |
-| 5 · Mobile                     | Appium executor for the same form specs                                  | → `0.2` |
+| 5 · Mobile                     | Appium executor for the same form specs: Android (iOS not yet tested)    | ✅ done |
 | 6 · Cypress                    | Runner adapter                                                           | → `0.3` |
 
 ### Available today
@@ -87,9 +87,19 @@ it has them it states them the same way and they are tested too.
   so resources need no hand-written `sample`; `faker`, `unique`, `static` and `file` hints.
 - **[`@spectarum/playwright`](packages/playwright/README.md)** and **[`@spectarum/vitest`](packages/vitest/README.md)**:
   the same suite files on either runner, plus fixtures for hand-written tests.
-- **[Example QA project](examples/demo-qa)**: the [demo apps](examples/demo-api/README.md) tested
-  one folder per platform (the admin API, the partner API, the web app's forms), on both runners,
-  with generated data and no samples.
+- **[`@spectarum/appium`](packages/appium/README.md)**: the same form specs against Android apps
+  through Appium (native, React Native and Flutter), registered on Vitest. iOS is not tested yet.
+  Demos: [React Native](examples/demo-mobile-rn) and [Flutter](examples/demo-mobile-flutter).
+- **[`spectarum`](packages/cli/README.md)**: the command line. `spectarum init` starts a project,
+  `spectarum import` writes its resources from an OpenAPI document,
+  `spectarum coverage` says which of its requests are untested, `spectarum compare` where the API's
+  answers differ from it, `spectarum list` shows every test your suites hold without running them,
+  `spectarum doctor` checks a project's setup, and `spectarum sweep` removes
+  what stopped runs left behind.
+- **[Example QA project](examples/demo-qa)**: one product, tested by one project: a store's
+  [backend](examples/demo-api/README.md) (its admin, customer and partner APIs), its
+  [dashboard](examples/demo-web-react) and its [customers' mobile app](examples/demo-shop-app), on both
+  runners, with generated data and no samples.
 
 ## Development
 
