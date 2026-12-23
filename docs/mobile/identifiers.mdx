@@ -1,0 +1,208 @@
+---
+title: "Identifiers"
+icon: "tag"
+description: "The names tests find your app's elements by: which ones to add, and how in React Native, Flutter, Android views and Compose. A page to send to developers."
+---
+
+An **identifier** is a name for an element that users never see. Tests find elements by it, so they keep
+working when a label is reworded, translated or moved.
+
+**This page is for the developers of the app.** Testers: send them the link, or the list below.
+
+## The list
+
+Give every element below its name. Spectarum then finds everything on its own.
+
+### A form
+
+| Element                 | Identifier            | Example         |
+| ----------------------- | --------------------- | --------------- |
+| A field                 | The field's name      | `email`         |
+| A field's error message | `<field>-error`       | `email-error`   |
+| One option of a choice  | `<field>-<option>`    | `plan-team`     |
+| The button that sends it | `submit`             | `submit`        |
+| What shows on success   | `success`             | `success`       |
+
+An option's name is its text in small letters, with `-` for spaces and signs: "Up to 5" of `seats` is
+`seats-up-to-5`.
+
+The names of the fields are up to you. The ones your API uses are a good choice, because a tester then
+writes the same name everywhere.
+
+### A list
+
+| Element              | Identifier                   | Example          |
+| -------------------- | ---------------------------- | ---------------- |
+| A row                | `row-<the record's id>`      | `row-12`         |
+| A value in a row     | The value's name             | `name`, `status` |
+| The search box       | `search`                     | `search`         |
+| A filter             | The name of what it filters  | `status`         |
+
+### The screen of one item
+
+| Element   | Identifier       | Example               |
+| --------- | ---------------- | --------------------- |
+| A value   | The value's name | `name`, `description` |
+
+## React Native
+
+`testID` on the element itself:
+
+```tsx
+<TextInput testID="email" value={email} onChangeText={setEmail} />
+{error ? <Text testID="email-error">{error}</Text> : null}
+
+<Pressable testID="submit" accessibilityRole="button" onPress={submit}>
+  <Text>Create account</Text>
+</Pressable>
+```
+
+Choices and boxes to tick also need to say what they are, and whether they are chosen. A screen reader needs
+the same:
+
+```tsx
+<Pressable
+  testID="plan-team"
+  accessibilityRole="radio"
+  accessibilityState={{ checked: plan === "Team" }}
+  onPress={() => setPlan("Team")}
+>
+  <Text>Team</Text>
+</Pressable>
+```
+
+A dropdown shows the choice in its label, so a test can read it back:
+
+```tsx
+<Pressable testID="seats" accessibilityRole="button" accessibilityLabel={seats} onPress={open}>
+```
+
+- On Android, a `testID` is the element's `resource-id`.
+- `importantForAccessibility="no-hide-descendants"` hides everything inside it, identifiers too.
+- **Your own components** must pass `testID` on to the element inside. This is the usual reason one is missing.
+
+## Flutter
+
+`Semantics(identifier: …)`, from Flutter 3.19, around the element:
+
+```dart
+Semantics(identifier: 'email', child: TextField(controller: email)),
+if (error != null) Semantics(identifier: 'email-error', child: Text(error!)),
+Semantics(
+  identifier: 'submit',
+  child: FilledButton(onPressed: submit, child: const Text('Create account')),
+),
+```
+
+A `Key` or `ValueKey` does **not** work. It stays inside Flutter, and Appium can't see it.
+
+| Where the identifier is                                | Does it work?                                             |
+| ------------------------------------------------------ | --------------------------------------------------------- |
+| Around a `TextField`                                   | Yes                                                       |
+| Around a button, `CheckboxListTile`, `RadioListTile`   | Yes: taps reach the control inside                        |
+| Inside `MergeSemantics`                                | Yes                                                       |
+| Under `ExcludeSemantics`                               | No: it hides the identifier and the text                  |
+| Behind a dialog or a loading overlay                   | Not until that closes                                     |
+| On an `InputDecoration`'s `errorText`                  | No. Show the error in a `Text` of its own, as above       |
+| Inside a native view, such as a map or a web page      | No: that view has elements of its own                     |
+
+Flutter makes this information only when something asks for it. Ask at the start, so it is there from the
+first screen:
+
+```dart
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  SemanticsBinding.instance.ensureSemantics();
+  runApp(const App());
+}
+```
+
+**A `DropdownButton`** also draws its items in the closed button. Give it a `selectedItemBuilder` without
+identifiers, so `seats-up-to-5` is only in the open list. Put `container: true` on the `Semantics` around it, which
+keeps it apart from what is next to it. The [Flutter example](/mobile/flutter-example#a-dropdown-draws-its-items-twice)
+has the code.
+
+## Android views
+
+The view's `android:id`:
+
+```xml
+<EditText android:id="@+id/email" ... />
+<Button android:id="@+id/submit" android:text="Create account" ... />
+```
+
+An `android:id` can't have a hyphen. Give an error its name as the content description instead:
+
+```xml
+<TextView android:id="@+id/email_error" android:contentDescription="email-error" ... />
+```
+
+A screen reader says a content description aloud. If you don't want that, keep the id, and tell the spec about
+it: `email({ error: { testId: "email_error" } })`.
+
+## Jetpack Compose
+
+A `testTag`, and `testTagsAsResourceId` once around the screen. Without it, Compose keeps the tags to itself:
+
+```kotlin
+Column(Modifier.semantics { testTagsAsResourceId = true }) {
+  TextField(value = email, onValueChange = { email = it }, modifier = Modifier.testTag("email"))
+  emailError?.let { Text(it, modifier = Modifier.testTag("email-error")) }
+  Button(onClick = { submit() }, modifier = Modifier.testTag("submit")) {
+    Text("Create account")
+  }
+}
+```
+
+A `Dialog` is a window of its own: set `testTagsAsResourceId` again inside it. Older versions of Compose
+ask for `@OptIn(ExperimentalComposeUiApi::class)`.
+
+<Note>
+  Spectarum has not been run on a Compose app yet. It reads what Android reports, which is the same for all
+  apps, so it should work. [Tell us](https://github.com/shammlo/spectarum/issues) if it doesn't.
+</Note>
+
+## Check that they are there
+
+You don't need a test for this. Open the screen on the phone, and:
+
+<CodeGroup>
+```bash Terminal
+adb shell uiautomator dump /sdcard/screen.xml
+adb pull /sdcard/screen.xml
+```
+```text Appium Inspector
+Start a session as in "Your first mobile test", step 4.
+Click an element: its resource-id is the identifier.
+```
+</CodeGroup>
+
+Search the file for `resource-id="email"`, or `…:id/email` for Android views. A test that fails also saves this
+file: see [Running and failures](/mobile/running#the-three-files).
+
+## The app has other names already
+
+Then keep them. The spec can say what the app calls each element:
+
+```ts
+fields: {
+  email: email({ locate: { testId: "login_input_1" }, error: { testId: "login_error_1" } }).required(),
+},
+submit: { locate: { testId: "btn_continue" } },
+```
+
+See [Finding fields](/mobile/finding-fields).
+
+## No identifiers at all
+
+Tests still work: fields are found by their labels, and errors by the new text just under the field. It is
+fine for a start. You will notice that:
+
+- tests are slower, because more has to be looked through;
+- a reworded label breaks a test that has nothing to do with it;
+- an app in several languages needs a spec for each.
+
+## Is it safe to ship them?
+
+Yes. They are names, not data, and users never see them. In React Native, Flutter and Compose, a screen
+reader doesn't say them either. Leave them in the release build: it is the build the tests run on.

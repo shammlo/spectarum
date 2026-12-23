@@ -1,0 +1,243 @@
+---
+title: "The app and the device"
+icon: "smartphone"
+description: "Which APK to test, how the app starts fresh before each test, and how to connect to an emulator, a real phone or another Appium server."
+---
+
+One file says which app to test. Every suite imports it:
+
+```ts mobile/app.ts
+import { appium } from "@spectarum/appium";
+
+export const app = appium({ apk: "./my-app.apk" });
+```
+
+With an emulator and Appium running, that is all. This page is for when it isn't.
+
+## Which APK
+
+**A release build.** It has its code inside, and is as fast as the app your users get.
+
+| Framework      | Build it                                                              | It is then in                                          |
+| -------------- | --------------------------------------------------------------------- | ------------------------------------------------------ |
+| React Native   | `cd android && ./gradlew assembleRelease`                             | `android/app/build/outputs/apk/release/app-release.apk` |
+| Expo           | `npx expo prebuild --platform android`, then as above                 | The same                                               |
+| Flutter        | `flutter build apk --release`                                         | `build/app/outputs/flutter-apk/app-release.apk`        |
+| Android views, Compose | `./gradlew assembleRelease`                                   | `app/build/outputs/apk/release/`                       |
+
+On Windows, write `.\gradlew` instead of `./gradlew`, and run the commands around `&&` one after the other.
+
+A debug build of a React Native app loads its code from a developer's computer. Without it, the app shows
+a red error screen.
+
+An `.aab` file, which goes to the Play Store, can't be installed on a phone. Ask for an `.apk`.
+
+The path starts from **the folder you run the tests in**. To test another build without changing the file,
+read the path from the environment:
+
+```ts
+export const app = appium({ apk: process.env.APP_PATH ?? "./my-app.apk" });
+```
+
+### A variable for one run
+
+`APP_PATH` is an environment variable. How to set one depends on your terminal:
+
+<CodeGroup>
+```bash macOS and Linux
+APP_PATH=~/Downloads/build-512.apk npx vitest run
+```
+```powershell Windows (PowerShell)
+$env:APP_PATH = "$HOME\Downloads\build-512.apk"
+npx vitest run
+```
+</CodeGroup>
+
+In PowerShell it stays set until you close the window, or run `Remove-Item Env:APP_PATH`.
+
+## A fresh app for each test
+
+A test must not depend on the one before it, so the app starts again before each test. `reset` says how:
+
+| `reset`       | Before each test                                                   | Use it when                      |
+| ------------- | ------------------------------------------------------------------ | -------------------------------- |
+| `"restart"`   | Stops the app and starts it. What it stored stays. **The default** | Almost always                    |
+| `"clear"`     | Also erases what it stored: the sign-in, drafts, settings          | The app remembers who signed in, or shows a welcome screen only once |
+| `"none"`      | Nothing                                                            | The app goes back to the start by itself |
+| A function    | What you write                                                     | You have a faster way back       |
+
+```ts
+export const app = appium({ apk: "./my-app.apk", reset: "clear" });
+```
+
+With `"none"`, a test starts where the last one stopped: the text it typed and the errors it caused are
+still there. Use it only when you are sure they don't matter.
+
+`"clear"` also takes back the permissions the app was given. Spectarum gives them again, so no dialog
+appears in the middle of a test.
+
+## Permissions
+
+Android asks "Allow the app to take pictures?" the first time. To keep that out of your tests, every
+permission the app asks for is given when it is installed.
+
+To test how your app **asks**, turn that off:
+
+```ts
+export const app = appium({
+  apk: "./my-app.apk",
+  reset: "clear",
+  remote: { capabilities: { "appium:autoGrantPermissions": false } },
+});
+```
+
+Android's dialog is then on the screen, and you answer it in
+[a test of your own](/mobile/own-tests): `await tap(driver, { text: "While using the app" })`.
+
+## Emulators
+
+In Android Studio, **Device Manager** makes and starts them. Without Android Studio's window, from a terminal:
+
+```bash
+emulator -list-avds                  # the ones you have
+emulator -avd Pixel_8_API_34         # start one
+emulator -avd Pixel_8_API_34 -no-window -no-audio   # without a window
+adb devices                          # is it ready? it says "device"
+```
+
+`emulator` is in the `emulator` folder of `ANDROID_HOME`, and `adb` in `platform-tools`.
+
+- **Use Android 14 (API 34)** if you can choose. It is what Spectarum is tested on.
+- **Turn animations off**, so tests don't wait for them. In the phone's Developer options, or:
+
+```bash
+adb shell settings put global window_animation_scale 0
+adb shell settings put global transition_animation_scale 0
+adb shell settings put global animator_duration_scale 0
+```
+
+## A real phone
+
+<Steps>
+  <Step title="Allow it on the phone">
+    In **Settings → About phone**, tap **Build number** seven times. Then turn on **USB debugging** in
+    **Developer options**.
+  </Step>
+  <Step title="Connect it with a cable">
+    The phone asks whether to trust this computer. `adb devices` must list it as `device`, not
+    `unauthorized`.
+  </Step>
+  <Step title="Keep it awake">
+    Turn on **Stay awake** in Developer options, and remove the screen lock. A locked phone fails every test.
+  </Step>
+</Steps>
+
+Some makers need one more switch, often named "Install via USB".
+
+<Warning>
+  Use a phone kept for testing. The tests install your app, tap in it, and leave files in the Download folder.
+  Spectarum's own tests run on an emulator, not on a real phone.
+</Warning>
+
+### More than one is connected
+
+Name the one to use. `adb devices` lists their names:
+
+```ts
+export const app = appium({
+  apk: "./my-app.apk",
+  remote: { capabilities: { "appium:udid": "emulator-5556" } },
+});
+```
+
+To use them all at once, see [Several phones at once](/mobile/several-devices).
+
+## Reaching your API from the app
+
+`localhost` on a phone is the phone, not your computer. To reach an API that runs on your computer:
+
+| The app is on…        | Its API address                                  |
+| --------------------- | ------------------------------------------------ |
+| An emulator           | `http://10.0.2.2:8080` instead of `http://localhost:8080` |
+| A phone on a cable    | Run `adb reverse tcp:8080 tcp:8080`. Then `http://localhost:8080` works |
+| A device farm         | A server on the internet, or the farm's tunnel   |
+
+The address is usually built into the app, so ask for a build with the right one.
+
+**It works in a debug build, and not in a release build?** Android blocks plain `http://` in release builds.
+For a test build, a developer can allow it with `android:usesCleartextTraffic="true"`, or use `https`.
+
+## Change the connection
+
+`apk` assumes an emulator and Appium on your computer. `remote` changes any part of that. It takes what
+[WebdriverIO's `remote()`](https://webdriver.io/docs/api/modules#remoteoptions-modifier) takes, and
+you write only what differs:
+
+```ts
+export const app = appium({
+  apk: "./my-app.apk",
+  remote: {
+    port: 4725,
+    capabilities: { "appium:noReset": true },
+  },
+});
+```
+
+What `apk` sets for you:
+
+| Setting                              | Value                | Why                                                    |
+| ------------------------------------ | -------------------- | ------------------------------------------------------ |
+| `hostname`, `port`                   | `127.0.0.1`, `4723`  | Where `appium` listens                                 |
+| `platformName`, `appium:automationName` | `Android`, `UiAutomator2` | The driver for Android                         |
+| `appium:autoGrantPermissions`        | `true`               | No permission dialogs in the middle of a test          |
+| `appium:newCommandTimeout`           | `300`                | Appium keeps the app for 5 minutes without a command   |
+| `logLevel`                           | `silent`             | Failures say what matters. `"info"` shows every command |
+| `connectionRetryCount`               | `1`                  | A missing emulator is reported quickly. Not set for an app on a device farm |
+
+Every capability is in the
+[UiAutomator2 driver's documentation](https://github.com/appium/appium-uiautomator2-driver#capabilities).
+Some that help:
+
+| Capability                    | Use it when                                                      |
+| ----------------------------- | ---------------------------------------------------------------- |
+| `appium:udid`                 | Several phones are connected                                     |
+| `appium:appWaitActivity`      | The app opens another activity first, such as a splash screen    |
+| `appium:language`, `appium:locale` | You test the app in another language                        |
+| `appium:uiautomator2ServerInstallTimeout` | A slow computer: installing takes longer than 20 seconds |
+
+## The id of the app
+
+To start the app again, Spectarum needs its id, such as `com.example.app`. Appium reads it from the APK, so
+you don't write it. Two cases need `appId`:
+
+- a session you make yourself, with `connect`, whose capabilities don't name the app;
+- an app that is already on the phone, tested without an APK:
+
+```ts
+export const app = appium({
+  remote: {
+    port: 4723,
+    capabilities: {
+      platformName: "Android",
+      "appium:automationName": "UiAutomator2",
+      "appium:appPackage": "com.example.app",
+      "appium:appActivity": ".MainActivity",
+      "appium:noReset": true,
+    },
+  },
+});
+```
+
+## When the connection drops
+
+- **Something is missing at the start**: no Appium, no device, no APK. The first test says what to do, and
+  the other tests of the file fail at once with the same message.
+- **It drops in the middle**, because the app's helper crashed or Appium was restarted. The test that was
+  running fails. The next one opens a new session.
+- **At the end of the file**, the session is closed for you.
+
+## Next
+
+- [Identifiers](/mobile/identifiers) and [deep links](/mobile/deep-links): what to ask the developers for.
+- [Several phones and device farms](/mobile/several-devices)
+- [Every option of `appium()`](/mobile/options#appium)
