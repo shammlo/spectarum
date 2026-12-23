@@ -9,6 +9,7 @@ import {
   wantsCase,
 } from "./fields.js";
 import type { FormSpec } from "./spec.js";
+import { uniqueFields } from "./spec-schema.js";
 import {
   DIFFERENT,
   formatDate,
@@ -40,7 +41,7 @@ export interface FormCase {
   readonly kind: "valid" | "invalid";
   /** Written by hand in `cases`, not derived from a constraint. */
   readonly custom?: true;
-  /** The field the case is about. */
+  /** The field the case is about; a valid case has one when it tries the field's limit. */
   readonly field?: string;
   /** The constraint the case breaks, for a derived invalid case. */
   readonly constraint?: Constraint;
@@ -74,6 +75,11 @@ export interface CaseOptions {
   readonly except?: readonly string[];
   /** Include the valid submission. Defaults to `true`. */
   readonly valid?: boolean;
+  /**
+   * Adds a valid case for each limit: `accepts name of 100 characters`, `accepts quantity of 1`.
+   * The invalid cases only show that one past a limit is refused.
+   */
+  readonly boundaries?: boolean;
   /** `false` leaves out every derived case, valid and invalid: only the cases written by hand. */
   readonly generated?: false;
   /** Cases written by hand, after the derived ones. */
@@ -121,9 +127,28 @@ export function formCases(spec: FormSpec, options: CaseOptions = {}): readonly F
           },
         ];
   const ids = new Set(cases.map((c) => c.id));
+  const unique = options.boundaries
+    ? uniqueFields(spec.fields, spec.action ?? spec.resource)
+    : new Set<string>();
   for (const [key, def] of Object.entries(spec.fields)) {
     if (!generated || (only && !only.has(key)) || except.has(key)) continue;
     const shown = conditionsFor(key, spec);
+    for (const draft of options.boundaries
+      ? limitDrafts(key, def, Boolean(def.unique) || unique.has(key))
+      : []) {
+      if (!wantsCase(def, draft.constraint)) continue;
+      const id = slug(draft.title);
+      if (ids.has(id)) continue; // a field with one valid length has one limit
+      ids.add(id);
+      cases.push({
+        id,
+        title: draft.title,
+        kind: "valid",
+        field: key,
+        set: { ...shown, [key]: draft.value },
+        expect: { accepted: true },
+      });
+    }
     for (const draft of invalidDrafts(key, def)) {
       if (!wantsCase(def, draft.constraint)) continue;
       const id = slug(draft.title);
@@ -263,6 +288,39 @@ function invalidDrafts(key: string, def: FieldDef): Draft[] {
     drafts.push(...dateDrafts(key, def));
   }
   if (def.kind === "file") drafts.push(...fileDrafts(key, def));
+  return drafts;
+}
+
+/** Plain text: no format, so any characters of the right number will do. */
+const PLAIN: ReadonlySet<FieldDef["kind"]> = new Set(["text", "textarea", "search"]);
+
+/** The length a value unique to the test fits in, with room for a long run id. */
+const UNIQUE_LENGTH = 40;
+
+/**
+ * The field exactly at each of its limits. Left out where a value of ours may break another rule:
+ * a pattern, a password's own rules, or a unique field too short to differ from other tests'.
+ */
+function limitDrafts(key: string, def: FieldDef, unique: boolean): Draft[] {
+  const drafts: Draft[] = [];
+  const add = (constraint: Constraint, what: string, value: FieldValue) =>
+    drafts.push({ constraint, title: `accepts ${key} of ${what}`, value });
+  if (PLAIN.has(def.kind) && !def.pattern && def.matches === undefined) {
+    const text = (constraint: "minLength" | "maxLength", length: number | undefined) => {
+      if (length === undefined || length < 1 || (unique && length < UNIQUE_LENGTH)) return;
+      add(constraint, `${length} character${length === 1 ? "" : "s"}`, "x".repeat(length));
+    };
+    text("minLength", def.minLength);
+    text("maxLength", def.maxLength);
+  }
+  if (def.kind === "number") {
+    if (typeof def.min === "number") add("min", String(def.min), def.min);
+    if (typeof def.max === "number") add("max", String(def.max), def.max);
+  }
+  if (def.kind === "date" || def.kind === "time" || def.kind === "datetime") {
+    if (typeof def.min === "string") add("min", JSON.stringify(def.min), def.min);
+    if (typeof def.max === "string") add("max", JSON.stringify(def.max), def.max);
+  }
   return drafts;
 }
 

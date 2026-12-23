@@ -52,6 +52,28 @@ export function withSchema(
   return out;
 }
 
+/** The fields whose property the resource's or the action's body marks unique. */
+export function uniqueFields(
+  fields: Readonly<Record<string, FieldDef>>,
+  source: Resource | Action | undefined,
+): ReadonlySet<string> {
+  const body = source && ("operations" in source ? source.operations.create?.body : source.body);
+  if (body === undefined) return new Set();
+  let schema: readonly SchemaField[];
+  try {
+    schema = bodyFieldsOf(body, "the body");
+  } catch (error) {
+    if (!(error instanceof SchemaReadError)) throw error;
+    return new Set();
+  }
+  const document = jsonSchemaOf(body) ?? {};
+  return new Set(
+    Object.entries(fields)
+      .filter(([key, def]) => fieldAt(schema, def.property ?? key, document)?.hints.unique)
+      .map(([key]) => key),
+  );
+}
+
 /**
  * The schema field a property names: a top-level name, or a dotted path into nested objects and
  * lists, `shippingAddress.city` or `items.0.quantity`. A nested field is as required as its own
