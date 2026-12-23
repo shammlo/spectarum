@@ -74,3 +74,14 @@ describe("pages through results", () => {
     expect(failures(await runPlan(plan, setup(0)))).toEqual([]);
   });
 });
+
+describe("counts its rows in its total", () => {
+  it("reads to the last page of an API that answers 404 after it", async () => {
+    const counted = defineResource({
+      ...categories,
+      table: { search: ["name"], pagination: { total: "meta.total" } },
+    } as never) as unknown as typeof categories;
+    const plan = crudSuite(counted, { table: { checks: ["pagination-meta"] } });
+    expect(failures(await runPlan(plan, setup(0)))).toEqual([]);
+  });
+});
