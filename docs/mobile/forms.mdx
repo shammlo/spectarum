@@ -1,0 +1,306 @@
+---
+title: "Forms"
+icon: "file-pen-line"
+description: "Describe a form once: its fields, their rules, how to reach it, and how success and errors show. Each rule becomes a test."
+---
+
+import { TestOutput } from "/snippets/test-output.jsx";
+
+A form spec says what a form has. The suite turns it into tests. The examples are from
+[`examples/demo-mobile-rn`](https://github.com/shammlo/spectarum/tree/main/examples/demo-mobile-rn), a real
+app whose tests run on an emulator.
+
+```ts forms/signup.form.ts
+import { checkbox, date, email, formSpec, password, radio, select, text } from "@spectarum/ui";
+
+export const signupForm = formSpec({
+  name: "signup form",
+  fields: {
+    email: email().required(),
+    password: password().required().minLength(8),
+    plan: radio().options(["Free", "Team"]),
+    company: text().required().when({ field: "plan", is: "Team" }),
+    seats: select().options(["1", "Up to 5", "Up to 20"]),
+    start: date({ label: "Start date" }).min("2024-01-01").max("2030-12-31"),
+    terms: checkbox({ label: "I accept the terms" }).required(),
+  },
+  submit: { name: "Create account" },
+  success: { text: "Account created" },
+});
+```
+
+```ts mobile/signup.test.ts
+import { formSuite } from "@spectarum/appium";
+import { register } from "@spectarum/vitest";
+import { signupForm } from "../forms/signup.form.ts";
+import { app } from "./app.ts";
+
+register([
+  formSuite(signupForm, {
+    app,
+    cases: [
+      {
+        title: "needs a company on the Team plan",
+        set: { plan: "Team", company: null },
+        error: "company",
+      },
+    ],
+  }),
+]);
+```
+
+<TestOutput>{`✓ signup form › submits a valid form
+✓ signup form › rejects missing email
+✓ signup form › rejects email of "not-an-email"
+✓ signup form › rejects missing password
+✓ signup form › rejects password of 7 characters
+✓ signup form › rejects missing company
+✓ signup form › rejects start of "2023-12-31"
+✓ signup form › rejects start of "2031-01-01"
+✓ signup form › rejects unchecked terms
+✓ signup form › needs a company on the Team plan`}</TestOutput>
+
+Nine tests come from the description, and the last is written by hand. `plan` and `seats` have no rule, so
+they get no test of their own. They are still filled in every test.
+
+## Fields and rules
+
+The name on the left is the field's [identifier](/mobile/identifiers). What follows is the kind of field,
+then its rules:
+
+| Rule                                   | The test it makes                                                  | For                        |
+| -------------------------------------- | ------------------------------------------------------------------ | -------------------------- |
+| `.required()`                          | Leaves it empty: "rejects missing email"                           | Every field                |
+| `.minLength(8)`, `.maxLength(100)`     | One character too few, one too many                                | Texts                      |
+| `.min(1)`, `.max(20)`                  | One below, one above. For dates, the day before or after           | Numbers, dates, times      |
+| `.pattern(/^[A-Z]{3}$/)`               | A value that doesn't fit                                           | Texts                      |
+| `email()` by itself                    | "not-an-email"                                                     | Emails                     |
+| `.accept(["image/png"])`               | A file of another type                                             | Files                      |
+| `.matches("password")`                 | Another value than that field has                                  | "Repeat your password"     |
+| `.notBlank()`                          | Only spaces                                                        | Texts                      |
+
+**Write only rules the app really has.** A rule you don't write makes no test, and one the app doesn't have
+fails. That failure is useful: either the app has a bug, or the description is wrong.
+
+All kinds of field, and how each is filled, are in [Kinds of field](/mobile/fields).
+
+### Fields that come and go
+
+`company` shows only on the Team plan:
+
+```ts
+company: text().required().when({ field: "plan", is: "Team" }),
+```
+
+The test for a missing company picks Team first. In the other tests, a field that doesn't show is left alone.
+
+| Condition                                     | The field is there when the plan… |
+| --------------------------------------------- | --------------------------------- |
+| `{ field: "plan", is: "Team" }`               | is Team                           |
+| `{ field: "plan", not: "Free" }`              | is anything but Free              |
+| `{ field: "plan", in: ["Team", "Business"] }` | is one of these                   |
+| `{ field: "code", filled: true }`             | *(a field `code`)* has something in it |
+| `{ field: "code", empty: true }`              | *(a field `code`)* is empty       |
+
+For a choice, write the text the app **shows**. For a box or a switch, `is: true`.
+
+### Give a field a value of your own
+
+Every field gets a correct value that fits its rules. When yours must be a certain one, say so:
+
+```ts
+voucher: text().value("WELCOME10"),
+city: text({ faker: "location.city" }), // a real-looking city: needs @faker-js/faker
+username: text({ unique: true }), // another one each time
+```
+
+**Does the app want a digit, a capital or a sign in a password?** Then give it one that fits, or the correct form is refused:
+see [Passwords](/mobile/fields#passwords).
+
+## Reaching the form
+
+| The form is…                               | Write                                                                 |
+| ------------------------------------------ | --------------------------------------------------------------------- |
+| On the first screen                        | Nothing                                                               |
+| Behind one button                          | `open: { name: "New category" }` in the spec                          |
+| Behind several taps, or the sign-in        | [`beforeOpen`](/mobile/own-tests#steps-before-a-suite) on the suite   |
+| An edit form, for one record               | [`url` and `link`](/mobile/forms-and-the-api#a-form-that-edits)       |
+
+`open` taps a button with that text. `open: { locate: { testId: "add" } }` finds it another way, such as a
+`+` with no text.
+
+**The screen loads slowly?** Say what shows once it is ready: `ready: { testId: "email" }`.
+
+## Sending it
+
+The button is found by the identifier `submit`, else by the text in `submit.name`. Anything else is
+`submit: { locate: { testId: "btn_continue" } }`.
+
+The keyboard is hidden first, and the screen scrolls to the button.
+
+## Success
+
+How a person knows the form worked. Give what your app shows:
+
+| Write                                         | Success is when                                                       |
+| --------------------------------------------- | --------------------------------------------------------------------- |
+| `success: { text: "Account created" }`        | This text shows, anywhere on the screen                               |
+| `success: { text: /^Signed in as / }`         | A text like this shows. `^` means "starts with"                       |
+| `success: { element: { testId: "welcome" } }` | This element shows                                                    |
+| `success: { gone: { testId: "submit" } }`     | This is no longer there                                               |
+| `success: { check: async () => { … } }`       | Your own check doesn't fail                                           |
+| Nothing                                       | An element with the identifier `success` shows                        |
+
+Several at once must all hold, unless you add `logic: "or"`. The test waits 15 seconds; change it with
+`timeout` in `success`.
+
+**A toast counts.** A toast is the small message that shows for 2 or 3 seconds and goes away. `text`
+finds Android's own toasts, but a short one can be missed: ask for a text that stays, if you can.
+
+**Pick something only success shows.** A title that is also on the form proves nothing, so a sign that was
+already there before sending isn't counted.
+
+## Errors
+
+After a wrong value, the test looks for an error **on that field**:
+
+1. The element with the identifier `email-error`, when it has a text.
+2. Else a **new** text just under the field.
+
+Any text counts as the error. To check the words too:
+
+```ts
+password: password()
+  .required("Enter a password")
+  .minLength(8, /at least 8/i), // the message of each rule
+
+email: email({ message: /valid email/i }).required(), // one message for all of the field's rules
+```
+
+**The error shows somewhere else**, such as at the top or in a toast:
+
+```ts
+email: email({ error: { testId: "form-problem" } }).required(),
+name: text({ error: { text: "Name is taken" } }).required(),
+```
+
+### When the field refuses the value itself
+
+Some fields don't let a wrong value in: a text field that stops at 100 characters, a number field without a
+minus, a calendar where past days are grey. The rule is then kept, and the test passes, with a step that says so:
+
+```
+name refused "aaaa…" as it was typed: it holds "aaa…"
+```
+
+A password field is not judged this way, because Android hides what it holds.
+
+## Cases of your own
+
+For what the rules can't say, such as two fields that depend on each other:
+
+```ts
+formSuite(bookingForm, {
+  app,
+  cases: [
+    // Wrong values: which field must show an error, and what it says
+    {
+      title: "rejects a return before the departure",
+      set: { leave: "2027-05-10", return: "2027-05-01" },
+      error: { field: "return", message: /after the departure/i },
+    },
+    // No error: the form must accept these
+    { title: "accepts one guest", set: { guests: 1 } },
+    // Anything else: your own steps
+    {
+      title: "keeps the date after a mistake",
+      async run(form) {
+        await form.fill({ email: "not-an-email" });
+        await form.submit();
+        await form.expectError("email");
+        await form.fill();
+        await form.submit();
+        await form.expectAccepted();
+      },
+    },
+  ],
+});
+```
+
+- **`set`**: what to fill differently. The other fields get correct values. `null` leaves a field empty.
+- **`run(form, context)`**: the form is open. What `form` can do is in
+  [A test of your own](/mobile/own-tests#one-form-step-by-step).
+
+## Checking more after success
+
+A form can say "Booked" and book another day. `afterAccepted` runs once a form was accepted, and `form.values`
+has what was filled:
+
+```ts
+formSuite(visitForm, {
+  app,
+  afterAccepted: async (form) => {
+    const guests = form.values.find((item) => item.field === "guests");
+    expect(await textOf(form.driver, "booked-guests")).toBe(String(guests?.value));
+  },
+});
+```
+
+With an API, the best check is the record itself: see
+[Forms that save](/mobile/forms-and-the-api#check-what-was-saved).
+
+## Fewer tests
+
+| Write                                              | What is left out                                              |
+| -------------------------------------------------- | ------------------------------------------------------------- |
+| `except: ["photo"]`                                | The rule tests of these fields. They are still filled         |
+| `fields: ["email"]`                                | The rule tests of all other fields                            |
+| `valid: false`                                     | The correct form                                              |
+| `generated: false`                                 | Everything but your own `cases`                               |
+| `nickname: text({ cases: false }).maxLength(30)`   | The rule tests of one field, wherever the spec is used        |
+| `skip: { "rejects missing email": "bug 123" }`     | One test. It stays in the report, as skipped, with the reason |
+
+A misspelled title in `skip` fails, and lists the right ones. So a skip can't be forgotten when a test gets
+another name.
+
+## Two forms on one screen
+
+`scope` names the part of the screen this form is in:
+
+```ts
+export const signupForm = formSpec({
+  name: "signup form",
+  scope: { testId: "signup-form" },
+  // …
+});
+```
+
+Fields, their errors and the button are then looked for only inside it.
+
+## Forms in steps
+
+A form that asks for one part at a time (address, then payment) is a spec for each screen. Fill the first ones by
+hand in the later ones' `beforeOpen`:
+
+```ts
+register([
+  formSuite(addressForm, { app }),
+  formSuite(paymentForm, {
+    app,
+    beforeOpen: async (driver) => {
+      const address = await openForm(driver, addressForm);
+      await address.fill();
+      await address.submit();
+      await address.expectAccepted();
+    },
+  }),
+]);
+```
+
+`success` of the first form is what the second screen shows, such as `{ text: "How do you want to pay?" }`.
+
+## Next
+
+- [Kinds of field](/mobile/fields): dates, choices, files and controls of your own.
+- [Finding fields](/mobile/finding-fields): when one isn't found.
+- [Checks for real life](/mobile/device-checks): no network, turning the phone, leaving the app.

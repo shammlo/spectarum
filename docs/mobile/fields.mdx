@@ -1,0 +1,264 @@
+---
+title: "Kinds of field"
+icon: "text-cursor-input"
+description: "Every kind of field a form can have, and how each is filled: calendars, clocks, dropdowns, files, photos, and controls of your own."
+---
+
+Pick the kind that matches what a person sees. You never say how to fill it.
+
+| A person sees…                       | Write                                       |
+| ------------------------------------ | ------------------------------------------- |
+| A text box                           | `text()`                                    |
+| A text box for a longer text         | `textarea()`                                |
+| An email, a password, a phone number | `email()`, `password()`, `phone()`          |
+| A web address                        | `url()`                                     |
+| A number                             | `number().min(1).max(20)`                   |
+| A date, a time, or both              | `date()`, `time()`, `datetime()`            |
+| A choice of one, all shown           | `radio().options(["Free", "Team"])`         |
+| A dropdown                           | `select().options(["1", "Up to 5"])`        |
+| Several choices                      | `multiselect().options(["Sales", "Press"])` |
+| A box to tick                        | `checkbox()`                                |
+| A switch                             | `toggle()`                                  |
+| A file, or a photo                   | `file().accept(["image/png"])`              |
+| A colour, as text                    | `color()`                                   |
+
+All of them are in one form of the demo app:
+
+```ts forms/visit.form.ts
+export const visitForm = formSpec({
+  name: "visit form",
+  fields: {
+    day: date().required().min("2024-01-01").max("2030-12-31"),
+    time: time().required(),
+    reminder: datetime().min("2024-01-01T00:00").max("2030-12-31T23:59"),
+    guests: number().required().min(1).max(20),
+    phone: phone(),
+    topics: multiselect().options(["Sales", "Support", "Press"]),
+    colour: color(),
+    newsletter: toggle(),
+    brief: file().accept(["application/pdf"]),
+    photo: file().accept(["image/png"]),
+  },
+  open: { name: "Book a visit" },
+  submit: { name: "Book" },
+  success: { text: "Visit booked" },
+});
+```
+
+The same spec fills the React Native app, which opens Android's calendar, and the Flutter app, which opens
+Flutter's.
+
+## Texts and numbers
+
+The field is tapped, cleared and typed in. Then the test checks that it isn't still empty. Without that check, a
+text that got lost would make the form show "required", and a test could pass for the wrong reason.
+
+**A field that changes what you type** is fine: a phone number with spaces, a card number in groups of four.
+
+**A field with a mask** may need one key at a time: `phone({ input: "type" })`.
+
+**A phone number your app accepts:**
+
+```ts
+import { phone as shape } from "@spectarum/data";
+
+phone: phone({ phone: shape().prefix("75").length(10) }),
+```
+
+## Passwords
+
+**Check this first.** A made-up password is a few words, such as `Tide kestrel brook`: long enough, but with no digit and no
+sign. An app that asks for them refuses it, and the test **submits a valid form** fails.
+
+Give the field a password that fits all of the app's rules:
+
+```ts
+password: password().required().minLength(8).value("Test-pass-2027"),
+```
+
+It is made up, for an account that a test creates, so it can be in the file. A real account's password can't: see
+[Signing in](/mobile/signing-in#the-account).
+
+`minLength` and `required` still make their tests. For the app's other rules, add
+[cases of your own](/mobile/forms#cases-of-your-own):
+
+```ts
+cases: [
+  { title: "rejects a password without a digit", set: { password: "Test-password" }, error: "password" },
+  { title: "rejects a password without a capital", set: { password: "test-pass-2027" }, error: "password" },
+],
+```
+
+**Repeat your password** is `password().matches("password")`. It is filled with the same one.
+
+## Boxes and switches
+
+A box is ticked, or left alone if it is right already. `checkbox().required()` tests that the form refuses
+it unticked, as for "I accept the terms".
+
+The app has to say whether it is ticked, which a screen reader needs too. In React Native:
+`accessibilityRole="checkbox"` and `accessibilityState={{ checked }}`.
+
+## Choices
+
+**Write the options as the app shows them.** An app has no hidden values behind them, so the text is all there is.
+
+| Kind            | How it is filled                                                                                  |
+| --------------- | ------------------------------------------------------------------------------------------------- |
+| `radio()`       | The option is tapped                                                                              |
+| `select()`      | The field is tapped, the option is tapped in the list it opens, and the field must then show it   |
+| `multiselect()` | Each option is ticked or unticked. If they aren't on the screen, the field is tapped to open its list, and the list's OK or Done after |
+
+An option is found by its identifier (`seats-up-to-5`), else by its text.
+
+**The options come from your API?** Give a function for a `radio()` or a `select()`. It runs in each test:
+
+```ts
+category: select().options(async ({ api }) => {
+  const { body } = await api.categories.list();
+  return body.map((row) => row.name);
+}),
+```
+
+A `multiselect()` needs a plain list.
+
+**A dropdown you can search in**, or one with hundreds of options that load as you scroll, needs
+[steps of your own](#anything-else).
+
+## Dates and times
+
+**A field you can type in** is typed in. The hint says how: `dd/mm/yyyy` gets `31/01/2024`. Without a hint, it is
+`2024-01-31` and `09:00`.
+
+**Anything else** is tapped, and the dialog it opens is used:
+
+| The dialog                | How the value is picked                                                     |
+| ------------------------- | --------------------------------------------------------------------------- |
+| Android's calendar        | The year from its list, the month with the arrows, the day, OK              |
+| Android's clock           | Switched to typing: hour, minute, AM or PM, OK                              |
+| Android's spinners        | Typed in each: year, month, day, or hour, minute, AM or PM                  |
+| Flutter's calendar        | Switched to typing, in the format its field shows, else `mm/dd/yyyy`        |
+| Flutter's clock           | Switched to typing: hour, minute, AM or PM                                  |
+| A calendar, then a clock  | One after the other, for `datetime()`                                       |
+
+These are what React Native's `@react-native-community/datetimepicker`, and Flutter's `showDatePicker` and
+`showTimePicker` open. A calendar from another library needs [steps of your own](#anything-else).
+
+**`min` and `max`** test the day before and the day after. A calendar where those days are grey keeps the
+rule, so the test passes and says so.
+
+**Write dates as `2027-05-10`**, times as `15:05` and both as `2027-05-10T15:05`, whatever the app shows.
+
+**A Flutter app in another language** may want another format than `mm/dd/yyyy`, and its dialog doesn't say
+which. Such a field needs steps of your own.
+
+## Files
+
+```ts
+brief: file().accept(["application/pdf"]),
+```
+
+The file is copied to the phone's **Download** folder. Then the field is tapped, and the file is picked by its
+name in Android's file picker. A small file of an accepted type is made for you. To use your own:
+
+```ts
+brief: file().value("./files/contract.pdf"),
+```
+
+`accept` also makes a test with a file of another type. It passes when the app shows an error, and when the
+picker shows the file greyed out or not at all.
+
+**Several files**: `file().multiple()`. The first is held down, the others tapped, then Select.
+
+## Photos
+
+An app that opens Android's **photo picker** is filled from its grid. That picker shows no names, only pictures,
+newest first. So the picture is copied to the phone, and the newest is picked.
+
+- It takes pictures and videos only.
+- Your own picture: `photo: file().value("./files/passport.jpg")`.
+- **Taking a photo with the camera** isn't filled. An app that offers "Camera or gallery?" needs a tap first:
+
+```ts
+photo: file({
+  beforeFill: async (field) => { /* what the app needs before its picker opens */ },
+}).accept(["image/png"]),
+```
+
+<Note>
+  The copied files stay on the phone. Empty its Download folder now and then, on a test phone only, because this deletes
+  **everything** in it. The quotes are needed: `adb shell "rm -r /sdcard/Download/*"`.
+</Note>
+
+## Colours
+
+A code is typed in, such as `#3d3df5`. A colour wheel needs steps of your own.
+
+## Anything else
+
+A slider, stars, a signature, a map, a calendar of your own: give the field a `fill`. It gets the field, the value,
+and the phone:
+
+```ts
+import { tap } from "@spectarum/appium";
+
+rating: number({
+  fill: async (_field, value, { driver }) => {
+    await tap(driver, `star-${value}`);
+  },
+}).min(1).max(5),
+```
+
+The rest of the test stays the same: the form is sent, and the error or success is checked.
+
+Two more that come up often:
+
+```ts
+// A dropdown you search in: tap it, type, tap the result
+country: text({
+  fill: async (field, value, { driver }) => {
+    await field.click();
+    await (await shown(driver, "country-search")).setValue(String(value));
+    await tap(driver, { text: String(value) });
+  },
+}).value("Norway"),
+
+// A slider: tap a part of the way along it
+volume: number({
+  fill: async (field, value, { driver }) => {
+    const { x, y } = await field.getLocation();
+    const { width, height } = await field.getSize();
+    await driver
+      .action("pointer", { parameters: { pointerType: "touch" } })
+      .move({ x: Math.round(x + (width * Number(value)) / 100), y: Math.round(y + height / 2) })
+      .down()
+      .up()
+      .perform();
+  },
+}).min(0).max(100),
+```
+
+`field` and `driver` are [WebdriverIO](https://webdriver.io/docs/api)'s, so everything it can do is there.
+
+For something small around the normal filling, `beforeFill` and `afterFill` are enough.
+
+## What fields can be told
+
+These go in the brackets, such as `email({ label: "Work email" })`:
+
+| Option                    | What it does                                                                        |
+| ------------------------- | ----------------------------------------------------------------------------------- |
+| `label`                   | The text the app shows for it, if it isn't the name in words                        |
+| `locate`                  | How to [find it](/mobile/finding-fields#point-at-a-field-yourself), instead of the usual ways |
+| `error`                   | Where its error shows                                                               |
+| `message`                 | The words of its error                                                              |
+| `value`, `faker`, `unique` | [Which value](/mobile/forms#give-a-field-a-value-of-your-own) it gets             |
+| `fill`                    | Your own steps to fill it                                                           |
+| `beforeFill`, `afterFill` | Steps before or after the normal filling                                            |
+| `input: "type"`           | One key at a time                                                                   |
+| `timeout`                 | How long to look for it, in milliseconds                                            |
+| `cases`                   | Which rules make tests: `false`, `{ only: […] }` or `{ except: […] }`                |
+| `property`                | Its name in the API, if it is another: `category` sets `category_id`                |
+
+Two of the web's options, `container` and the ones for a kit's dropdowns (`open`, `listbox`, `option`), don't exist
+in an app. A spec that uses them says so at once.
