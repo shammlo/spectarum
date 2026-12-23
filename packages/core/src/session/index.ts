@@ -25,6 +25,7 @@ export {
   type CleanupResult,
 } from "./ledger.js";
 export {
+  type ActOptions,
   type Actor,
   type CallAction,
   type Credentials,

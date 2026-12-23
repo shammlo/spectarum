@@ -1,4 +1,4 @@
-import { type AccessDefinition, permissionSet } from "../access/access.js";
+import { type AccessDefinition, permissionSet, personaOn } from "../access/access.js";
 import type { ResolvedConfig } from "../config/config.js";
 import type { PermissionName } from "../config/register.js";
 import type { AuthStrategy, TokenStore } from "../http/auth.js";
@@ -75,8 +75,19 @@ export type CallAction = <TDef extends ResourceDefinition, TSpec extends ActionE
 /** Signs in with these credentials, through the config's `access.login`. */
 export type Credentials = Readonly<Record<string, unknown>>;
 
+/** Which of several provisioned users to act as; see `TestScope.as`. */
+export interface ActOptions {
+  /**
+   * A name for the user, any you like: another name is another user, even with the same
+   * permissions. The same name and permissions give the same user, for the whole worker.
+   */
+  readonly user?: string;
+}
+
 /** A provisioned user with exactly some permissions; see `TestScope.as`. */
 export interface Actor {
+  /** The platform it signs in to. On any other, its requests carry the default credentials. */
+  readonly platform: string;
   /** What this user has, sorted; empty for a persona or a sign-in with credentials. */
   readonly permissions: readonly string[];
   /** The persona's name, when acting as one. */
@@ -89,7 +100,7 @@ export interface Actor {
     resource: Resource<TDef>,
     params?: Readonly<Record<string, PathParamValue>>,
   ): ResourceClient<TDef>;
-  /** A platform client signed in as this user; defaults to the access platform. */
+  /** A platform client signed in as this user; defaults to the platform it signs in to. */
   http(platform?: string): HttpClient;
   /** Calls an action as this user. */
   readonly call: CallAction;
@@ -165,8 +176,13 @@ export interface TestScope<TResources extends Resources> {
    * @example
    * const viewer = await test.as(["products.view"]);
    * await viewer.client(products).create(body, { expect: 403 });
+   *
+   * @example
+   * // Two users with the same permissions, to test what each sees of the other's.
+   * const ada = await test.as(["notes.view", "notes.add"], { user: "ada" });
+   * const ben = await test.as(["notes.view", "notes.add"], { user: "ben" });
    */
-  as(permissions: readonly PermissionName[]): Promise<Actor>;
+  as(permissions: readonly PermissionName[], options?: ActOptions): Promise<Actor>;
   /** Acts as a fixed account from `access.personas`: `await test.as("viewer")`. */
   as(persona: string): Promise<Actor>;
   /**
@@ -301,29 +317,38 @@ export class Session<TResources extends Resources> {
       existing: (resource, options) => factory.existing(resource, options),
       find: (resource, where, options) => factory.find(resource, where, options),
       client: (resource, params) => factory.clientFor(resource, params),
-      as: async (who: readonly string[] | string | Credentials) => {
+      as: async (who: readonly string[] | string | Credentials, options: ActOptions = {}) => {
         const access = this.#access();
-        const auth =
+        if (options.user !== undefined && !Array.isArray(who)) {
+          throw new TypeError(
+            "as(…, { user }) tells provisioned users apart, so it goes with a list of permissions.",
+          );
+        }
+        const { platform: home, auth } =
           typeof who === "string"
-            ? this.persona(who)
-            : Array.isArray(who)
-              ? await this.userWith(who as readonly string[])
-              : this.signIn(who as Credentials);
+            ? this.#persona(who)
+            : {
+                platform: access.platform,
+                auth: Array.isArray(who)
+                  ? await this.userWith(who as readonly string[], options.user)
+                  : this.signIn(who as Credentials),
+              };
         const actor = this.#recordFactory(ledger, this.#factory, {
           seed: `${seed}/as`,
-          auth: { [access.platform]: auth },
+          auth: { [home]: auth },
           headers,
           cleanupWith: (platform) => this.api.platform(platform),
         });
         return {
+          platform: home,
           permissions: Array.isArray(who) ? permissionSet(who as readonly string[]) : [],
           ...(typeof who === "string" && { persona: who }),
           client: (resource, params) => actor.clientFor(resource, params),
-          http: (platform = access.platform) => actor.http(platform),
+          http: (platform = home) => actor.http(platform),
           call: ((action, input, options) => actor.call(action, input, options)) as CallAction,
           signsIn: async () => {
             try {
-              await actor.http(access.platform).authHeaders();
+              await actor.http(home).authHeaders();
               return true;
             } catch (error) {
               if (error instanceof AuthError) return false;
@@ -373,15 +398,19 @@ export class Session<TResources extends Resources> {
 
   /** The credentials of a persona from `access.personas`. */
   persona(name: string): AuthStrategy {
-    const personas = this.#access().personas ?? {};
-    const strategy = personas[name];
-    if (!strategy) {
+    return this.#persona(name).auth;
+  }
+
+  #persona(name: string) {
+    const { personas = {}, platform } = this.#access();
+    const persona = personas[name];
+    if (!persona) {
       const known = Object.keys(personas);
       throw new Error(
         `Unknown persona "${name}". ${known.length > 0 ? `Configured: ${known.join(", ")}.` : "Add it to `access.personas` in the config."}`,
       );
     }
-    return strategy;
+    return personaOn(persona, platform);
   }
 
   /** Credentials signed in through `access.login`. */
@@ -417,13 +446,14 @@ export class Session<TResources extends Resources> {
 
   /**
    * Credentials of a user with exactly `permissions`. Provisioned once per worker for each
-   * permission set; the records `provision` creates are deleted at `close()`.
+   * permission set, and for each `user` name with it; the records `provision` creates are deleted
+   * at `close()`.
    */
-  userWith(permissions: readonly string[]): Promise<AuthStrategy> {
+  userWith(permissions: readonly string[], name = ""): Promise<AuthStrategy> {
     this.#assertOpen();
     const access = this.#provisioning();
     const set = permissionSet(permissions);
-    const key = set.join("\n");
+    const key = JSON.stringify([name, ...set]);
     let user = this.#users.get(key);
     if (!user) {
       user = (async () => {

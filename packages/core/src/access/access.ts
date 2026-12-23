@@ -51,9 +51,25 @@ export interface AccessDefinition<TCredentials = unknown> {
    * @example
    * personas: {
    *   viewer: auth.login({ path: "/auth/login", credentials: { email: env("VIEWER_EMAIL"), password: env.secret("VIEWER_PASSWORD") } }),
+   *   // An account of another platform's:
+   *   lena: { platform: "customer", auth: auth.login({ path: "/auth/login", credentials: { … } }) },
    * }
    */
-  readonly personas?: Readonly<Record<string, AuthStrategy>>;
+  readonly personas?: Readonly<Record<string, Persona>>;
+}
+
+/**
+ * A fixed account: how it signs in, on the access platform or, with `platform`, on another one: a
+ * shop's customers sign in to an API of their own, beside its staff's.
+ */
+export type Persona = AuthStrategy | { readonly platform: string; readonly auth: AuthStrategy };
+
+/** A persona's platform and sign-in. */
+export function personaOn(
+  persona: Persona,
+  platform: string,
+): { platform: string; auth: AuthStrategy } {
+  return "auth" in persona ? persona : { platform, auth: persona };
 }
 
 /**
@@ -94,9 +110,16 @@ export function defineAccess<TCredentials>(
     if (typeof definition.provision !== "function") problems.push("`provision` must be a function");
     if (typeof definition.login !== "function") problems.push("`login` must be a function");
   }
-  for (const [name, strategy] of personas) {
-    if (typeof strategy?.headers !== "function") {
-      problems.push(`\`personas.${name}\` must be an auth strategy, e.g. auth.login(…)`);
+  for (const [name, persona] of personas) {
+    const elsewhere = typeof persona === "object" && persona !== null && "auth" in persona;
+    const strategy = elsewhere ? persona.auth : persona;
+    if (
+      typeof strategy?.headers !== "function" ||
+      (elsewhere && typeof persona.platform !== "string")
+    ) {
+      problems.push(
+        `\`personas.${name}\` must be an auth strategy, e.g. auth.login(…), or { platform, auth } for an account of another platform`,
+      );
     }
   }
   if (problems.length > 0) throw new TypeError(`defineAccess: ${problems.join("; ")}.`);
