@@ -1,0 +1,9 @@
+flowchart LR
+  spec["<b>Spec</b><br/>what the screen has"]
+  suite["<b>Suite</b><br/>which tests to run"]
+  vitest["<b>Vitest</b><br/>runs the tests"]
+  appium["<b>Appium</b><br/>taps and types"]
+  phone["<b>Phone</b><br/>your app's APK"]
+  api["<b>Your API</b><br/>optional: records"]
+  spec --> suite --> vitest --> appium --> phone
+  api -.-> suite

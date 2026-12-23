@@ -1,0 +1,275 @@
+---
+title: "Your first mobile test"
+icon: "rocket"
+description: "From nothing to six passing tests of a form in your Android app, one step at a time."
+---
+
+import { TestOutput } from "/snippets/test-output.jsx";
+
+You describe a form in your app once: its fields and their rules. Spectarum opens the app on an
+emulator, and tests every rule for you. By the end of this page you have six tests, from four short
+files.
+
+You don't need to know Appium, and you don't write taps or selectors.
+
+**The words you will meet**
+
+| Word         | What it is                                                                        |
+| ------------ | --------------------------------------------------------------------------------- |
+| **Emulator** | An Android phone that runs in a window on your computer                            |
+| **APK**      | Your app as one file, ready to install. Ask a developer for a *release* APK        |
+| **Appium**   | A program that taps and types on the phone for the tests                           |
+| **Spec**     | Your description of a form: its fields and rules                                   |
+| **Suite**    | The tests made from a spec                                                         |
+
+<Steps titleSize="h2">
+<Step title="Prepare your computer">
+
+You do this once. You need:
+
+1. **Node.js** 20.19 or later. Check with `node --version`.
+2. **Java** 17 or later, which Appium uses to read the APK. Check with `java -version`. If it is missing,
+   install it from [adoptium.net](https://adoptium.net), and open a new terminal.
+3. **[Android Studio](https://developer.android.com/studio)**, which brings the Android tools and the
+   emulator. In its **Device Manager**, create a phone with **Android 14 (API 34)** and start it.
+4. **Appium**, with its driver for Android:
+
+```bash
+npm install -g appium
+appium driver install uiautomator2
+```
+
+Appium has to know where the Android tools are. Set `ANDROID_HOME` to the folder Android Studio
+shows under **Settings → Android SDK**:
+
+<CodeGroup>
+```bash macOS
+export ANDROID_HOME="$HOME/Library/Android/sdk"
+```
+```bash Linux
+export ANDROID_HOME="$HOME/Android/Sdk"
+```
+```powershell Windows
+$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
+```
+</CodeGroup>
+
+Then start Appium **in the same terminal**, and leave it running:
+
+```bash
+appium
+```
+
+<Check>
+  Appium says it listens on port 4723, and in another terminal `adb devices` lists your phone as
+  `device`. `adb` is in the `platform-tools` folder of `ANDROID_HOME`.
+</Check>
+
+Something missing? `appium driver doctor uiautomator2` lists what Appium looks for. What it calls
+optional, you don't need. If it asks for `JAVA_HOME` and `java -version` works, you can go on.
+
+</Step>
+<Step title="Make a project">
+
+In a new folder:
+
+<CodeGroup>
+```bash npm
+npm init -y
+npm pkg set type=module
+npm install --save-dev @spectarum/core @spectarum/data @spectarum/ui @spectarum/vitest @spectarum/appium webdriverio vitest
+```
+```bash pnpm
+pnpm init
+pnpm pkg set type=module
+pnpm add -D @spectarum/core @spectarum/data @spectarum/ui @spectarum/vitest @spectarum/appium webdriverio vitest
+```
+</CodeGroup>
+
+npm may warn that it skipped scripts of `edgedriver` and `geckodriver`. Those are for browsers: ignore it.
+
+Copy your app into the folder as `my-app.apk`.
+
+<Warning>
+  **Use a release APK.** A debug build of a React Native app loads its code from a developer's computer,
+  and shows an error screen on yours.
+</Warning>
+
+[Vitest](https://vitest.dev) is the program that runs the tests. Tell it these are for a phone:
+
+```ts vitest.config.ts
+import { spectarum } from "@spectarum/vitest/config";
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  test: {
+    ...spectarum({ mobile: true }),
+    include: ["mobile/**/*.test.ts"],
+  },
+});
+```
+
+`mobile: true` runs one test file at a time, because a phone shows one screen at a time, and gives
+each test two minutes. `include` says where your tests are.
+
+</Step>
+<Step title="Say which app to test">
+
+```ts mobile/app.ts
+import { appium } from "@spectarum/appium";
+
+export const app = appium({ apk: "./my-app.apk" });
+```
+
+That is all the connection there is. The tests install the app, start it again before every test, and
+close it at the end.
+
+</Step>
+<Step title="Find the names of the fields">
+
+The tests find each field by its **identifier**: a name developers give it, which users don't see. For
+a form with an email and a password, you want these:
+
+| Part of the form          | Identifier         |
+| ------------------------- | ------------------ |
+| A field                   | `email`            |
+| That field's error message | `email-error`     |
+| The button that sends the form | `submit`      |
+
+To see what your app has, install
+[Appium Inspector](https://github.com/appium/appium-inspector/releases). In its **JSON Representation**
+box, paste this with the full path of your APK, and choose **Start Session**:
+
+```json
+{
+  "platformName": "Android",
+  "appium:automationName": "UiAutomator2",
+  "appium:app": "/full/path/to/my-app.apk"
+}
+```
+
+Your app shows up in the window. Click a field: the identifier is its `resource-id` or
+`accessibility id`. Close the session when you are done, so the tests can have the phone.
+
+If they are missing, send this to a developer. It is one line per field:
+
+<CodeGroup>
+```tsx React Native
+<TextInput testID="email" value={email} onChangeText={setEmail} />
+{error ? <Text testID="email-error">{error}</Text> : null}
+```
+```dart Flutter
+Semantics(identifier: 'email', child: TextField(controller: email)),
+if (error != null) Semantics(identifier: 'email-error', child: Text(error!)),
+```
+```xml Android views
+<EditText android:id="@+id/email" ... />
+<TextView android:contentDescription="email-error" ... />
+```
+</CodeGroup>
+
+<Note>
+  **No identifiers yet? You can still start.** Fields are then found by their label, and errors by the new
+  text under the field. It is slower, and a test breaks when somebody rewords a label, so ask for the
+  identifiers anyway.
+</Note>
+
+</Step>
+<Step title="Describe the form">
+
+```ts forms/signup.form.ts
+import { checkbox, email, formSpec, password } from "@spectarum/ui";
+
+export const signupForm = formSpec({
+  name: "signup form",
+  fields: {
+    email: email().required(),
+    password: password().required().minLength(8),
+    terms: checkbox().required(),
+  },
+  submit: { name: "Create account" },
+  success: { text: "Account created" },
+});
+```
+
+Read it as a sentence: *the signup form has an email, which is required; a password, which is required
+and has at least 8 characters; and terms, which must be ticked.*
+
+- **`fields`**: one line per field. The name on the left is the field's identifier.
+- **`email()`, `password()`, `checkbox()`**: what kind of field it is. There is one for
+  [every kind](/mobile/fields).
+- **`required()`, `minLength(8)`**: its rules. **Each rule becomes a test.**
+- **`submit`**: the text on the button.
+- **`success`**: the text the app shows once it worked.
+
+This form is on the app's first screen. For one that is further in, add the button that leads to it:
+`open: { name: "Sign up" }`.
+
+</Step>
+<Step title="Turn it into tests">
+
+```ts mobile/signup.test.ts
+import { formSuite } from "@spectarum/appium";
+import { register } from "@spectarum/vitest";
+import { signupForm } from "../forms/signup.form.ts";
+import { app } from "./app.ts";
+
+register([formSuite(signupForm, { app })]);
+```
+
+`formSuite` makes the tests from your description, and `register` gives them to Vitest. You will not
+need to change this file when the form gets a new rule: only the description.
+
+</Step>
+<Step title="Run it">
+
+With the emulator and Appium running:
+
+```bash
+npx vitest run --reporter=verbose
+```
+
+Watch the phone: the app opens, the form fills itself, and it starts over for the next test.
+
+<TestOutput>{`✓ mobile/signup.test.ts > signup form > submits a valid form
+✓ mobile/signup.test.ts > signup form > rejects missing email
+✓ mobile/signup.test.ts > signup form > rejects email of "not-an-email"
+✓ mobile/signup.test.ts > signup form > rejects missing password
+✓ mobile/signup.test.ts > signup form > rejects password of 7 characters
+✓ mobile/signup.test.ts > signup form > rejects unchecked terms
+
+Tests  6 passed (6)`}</TestOutput>
+
+<Check>
+  Six tests pass, in about a minute. The first sends a correct form. Each of the others breaks **one**
+  rule, and passes only if the app shows an error on **that** field.
+</Check>
+
+</Step>
+</Steps>
+
+## If a test fails
+
+It is usually one of three things:
+
+- **The app has a bug.** For example, it accepted a password of 7 characters. That is what the tests are for.
+- **The app wants more of a password.** The first test fails, and the message says that `password` shows an error. The password
+  filled in has no digit and no sign. Give it one that fits: [Passwords](/mobile/fields#passwords).
+- **The test could not find something.** The message says what it looked for. Usually an identifier is
+  missing, or the spec has another name for it.
+
+Each failure saves a screenshot in `test-results/appium/`: look at it first. The usual messages,
+and what to do about each, are in [When a test fails](/mobile/troubleshooting).
+
+## Next
+
+You have seen the whole idea: **describe a screen, and get its tests.** The rest is more of the same. Pick what your app needs:
+
+- [Forms](/mobile/forms): rules, fields that come and go, and cases of your own.
+- [Signing in](/mobile/signing-in), and testing what is behind it.
+- [Your first list](/mobile/first-list): screens that show records, with your API.
+- [Identifiers](/mobile/identifiers): the page to send to your developers.
+- [When a test fails](/mobile/troubleshooting): the usual messages, and their fixes.
+
+The finished project is
+[`examples/mobile-first-test`](https://github.com/shammlo/spectarum/tree/main/examples/mobile-first-test).
