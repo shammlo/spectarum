@@ -19,6 +19,8 @@ export const Order = zod.object({
     zod.object({ productId: zod.number(), quantity: zod.number(), unitPrice: zod.number() }),
   ),
   shippingAddress: Address.nullable(),
+  /** By the staff, or by a customer: in the shop's app, or anywhere else. */
+  placedFrom: zod.enum(["staff", "app", "web"]),
 });
 
 export const orders = defineResource({

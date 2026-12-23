@@ -6,4 +6,5 @@ export { orders } from "./orders/orders.resource.ts";
 export { priceList } from "./price-list/price-list.resource.ts";
 export { pricingDetails, pricingProfiles } from "./pricing/pricing.resource.ts";
 export { products } from "./products/products.resource.ts";
+export { savedViews } from "./saved-views/saved-views.resource.ts";
 export { staff } from "./staff/staff.resource.ts";

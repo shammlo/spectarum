@@ -15,13 +15,15 @@ export const Customer = zod.object({
 export const customers = defineResource({
   platform: "admin",
   path: "/customers",
+  versioned: true, // an update from an old ETag is refused
   table: {
     response: Customer,
     permission: "customers.view",
     search: ["name", "email", "city"],
     ordering: ["name", "createdAt"],
     defaultOrdering: "name",
-    pagination: true,
+    // Asked for more than 100 rows, the API still answers 100, and says so.
+    pagination: { maxSize: 100, size: "meta.page_size" },
     // The API also lists what the table can do, at GET /customers/meta: every search field,
     // filter and ordering it names is checked too, even ones not stated here.
     meta: "/meta",
