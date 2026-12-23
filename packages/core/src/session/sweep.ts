@@ -132,8 +132,8 @@ function whyNot(resource: Resource): string | undefined {
 
 /**
  * Every row of a resource's table or list. A paginated one is read page after page until a page
- * comes back empty, the same as the one before (an API that ignores the page parameter), or says
- * it is the last (no next cursor or link): never by a short page, since an API may cap the page
+ * is not there (404), comes back empty, the same as the one before (an API that ignores the page
+ * parameter), or says it is the last (no next cursor or link): never by a short page, since an API may cap the page
  * size below what was asked.
  */
 async function rowsOf(
@@ -156,6 +156,8 @@ async function rowsOf(
   let query: SweepQuery | undefined = paging.first(PAGE_SIZE);
   for (let n = 1; n <= maxPages && query; n++) {
     const response = await read({ query });
+    // Past the last page, many APIs answer 404 (Django REST Framework's "Invalid page"), not [].
+    if (n > 1 && response.status === 404) return { rows };
     if (!response.ok)
       return { rows, problem: `page ${n} of its ${from} answered ${response.status}` };
     const got = asRows(response.body);
