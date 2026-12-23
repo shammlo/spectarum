@@ -9,7 +9,7 @@ import {
   type TestScope,
   type Transport,
 } from "@spectarum/core";
-import { createRunContext, installedData } from "@spectarum/core/internal";
+import { closeOpened, createRunContext, installedData } from "@spectarum/core/internal";
 import { saveLatency } from "@spectarum/core/internal/node";
 import { fileTokenStore, type LoadEnvOptions, loadEnv, nodeTransport } from "@spectarum/core/node";
 import { test as base, type TestAPI } from "vitest";
@@ -66,6 +66,16 @@ export function configure(options: SpectarumOptions): void {
   configured = options;
 }
 
+/** The config, or `undefined` before `configure()`: a file of form suites needs none. */
+export function configuredConfig(): SpectarumOptions["config"] | undefined {
+  return configured?.config;
+}
+
+/** The options `configure()` received, or `undefined` before it. */
+export function configuredOptions(): SpectarumOptions | undefined {
+  return configured;
+}
+
 /** The options `configure()` received. */
 export function options(): SpectarumOptions {
   if (!configured) {
@@ -80,6 +90,10 @@ export function options(): SpectarumOptions {
 export interface SpectarumWorkerFixtures {
   /** One per test file: its run context, shared records and provisioned users. */
   session: Session<RegisteredResources>;
+  /** @internal The file's session, or `undefined` when Spectarum is not configured. */
+  _session: Session<RegisteredResources> | undefined;
+  /** @internal Closes what the file's tests opened and share, such as an app on a device. */
+  _opened: undefined;
 }
 
 /** The test-scoped fixtures `test` adds: the typed client and the helpers that make and clean up records. */
@@ -96,7 +110,7 @@ export interface SpectarumTestFixtures {
   existing: TestScope<RegisteredResources>["existing"];
   /**
    * Acts as another user, as an action's tests do: `as(["products.view"])` for exactly those
-   * permissions, `as("viewer")` for a persona, `as({ email, password })` to sign in.
+   * permissions (add `{ user: "ben" }` for a second one with the same), `as("viewer")` for a persona, `as({ email, password })` to sign in.
    */
   as: TestScope<RegisteredResources>["as"];
   /** Calls an action: `call(publish, { id: product.id }, { expect: 200 })`. */
@@ -115,9 +129,23 @@ export interface SpectarumTestFixtures {
  */
 export const test: TestAPI<SpectarumTestFixtures & SpectarumWorkerFixtures> = base
   .extend<SpectarumWorkerFixtures>({
-    session: [
+    _opened: [
       // biome-ignore lint/correctness/noEmptyPattern: Vitest reads fixture dependencies from the pattern.
       async ({}, use) => {
+        await use(undefined);
+        await closeOpened();
+      },
+      { scope: "file", auto: true },
+    ],
+    _session: [
+      // biome-ignore lint/correctness/noEmptyPattern: Vitest reads fixture dependencies from the pattern.
+      async ({}, use) => {
+        if (!configured) {
+          // Nothing calls the API; what a case reads itself, such as credentials, may be in .env.
+          loadEnv();
+          await use(undefined);
+          return;
+        }
         const { config, resources, transport, validate, latency } = options();
         const run = createRunContext({ workerIndex: workerIndex() });
         const session = createSession(
@@ -138,6 +166,13 @@ export const test: TestAPI<SpectarumTestFixtures & SpectarumWorkerFixtures> = ba
       },
       // Per file: Vitest awaits file teardown before the run ends, but not worker teardown,
       // so a worker session could still be deleting records when the API goes away.
+      { scope: "file" },
+    ],
+    session: [
+      async ({ _session }, use) => {
+        options(); // says how to configure it
+        await use(_session as Session<RegisteredResources>);
+      },
       { scope: "file" },
     ],
   })
@@ -163,7 +198,8 @@ export const test: TestAPI<SpectarumTestFixtures & SpectarumWorkerFixtures> = ba
     existing: async ({ scope }, use) =>
       use((resource, options) => scope.existing(resource, options)),
     as: async ({ scope }, use) =>
-      use(((who: never) => scope.as(who)) as TestScope<RegisteredResources>["as"]),
+      use(((who: never, options: never) =>
+        scope.as(who, options)) as TestScope<RegisteredResources>["as"]),
     call: async ({ scope }, use) => use(scope.call),
   });
 

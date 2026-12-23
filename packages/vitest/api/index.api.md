@@ -58,7 +58,11 @@ export interface SpectarumTestFixtures {
 //
 // @public
 export interface SpectarumWorkerFixtures {
+    // @internal
+    _opened: undefined;
     session: Session<RegisteredResources>;
+    // @internal
+    _session: Session<RegisteredResources> | undefined;
 }
 
 // Warning: (ae-missing-release-tag) "test" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
