@@ -266,6 +266,17 @@ pagination: { next: "links.next", prev: "links.prev", total: "meta.total" },
 - With **`total`**, a "counts its rows in its total" test reads every page of a search for fresh
   records, and compares the rows it found with the total.
 
+**The page size limit.** An API that gives as many rows as it is asked for can be brought down with
+`?page_size=1000000`. Say the most it gives, and "holds a page to 100 rows" asks for 101:
+
+```ts
+pagination: { maxSize: 100, size: "meta.page_size" },
+```
+
+The API must refuse, or answer with 100 at most. `size` is where the response says how long its
+pages are. Without it, a table of 40 rows can't show whether the API holds a page to 100, so the test
+fails and asks for `size`, unless the table has more rows than one page.
+
 `sweep` and `existing()` walk pages the same way, so an API that pages by cursor is read to the end.
 
 ### When the API names things differently
@@ -339,8 +350,10 @@ crudSuite(products, { table: { query: (record) => ({ search: record.name }) } })
 
 ## More
 
-- **Permissions**: `permissions: true` and `unauthenticated: true` in a suite. See
-  [Permissions](/guides/permissions).
+- **Permissions**: `permissions: true`, `ownership: true`, `protectedFields: true` and
+  `unauthenticated: true` in a suite. See [Permissions](/guides/permissions).
+- **The same checks in every suite**: turn them on once,
+  [in the config](/guides/configuration#checks-for-every-suite).
 - **Actions and flows**: `actions: [publish]` and `flows: { … }`. See [Actions](/guides/actions).
 - **Your own tests in a suite**, CORS, idempotency keys, soft deletes, response headers and strict
   schemas: see [Everything else in a suite](/guides/test-plans#everything-else-in-a-suite).

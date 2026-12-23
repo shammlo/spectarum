@@ -103,7 +103,7 @@ A case that never calls the API runs without a session, so form suites need no S
 
 ### The browser a suite runs in
 
-`browser: { viewport, locale, timezone, colorScheme, mobile }` on a suite sets it for every case
+`browser: { viewport, locale, timezone, colorScheme, mobile, userAgent }` on a suite sets it for every case
 below. Playwright applies it; other runners ignore it. A bad value is an error that names it
 (`browser.timezone: must be an IANA time zone`). `browserMatrix(["mobile", "rtl"])` reads those
 presets from `BROWSER_PRESETS`.
@@ -156,6 +156,36 @@ A response that breaks one throws a `ResponseHeaderError` listing each problem, 
 the same Idempotency-Key": the same request twice makes one record.
 `idempotency: { header: "x-request-id", conflict: 422 }` names the header, and checks that the same
 key with another body is refused.
+
+### Two people editing at once
+
+Ada and Ben open the same record. Ada saves. Ben, who still sees the old record, saves too, and
+Ada's change is gone without a word. An API prevents this by giving each record a **version**, and
+refusing a change made from an old one. Say that yours does, on the resource:
+
+```ts
+defineResource({
+  path: "/categories",
+  versioned: true, // the ETag header, sent back in If-Match; an old one answers 412
+  // …
+});
+```
+
+Update and patch then each get "refuses a change to an old version". It reads a record, saves a
+change, and sends a second change with the version it first read. The API must refuse the second,
+and the first must still be there.
+
+When the version is a field of the record, name it:
+
+```ts
+versioned: { field: "version" }, // sent in the body; an old one answers 409 or 412
+```
+
+Every body generated for update and patch then holds the record's current version, so no other test
+is refused for being out of date. If your API answers another status, give it: `versioned: { refused: 409 }`.
+
+An API that refuses a change with no `If-Match` at all isn't supported yet: the other update tests
+don't send one.
 
 ### Soft deletes
 

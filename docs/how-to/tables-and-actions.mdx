@@ -180,6 +180,16 @@ defineResource({
 
 `strict: true` on the [<Tooltip headline="Resource" tip="One kind of record your API manages at one address, such as products at /products, described once with defineResource.">resource</Tooltip>](/glossary#resource) catches a leaked password hash or internal id.
 
+### How do I check that two people can't overwrite each other's changes?
+
+```ts
+defineResource({ versioned: true }); // ETag and If-Match
+defineResource({ versioned: { field: "version" } }); // a field in the body
+```
+
+Update and patch are then sent from an old version too, and must be refused. See
+[Two people editing at once](/guides/test-plans#two-people-editing-at-once).
+
 ### How do I test CORS, idempotency keys or soft deletes?
 
 ```ts

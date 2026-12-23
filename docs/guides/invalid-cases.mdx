@@ -79,6 +79,41 @@ A few details:
 their own `body`. One that sends what create accepts (`update: true`) gets none, since create
 already tests those rules; `negative: true` turns them on anyway. Actions with a `body` get them too.
 
+## Values at the limit
+
+"Rejects name of 151 characters" passes on an API that refuses 150 as well, or that takes 150 and
+stores only the first 100. `boundaries` checks the other side of each limit:
+
+```ts
+crudSuite(products, { boundaries: true });
+```
+
+```
+products › boundaries › create accepts name of 1 character
+products › boundaries › create accepts name of 150 characters
+products › boundaries › create accepts price of 0
+```
+
+Each sends a valid request with one field exactly at its limit. The API must accept it, and the record,
+read again, must hold the whole value.
+
+| A rule in the schema        | The value sent                                                             |
+| --------------------------- | -------------------------------------------------------------------------- |
+| `minLength` / `maxLength`   | text of exactly that length                                                |
+| `minimum` / `maximum`       | the number itself; for exclusive bounds, one step inside                   |
+| `multipleOf` with a range   | the first and the last multiple in it                                      |
+| `{ password: … }`           | a password of the shortest and the longest length, with the characters it needs |
+
+It is off unless you ask for it. A field is left out where a value of ours may not be valid: one with
+a format, a pattern or fixed choices, one `dependsOn` fills, and a unique field whose limit is too
+short to keep the value different in every test.
+
+`{ operations: ["create"] }` picks the writes, and `fields` and `except` the fields. Leave one out when
+its limit depends on another field, such as a discount that may not be above the price. As with
+invalid cases, update and patch are tried when they have their own `body`.
+
+Web forms have the same option: see [Cases](/web/forms#cases).
+
 ## Writing your own
 
 A schema can't know everything: that an empty body must be refused, that a product can't be moved
