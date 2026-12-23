@@ -1,6 +1,6 @@
 {
   "name": "spectarum",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "Spectarum's command line: start a project, import an OpenAPI document, list the tests your suites hold, check a project's setup, and remove what stopped runs left.",
   "license": "MIT",
   "author": "zoth",

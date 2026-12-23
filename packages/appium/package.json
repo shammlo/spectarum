@@ -1,6 +1,6 @@
 {
   "name": "@spectarum/appium",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Run Spectarum form specs against Android and iOS apps through Appium and WebdriverIO.",
   "license": "MIT",
   "author": "zoth",

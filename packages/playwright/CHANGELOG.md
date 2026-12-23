@@ -1,5 +1,46 @@
 # @spectarum/playwright
 
+## 0.3.0
+
+### Minor Changes
+
+- `boundaries: true` on `crudSuite` and `formSuite` checks that a value exactly at each limit is accepted:
+  a name of 100 characters, a price of 0. The API must also store it whole, and a form's input must be
+  long enough to type it. See
+  [Values at the limit](https://spectarum.shamlo.dev/guides/invalid-cases#values-at-the-limit).
+- A persona may belong to a platform other than `access.platform`: `{ platform: "customer", auth: … }`. A shop
+  can then test that one customer can't reach another's orders, beside its staff's permissions. A
+  suite that names a persona, or users with chosen permissions, of another platform than its
+  resource's is now an error: its requests went out with the default credentials. See
+  [Accounts of another platform](https://spectarum.shamlo.dev/guides/permissions#accounts-of-another-platform).
+  
+  A resource's `cleanup` gets `platform(name)`, another platform's client, for records only another API
+  may delete; `call` with an action of another platform now goes to that platform.
+  
+  `browser: { userAgent }` on a suite, or in a `matrix`, sets what the browser says it is. For API requests, a
+  platform's `headers` already did: see
+  [Which app is calling](https://spectarum.shamlo.dev/guides/configuration#which-app-is-calling-user-agent).
+- `suites` in the config turns checks on for every suite at once, for the API and the web apart:
+  `suites: { api: { unauthenticated: true, permissions: true }, web: { a11y: true } }`. A suite's own
+  setting wins, `false` included. A suite that cannot be checked, such as one whose resource states no
+  `permission`, is an error before its tests start. The keyboard check now reaches fields that come after
+  many others, such as a hundred checkboxes. See
+  [Checks for every suite](https://spectarum.shamlo.dev/guides/configuration#checks-for-every-suite).
+
+### Patch Changes
+
+- `crudSuite(…, { ownership: true })` checks a user cannot reach another user's record. One user makes
+  it; another with the same permissions must be refused each operation and action on it, and not find
+  it in the lists. `as([...], { user: "ben" })` gives a second user with the same permissions. See
+  [Records that belong to one user](https://spectarum.shamlo.dev/guides/permissions#records-that-belong-to-one-user).
+- A resource whose `path` ends in a slash (`/orders/`) has one on every address: `/orders/7/`, as Django
+  expects. Before, such a path gave `/orders//7`. See
+  [Resources](https://spectarum.shamlo.dev/guides/resources).
+- Updated dependencies
+  - @spectarum/core@0.2.0
+  - @spectarum/ui@0.3.0
+  - @spectarum/data@0.1.1
+
 ## 0.2.0
 
 ### Minor Changes

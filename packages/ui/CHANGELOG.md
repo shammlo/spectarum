@@ -1,5 +1,20 @@
 # @spectarum/ui
 
+## 0.3.0
+
+### Minor Changes
+
+- `boundaries: true` on `crudSuite` and `formSuite` checks that a value exactly at each limit is accepted:
+  a name of 100 characters, a price of 0. The API must also store it whole, and a form's input must be
+  long enough to type it. See
+  [Values at the limit](https://spectarum.shamlo.dev/guides/invalid-cases#values-at-the-limit).
+
+### Patch Changes
+
+- Updated dependencies
+  - @spectarum/core@0.2.0
+  - @spectarum/data@0.1.1
+
 ## 0.2.0
 
 ### Minor Changes

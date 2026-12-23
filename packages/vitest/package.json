@@ -1,6 +1,6 @@
 {
   "name": "@spectarum/vitest",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Run Spectarum suites on Vitest: generated tests and fixtures for hand-written ones.",
   "license": "MIT",
   "author": "zoth",

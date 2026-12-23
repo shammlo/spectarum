@@ -1,6 +1,6 @@
 {
   "name": "@spectarum/data",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Valid, seeded test data from your schemas, for Spectarum resources.",
   "license": "MIT",
   "author": "zoth",
