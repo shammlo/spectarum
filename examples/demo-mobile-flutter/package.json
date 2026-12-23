@@ -1,0 +1,25 @@
+{
+  "name": "@spectarum-examples/demo-mobile-flutter",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A Flutter app with the signup form, tested through Appium with the same specs as the React Native demo.",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test:mobile": "tsx with-demo-api.ts vitest run"
+  },
+  "devDependencies": {
+    "@hono/node-server": "2.1.11",
+    "@spectarum-examples/demo-api": "workspace:*",
+    "@spectarum-examples/demo-mobile-rn": "workspace:*",
+    "@spectarum/appium": "workspace:*",
+    "@spectarum/core": "workspace:*",
+    "@spectarum/data": "workspace:*",
+    "@spectarum/ui": "workspace:*",
+    "@spectarum/vitest": "workspace:*",
+    "tsx": "4.23.15",
+    "vitest": "5.1.2",
+    "webdriverio": "10.2.0",
+    "zod": "4.6.7"
+  }
+}
