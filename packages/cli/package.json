@@ -1,0 +1,51 @@
+{
+  "name": "spectarum",
+  "version": "0.0.1",
+  "description": "Spectarum's command line: start a project, import an OpenAPI document, list the tests your suites hold, check a project's setup, and remove what stopped runs left.",
+  "license": "MIT",
+  "author": "zoth",
+  "type": "module",
+  "sideEffects": false,
+  "bin": {
+    "spectarum": "./dist/bin.js"
+  },
+  "exports": {
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shammlo/spectarum.git",
+    "directory": "packages/cli"
+  },
+  "homepage": "https://spectarum.shamlo.dev",
+  "bugs": "https://github.com/shammlo/spectarum/issues",
+  "keywords": [
+    "testing",
+    "api-testing",
+    "cli",
+    "playwright",
+    "vitest"
+  ],
+  "dependencies": {
+    "jiti": "2.7.0",
+    "yaml": "2.9.1"
+  },
+  "devDependencies": {
+    "@hono/node-server": "2.1.11",
+    "@spectarum-examples/demo-api": "workspace:*",
+    "@spectarum/core": "workspace:*",
+    "@spectarum/data": "workspace:*"
+  }
+}
