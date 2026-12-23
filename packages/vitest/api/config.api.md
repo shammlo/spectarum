@@ -5,14 +5,19 @@
 ```ts
 
 // Warning: (ae-missing-release-tag) "spectarum" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+// Warning: (ae-missing-release-tag) "spectarum" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
 export function spectarum(setupFile: string, options?: SpectarumConfigOptions): SpectarumVitestConfig;
+
+// @public (undocumented)
+export function spectarum(options?: SpectarumConfigOptions): SpectarumVitestConfig;
 
 // Warning: (ae-missing-release-tag) "SpectarumConfigOptions" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
 export interface SpectarumConfigOptions {
+    readonly mobile?: boolean;
     readonly tags?: readonly string[];
 }
 
@@ -20,12 +25,19 @@ export interface SpectarumConfigOptions {
 //
 // @public
 export interface SpectarumVitestConfig {
+    readonly fileParallelism?: false;
+    readonly hookTimeout?: number;
     readonly setupFiles: string[];
     readonly strictTags: false;
     readonly tags: {
         name: string;
     }[];
+    readonly testTimeout?: number;
 }
+
+// Warnings were encountered during analysis:
+//
+// src/config.ts:58:1 - (ae-undocumented) Missing documentation for "spectarum".
 
 // (No @packageDocumentation comment for this package)
 
