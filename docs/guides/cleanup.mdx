@@ -71,6 +71,14 @@ defineResource({
 });
 ```
 
+When another platform removes them, use its client: customers place orders, and only the staff can
+delete one.
+
+```ts
+// myOrders is on the customer platform
+defineResource({ cleanup: ({ id, platform }) => platform("admin").delete(`/orders/${id}`) });
+```
+
 Return the response to have its status judged like a delete's. `call` returns the response whatever
 its status, so a step that doesn't apply (refunding an order that was never paid) doesn't stop the
 cleanup.
@@ -113,7 +121,8 @@ Every value Spectarum makes carries a marker (`sp-…`), so those records can be
 reads each resource's table (else its list), a page at a time, takes every record holding such a
 value, and removes it the way its resource does: by `delete`, or its own `cleanup`.
 
-Try it with `dryRun: true` first, which only lists what it would remove:
+From a terminal or a CI job, [`npx spectarum sweep`](/guides/command-line#remove-what-stopped-runs-left)
+does this. From code, try it with `dryRun: true` first, which only lists what it would remove:
 
 ```ts
 import { resolveConfig, sweep } from "@spectarum/core";
@@ -142,8 +151,8 @@ What it reports:
   `cleanup: false`, or a path with parameters.
 - **`unread`**: pages that failed, or where `maxPages` stopped it. `report.ok` is then `false`.
 
-Pages are read until one comes back empty or the same as the last, so an API that caps the page
-size is still read to the end.
+Pages are read until one comes back empty, answers 404 or is the same as the last, so an API that
+caps the page size is still read to the end.
 
 ## Two more tools
 

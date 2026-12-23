@@ -136,8 +136,9 @@ Starting the app, keeping screenshots and visual baselines are in
 ## Leftovers after a crash
 
 A cancelled job can stop before its cleanup. A scheduled job can remove what earlier runs left,
-with [`sweep`](/guides/cleanup#sweeping-what-earlier-runs-left): run it once with `dryRun: true`
-to see what it would remove, and keep `olderThan` so it never touches a run still in progress.
+with [`npx spectarum sweep --delete`](/guides/command-line#remove-what-stopped-runs-left). Run it
+once without `--delete` to see what it would remove. It leaves runs from the last hour alone, so it
+never touches one still in progress; raise `--older-than` if yours take longer.
 
 ## Safety
 
