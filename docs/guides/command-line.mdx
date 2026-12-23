@@ -1,0 +1,389 @@
+---
+title: "Command line"
+icon: "terminal"
+description: "Start a project, import an OpenAPI document and see what of it is tested, list the tests your suites hold, check the setup, and remove what stopped runs left behind."
+---
+
+import { TestOutput } from "/snippets/test-output.jsx";
+
+The `spectarum` package adds seven commands. Tests still run with Playwright or Vitest, as before.
+
+| Command            | What it answers                                             |
+| ------------------ | ----------------------------------------------------------- |
+| `spectarum init`   | How do I start?                                             |
+| `spectarum import` | Can my API's OpenAPI document write the resources?          |
+| `spectarum coverage` | Which of my API's requests does no suite test?            |
+| `spectarum compare` | Does my API answer what its document says?                |
+| `spectarum list`   | Which tests do my suites make, and which are skipped?       |
+| `spectarum doctor` | Is this project set up right, and does the API let me in?   |
+| `spectarum sweep`  | What did stopped runs leave behind on the API?              |
+
+`init` and `import` write files in your project, never over your own: only `import --update` changes
+files, those `import` wrote. The others only read, except
+`sweep --delete`.
+
+<CodeGroup>
+```bash pnpm
+pnpm add -D spectarum
+```
+```bash npm
+npm install --save-dev spectarum
+```
+```bash yarn
+yarn add --dev spectarum
+```
+```bash bun
+bun add --dev spectarum
+```
+</CodeGroup>
+
+Run them in your test project's folder with `npx`, `pnpm exec`, `yarn` or `bunx`. They read your
+TypeScript files as they are, with nothing to build first.
+
+## Start a project
+
+```bash
+npx spectarum init
+```
+
+Run it in an empty folder, or in a project you have. It asks for the runner, your API's address, how
+you sign in and a first resource, then writes the files of [Getting started](/getting-started) and
+installs the packages with the package manager you use. Three steps are left to you:
+
+1. Fill in the test account in `.env`. `init` never asks for a password, and keeps `.env` out of git.
+2. Change the first resource's fields, which are only an example, to your API's.
+3. Run `npx spectarum doctor`, then the tests.
+
+A file you already have is left as it is. When that is your runner's config, `init` says what to add
+to it. In a project that has a `spectarum.config.ts`, it changes nothing.
+
+To answer without questions, in a script or a template, give options and `--yes`:
+
+```bash
+npx spectarum init --yes --runner vitest --url https://staging.example.com \
+  --prefix /api/v1 --auth bearer --resource /products --unwrap data
+```
+
+| Option                | What it says                                                    | Without it, with `--yes` |
+| --------------------- | --------------------------------------------------------------- | ------------------------ |
+| `--runner <name>`     | `playwright` or `vitest`                                        | the one installed, else `playwright` |
+| `--url <address>`     | Your API's address. One with a path sets the prefix too         | left empty in `.env`     |
+| `--prefix <path>`     | What every path starts with, such as `/api/v1`                  | none                     |
+| `--auth <kind>`       | `login`, `bearer`, `api-key`, `basic` or `none`                 | `login`                  |
+| `--login-path <path>` | For `login`: where to sign in                                   | `/auth/login`            |
+| `--resource <path>`   | The first resource to test                                      | `/categories`            |
+| `--unwrap <key>`      | Where a record is in a response, such as `data` for `{ data: … }` | none                   |
+| `--no-install`        | Write the files only                                            | the packages are installed |
+
+Other ways to sign in, such as OAuth or one-time codes, are set in the config afterwards: see
+[Sign-in and permissions](/how-to/sign-in-and-permissions).
+
+## Import an OpenAPI document
+
+If your API has an OpenAPI 3 document (many frameworks make one), it already says most of what a
+[<Tooltip headline="Resource" tip="One kind of record your API manages at one address, such as products at /products, described once with defineResource.">resource</Tooltip>](/glossary#resource) does. `import` writes the resources from it, with a suite for each:
+
+```bash
+npx spectarum import openapi.yaml
+npx spectarum import https://staging.example.com/openapi.json
+```
+
+```text
+Spectarum Store: 4 resources
+
++ categories /categories, resources/categories.ts
+    table, retrieve, create, update, delete
++ products /products, resources/products.ts
+    table, retrieve, create, update, patch, delete, publish
++ orders /orders, resources/orders.ts
+    table, retrieve, create, delete
+    ! create needs a real product_id in items: make one in `dependsOn: async ({ create }) => ({ items: … })`
++ orderNotes /orders/{id}/notes, resources/order-notes.ts
+    table, retrieve, create, delete
+
+Not imported: 2 requests
+  POST /products/export: not an operation on a record; write a test, or a defineAction by hand
+  GET /auth/me: only reads; write a test with api.platform(…).get(…)
+```
+
+For each collection it finds, it writes:
+
+- **The schemas**, as Zod: what a record looks like, and what create, update and patch accept. The
+  [invalid cases](/guides/invalid-cases) come from their rules.
+- **The operations** the document has, with pagination, and the filters whose values it lists.
+- **What its records need.** A `category_id` field becomes `dependsOn: { category_id: categories }`
+  when there is such a resource, and `/orders/{id}/notes` needs an order.
+- **Actions**: `POST /products/{id}/publish` becomes `publish`, in `products.actions.ts`.
+
+It needs a config: run [`init`](#start-a-project) first, or write one. Paths and field names follow the
+platform's `prefix`, `response.unwrap` and `response.keys`; when the document shows that one is
+missing, `import` says so.
+
+### What a document can't say
+
+Read the files over before you trust them. The document doesn't say:
+
+- **What must be unique.** Add the hint where the API refuses a duplicate:
+  `zod.string({ unique: true })`. Imported names are different in every test either way.
+- **Which permission an operation needs**, and whose records are private. See
+  [Permissions](/guides/permissions).
+- **What an action does.** Its invalid requests are tested. Add [`tests`](/guides/actions) that prove
+  it worked.
+
+A test that fails on the first run often means the document and the API disagree: a longer name than
+the API takes, a field it doesn't return. That is worth knowing too.
+
+| Option              | What it does                                                               |
+| ------------------- | -------------------------------------------------------------------------- |
+| `--resource <name>` | Only this resource, by its name or path. Repeat it for several             |
+| `--platform <name>` | The platform it is for, when the config has more than one                  |
+| `--update`          | Bring the files it wrote before up to date with the document               |
+| `--dry-run`         | Say what would be written, and write nothing                               |
+| `--config <file>`   | The config, when it is not `spectarum.config.ts`                           |
+
+Run it again when the API grows: a resource you have is skipped, whatever its name, and new ones
+are added beside it. Swagger 2 documents need converting first (`npx swagger2openapi`), and
+references to other files are not followed.
+
+### When the document changes
+
+```bash
+npx spectarum import openapi.yaml --update --dry-run   # see what would change
+npx spectarum import openapi.yaml --update
+```
+
+```text
+Spectarum Store: 4 resources, 0 new
+
+~ orders /orders
+    resources/orders.ts: updated, with your changes kept
+      -     quantity: zod.int().min(1),
+      +     quantity: zod.int().min(2),
+Up to date: categories, products, orderNotes
+```
+
+`--update` brings the document's changes into the files `import` wrote, and **keeps what you changed
+in them**: the permissions, the `unique` hints, the `tests` of an action. It also adds new resources.
+
+- **When you and the document changed the same line**, both are left in the file between `<<<<<<<` and
+  `>>>>>>>`, as git does, and the command exits with 1. Keep the one that is right.
+- **Commit `spectarum.import.json`.** `import` writes it beside your config: what it wrote last, which
+  tells your changes from the document's. Without it, `--update` leaves every file as it is.
+- **What it leaves alone**: resources you wrote yourself, files you deleted, and resources the document
+  no longer has, which it names.
+- It needs `git` installed. Look the result over with `git diff` before you commit it.
+
+## See what is not tested yet
+
+```bash
+npx spectarum coverage openapi.yaml
+```
+
+```text
+Only what it must refuse is tested: 1
+  ! POST   /products/{id}/publish
+
+Not tested: 3
+  ✗ POST   /products/export
+  ✗ PATCH  /orders/{id}  a resource has it, no suite tests it
+  ✗ GET    /auth/me
+
+Spectarum Store: 18 of 22 requests tested (81%), 1 deprecated left out
+```
+
+It compares the API's OpenAPI 3 document with what your suites test, and sends nothing. A request
+counts as **tested** when a case shows that it works. One where only the requests it must refuse are
+sent, such as an action without [`tests`](/guides/actions), is listed apart. Requests your suites
+send and the document doesn't have are listed too: one of the two is out of date.
+
+It counts requests, not how well each is tested: `npx spectarum list` shows the cases.
+
+<Note>
+  Like `list`, it reads the suites your files export. It can't see tests written by hand with
+  `test(…)`: name what they cover with `--ignore`.
+</Note>
+
+| Option               | What it does                                                               |
+| -------------------- | -------------------------------------------------------------------------- |
+| `--all`              | List the tested requests too                                               |
+| `--min <percent>`    | Exit with 1 when fewer are tested, so [CI](/guides/ci) notices a new endpoint without tests |
+| `--ignore <request>` | Leave it out: `"GET /health"`, or `"/auth/*"` for every method. Repeat it for several |
+| `--platform <name>`  | The platform it is for, when the config has more than one                  |
+| `--config`, `--resources`, `--json` | As for `doctor`                                             |
+
+## Compare the API with its document
+
+```bash
+npx spectarum compare openapi.yaml
+```
+
+```text
+✓ GET /categories
+✗ GET /products/{id}
+    ✗ data.price is a number in quotes; the document says a number
+    ✗ data.sku is missing; the document requires it
+    ! not in the document: data.reorder_level, data.tags
+✗ GET /orders
+    ✗ answers 404; the document has 200
+- GET /orders/{id}/notes/{note_id}  not compared: needs a value for {note_id}: /orders/1/notes has no records
+
+Spectarum Store: 2 of 3 requests compared differ, 2 fields not in the document
+1 could not be sent, 13 writes never sent, 1 deprecated left out
+```
+
+It asks the running API and compares each answer with the document: its status, its fields and their
+types, enums, dates and ids. Every row of a list is read, and a difference is told once. It exits
+with 1 when an answer differs, so [CI](/guides/ci) can keep the document true.
+
+- **It only reads.** It signs in as your config says and sends the document's `GET` requests. What a
+  `POST`, `PUT`, `PATCH` or `DELETE` answers is not compared: your suites test those.
+- **A path's `{id}`** comes from the first record of the list above it: `/orders/{id}` reads the first
+  order of `/orders`. With no list or no records, the parameter's `example` is used, and without one the
+  request is reported as not compared.
+- **A field the document doesn't mention** is allowed by OpenAPI, so it is listed and doesn't fail,
+  unless the schema says `additionalProperties: false`. `--strict` fails for those too.
+- **Values are never printed**, except one that is not in an enum: an answer may hold private data.
+
+| Option               | What it does                                                               |
+| -------------------- | -------------------------------------------------------------------------- |
+| `--strict`           | Fail for fields the document doesn't mention too                           |
+| `--ignore <request>` | Leave it out: `"GET /health"`, or `"/auth/*"` for every method. Repeat it for several |
+| `--platform <name>`  | The platform it is for, when the config has more than one                  |
+| `--config`, `--json` | As for `doctor`                                                            |
+
+## List the tests
+
+```bash
+npx spectarum list
+```
+
+```text
+suites/categories.suite.ts 11 tests
+  categories
+    create
+      creates a record  @happy
+      rejects missing name  @validation
+      rejects blank name  @validation
+      rejects name of 101 characters  @validation
+      rejects duplicate name  @validation
+    retrieve
+      returns the record  @happy
+      answers 404 for a missing record  @validation
+    …
+
+11 tests in 1 file
+7 validation, 4 happy
+```
+
+It sends nothing, so it needs no running API and no credentials. Use it to see what a resource's
+new operation or a schema's new rule adds, or what a pull request changes.
+
+It reads every file ending in `.suite.ts` (or `.mts`, `.js`, `.mjs`) under the project. Name files
+or folders to read only those: `npx spectarum list suites/orders`. A named file is read whatever
+it is called.
+
+| Option         | What it does                                                               |
+| -------------- | -------------------------------------------------------------------------- |
+| `--tag <tag>`  | Only tests with this tag, such as `happy`. Repeat it for several           |
+| `--grep <text>` | Only tests whose full title matches this pattern, in any case             |
+| `--summary`    | How many tests of each tag in each file, not each test                     |
+| `--config <file>` | The config, whose [`suites`](/guides/configuration#checks-for-every-suite) turn checks on, when it is not `spectarum.config.ts` |
+| `--json`       | The same as JSON, with each test's id, file, titles, tags and skip reason  |
+
+<Note>
+  It lists the suites your files **export**. Tests written by hand with `test(…)`, and suites made
+  inside a test file, are not in it: `npx playwright test --list` and `npx vitest list` show those.
+</Note>
+
+## Check the setup
+
+```bash
+npx spectarum doctor
+```
+
+<TestOutput>{`✓ Node.js: 22.23.5
+✓ Packages: @spectarum/core 0.1.0, @spectarum/data 0.1.0, @spectarum/playwright 0.2.0
+✓ Environment: read .env
+✓ Config: spectarum.config.ts: api (https://staging.example.com)
+✓ Resources: resources/index.ts: categories, products
+✓ API api: https://staging.example.com answers
+✓ Sign-in api: login: signed in
+✓ Resource categories: GET /api/v1/categories answers 200
+✗ Resource products: GET /api/v1/products answers 403: the account may not read them
+
+1 of 9 checks failed.`}</TestOutput>
+
+It checks, in this order:
+
+1. **Node.js and the packages**: the versions, that a runner is installed, and that each package has
+   what it needs beside it.
+2. **The config and its variables.** Every missing variable is listed at once, by name.
+3. **The resources**, and that each one's platform is in the config. When the config
+   [tests permissions in every suite](/guides/configuration#checks-for-every-suite), it warns of each
+   operation that states none.
+4. **Each API**: that it answers, and that signing in works.
+5. **Each resource with a `list` or a `table`**: that the first page can be read with the
+   account's permissions. A 404 here usually means a wrong path or prefix.
+
+It exits with 1 when something must be fixed, so it can be the first step of a
+[CI](/guides/ci) job: one clear line instead of every test failing for the same reason.
+
+It changes nothing on the API: apart from signing in, every request is a `GET`. Passwords, tokens
+and keys are never printed.
+
+| Option               | What it does                                                            |
+| -------------------- | ----------------------------------------------------------------------- |
+| `--offline`          | Check only this machine; send nothing                                   |
+| `--config <file>`    | The config, when it is not `spectarum.config.ts`                        |
+| `--resources <file>` | The file that exports your resources, when it is not `resources/index.ts` or `resources.ts` |
+| `--json`             | The checks as JSON                                                      |
+
+## Remove what stopped runs left
+
+A run stopped before its cleanup (a crash, Ctrl-C, a cancelled CI job) leaves its records on the
+API. `sweep` lists them:
+
+```bash
+npx spectarum sweep
+```
+
+```text
+api (https://staging.example.com): records left by test runs started over 1h ago
+
+  categories 41  sp-tphsnia095ff-w0-4-category
+  products 118  sp-tphsnia095ff-w1-2-lamp
+
+2 records found. Nothing was deleted: add --delete.
+```
+
+When the list is right, `npx spectarum sweep --delete` deletes them, each the way its resource is
+[cleaned up](/guides/cleanup). It exits with 1 when a record could not be deleted or a list could
+not be read to the end.
+
+<Warning>
+  Read the address on the first line and the list before you add `--delete`. A record is found by a
+  value Spectarum made (`sp-…`), in the record or in an object inside it: a real order that holds a
+  test product is listed too.
+</Warning>
+
+| Option                | What it does                                                               |
+| --------------------- | -------------------------------------------------------------------------- |
+| `--delete`            | Delete the records, instead of only listing them                           |
+| `--older-than <time>` | Only runs that started longer ago than this: `30m`, `2h`, `1d`. The default, `1h`, leaves a run still going alone; `0` takes every run |
+| `--run <id>`          | Only this run's records, however recent                                    |
+| `--resource <name>`   | Only this resource, by the name you export it under. Repeat it for several |
+| `--config`, `--resources`, `--json` | As for `doctor`                                              |
+
+A run whose id you set yourself with `SPECTARUM_RUN_ID` carries no time: find its records with
+`--run`, or with `--older-than 0`. To leave some rows out, call [`sweep` from
+code](/guides/cleanup#sweeping-what-earlier-runs-left) with `skip`.
+
+## For every command
+
+| Option           | What it does                                                                |
+| ---------------- | --------------------------------------------------------------------------- |
+| `--cwd <folder>` | The project's folder, when you run the command from another one             |
+| `--env <name>`   | Read `.env.<name>` too, as setting `SPECTARUM_ENV` does (not for `init`)    |
+
+The exit code is 0 when all is well, 1 when a check failed, a file could not be read or no test
+matched, and 2 when the command itself was written wrong.
