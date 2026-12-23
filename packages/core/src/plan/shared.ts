@@ -1,5 +1,6 @@
 import { leniencyOf } from "../assert/assert.js";
 import type { CompareOptions } from "../assert/compare.js";
+import { HttpStatusError } from "../http/errors.js";
 import type { HttpResponse } from "../http/response.js";
 import type { CallOptions, RecordId } from "../resources/client.js";
 import { type PathParamValue, pathParamNames } from "../resources/path.js";
@@ -13,6 +14,7 @@ import {
   type Operation,
   type Resource,
 } from "../resources/resource.js";
+import type { Actor } from "../session/session.js";
 import type { InvalidExpectation } from "./invalid.js";
 import type { CaseContext, NodeOptions, PlanNode } from "./plan.js";
 
@@ -61,7 +63,8 @@ export function nodeOptions({ tags, only, skip, serial, browser }: NodeOptions):
  * What a generated case proves, as a tag every runner can filter on:
  * - `happy`: an operation or action works (create, read back, update, delete, an action's tests,
  *   "includes the record"). About one test per operation: a smoke run is `--grep @happy`.
- * - `validation`: a request the API must reject (invalid bodies, bad list queries).
+ * - `validation`: the API's rules: a request it must reject (invalid bodies, bad list queries), or
+ *   one at a rule's limit that it must accept.
  * - `list`: search, filters, ordering and pages.
  * - `access`: unauthenticated, permission and persona tests.
  */
@@ -300,6 +303,34 @@ export function dependsOnContext(context: CaseContext, owner: Resource): Depends
   };
 }
 
+/**
+ * A body for a change, with the record's version in it when the API reads that from the body: a
+ * request that is wrong, or sent by someone else, must not be refused for being out of date.
+ */
+export function withVersion(
+  resource: Resource,
+  record: AnyRecord | undefined,
+  body: AnyRecord,
+): AnyRecord {
+  const { versioned } = resource;
+  const field = typeof versioned === "object" ? versioned.field : undefined;
+  const version = field === undefined ? undefined : fieldOf(record, field);
+  return field === undefined || version === undefined ? body : { ...body, [field]: version };
+}
+
+/**
+ * The response, whatever its status. With `expect`, a wrong status comes before the check of the
+ * body against its schema: that another user got the record matters more than its shape.
+ */
+export async function answered<T>(send: () => Promise<HttpResponse<T>>): Promise<HttpResponse<T>> {
+  try {
+    return await send();
+  } catch (error) {
+    if (error instanceof HttpStatusError) return error.response as HttpResponse<T>;
+    throw error;
+  }
+}
+
 function hasParams(resource: Resource, record: AnyRecord): boolean {
   return pathParamNames(resource.path).every(
     (name) => typeof record[name] === "string" || typeof record[name] === "number",
@@ -434,4 +465,17 @@ export function sentFields(
 
 function messageOf(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
+}
+
+/**
+ * Checks that a user signs in to the resource's platform: on another, its requests would go out
+ * with the default credentials, and say nothing about it.
+ */
+export function actsOn(who: Actor, resource: Resource, where: string): Actor {
+  if (who.platform === resource.platform) return who;
+  throw new TypeError(
+    who.persona
+      ? `${where}: "${who.persona}" signs in to ${who.platform}, and ${nameOf(resource)} is on ${resource.platform}. Give a persona of ${resource.platform}: \`personas: { ${who.persona}: { platform: "${resource.platform}", auth: … } }\` in \`access\`.`
+      : `${where}: users with chosen permissions are made on ${who.platform}, and ${nameOf(resource)} is on ${resource.platform}. Name personas of ${resource.platform} instead: \`access.personas\`, each { platform: "${resource.platform}", auth: … }.`,
+  );
 }
