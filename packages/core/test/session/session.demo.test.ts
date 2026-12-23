@@ -107,6 +107,35 @@ describe("Session", () => {
     expect(counts().products).toBe(before.products + 1);
   });
 
+  it("lets a record's cleanup call another platform, by its client or an action of it", async () => {
+    const { session, counts } = setup({
+      products: defineResource({
+        ...products,
+        // Stands for a platform that cannot delete its records: another one does.
+        cleanup: async ({ id, platform, call }) => {
+          const { status } = await call(pay, { id: 999_999 });
+          expect(status).toBe(404);
+          return platform("admin").delete(`/products/${id}`);
+        },
+      }) as unknown as typeof products,
+    });
+    const before = counts();
+    const own = session.test();
+    const category = await own.api.categories.create({ name: own.run.unique() }, { expect: 201 });
+    await own.api.products.create(
+      {
+        name: own.run.unique(),
+        sku: own.run.unique().toUpperCase(),
+        price: 1,
+        categoryId: category.body.id,
+      },
+      { expect: 201 },
+    );
+    const report = await own.close();
+    expect(report.results.map(({ outcome }) => outcome)).toEqual(["deleted", "deleted"]);
+    expect(counts()).toEqual(before);
+  });
+
   it("takes records the test deleted itself off the ledger", async () => {
     const { session, counts } = setup();
     const before = counts();
