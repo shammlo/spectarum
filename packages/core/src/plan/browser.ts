@@ -14,6 +14,11 @@ export interface BrowserOptions {
   readonly colorScheme?: "light" | "dark";
   /** A phone: a mobile user agent's meta viewport and touch events. Chromium and WebKit only. */
   readonly mobile?: boolean;
+  /**
+   * What the browser says it is, in `User-Agent` and `navigator.userAgent`: an app's own webview,
+   * say, or a browser the site treats differently. Defaults to the browser's.
+   */
+  readonly userAgent?: string;
 }
 
 /** Ready-made browsers for a suite's `matrix`. */
@@ -36,7 +41,14 @@ export type BrowserMatrix =
   | readonly BrowserPreset[]
   | Readonly<Record<string, BrowserOptions | BrowserPreset>>;
 
-const BROWSER_KEYS = new Set(["viewport", "locale", "timezone", "colorScheme", "mobile"]);
+const BROWSER_KEYS = new Set([
+  "viewport",
+  "locale",
+  "timezone",
+  "colorScheme",
+  "mobile",
+  "userAgent",
+]);
 
 /** What is wrong with a `browser` option, one line each; empty when nothing is. */
 export function browserProblems(value: unknown, at = "browser"): string[] {
@@ -51,7 +63,7 @@ export function browserProblems(value: unknown, at = "browser"): string[] {
       problems.push(`${at}.${key}: unknown option (expected ${[...BROWSER_KEYS].join(", ")})`);
     }
   }
-  const { viewport, locale, timezone, colorScheme, mobile } = browser;
+  const { viewport, locale, timezone, colorScheme, mobile, userAgent } = browser;
   if (viewport !== undefined) {
     const size = viewport as { width?: unknown; height?: unknown } | null;
     const whole = (n: unknown) => typeof n === "number" && Number.isInteger(n) && n > 0;
@@ -70,6 +82,14 @@ export function browserProblems(value: unknown, at = "browser"): string[] {
   }
   if (mobile !== undefined && typeof mobile !== "boolean") {
     problems.push(`${at}.mobile: must be true or false`);
+  }
+  if (
+    userAgent !== undefined &&
+    (typeof userAgent !== "string" || !/^[\x20-\x7e]+$/.test(userAgent))
+  ) {
+    problems.push(
+      `${at}.userAgent: must be a line of plain text such as "StoreApp/2.1 (Android 14)"`,
+    );
   }
   return problems;
 }

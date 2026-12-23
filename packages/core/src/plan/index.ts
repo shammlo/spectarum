@@ -8,6 +8,7 @@ export {
 export {
   type ActionOf,
   type AfterWrite,
+  type BoundaryCases,
   type ChangeCases,
   type CorsCases,
   type CreateCase,
@@ -19,11 +20,14 @@ export {
   type Flow,
   type InvalidSetting,
   type NotFoundCase,
+  type OwnershipCases,
   type PermissionOptions,
+  type ProtectedFieldCases,
   type TargetCases,
   type UnauthenticatedCases,
 } from "./crud.js";
 export type { PlanDeclarer, Suites } from "./declare.js";
+export type { ApiSuiteDefaults, SuiteDefaults, WebSuiteDefaults } from "./defaults.js";
 export {
   type CaseResult,
   type ExecuteOptions,
@@ -66,4 +70,5 @@ export {
   type TestSuite,
   testCase,
 } from "./plan.js";
+export { type RateLimitOptions, rateLimitCase } from "./rate-limit.js";
 export { CASE_KINDS, type CaseKind } from "./shared.js";

@@ -1,6 +1,7 @@
 import type { Assert } from "../assert/assert.js";
 import type { PermissionName } from "../config/register.js";
 import type { HttpClient } from "../http/client.js";
+import type { HttpMethod } from "../http/transport.js";
 import type { ItemOf, ResourceClient, TypedClient } from "../resources/client.js";
 import type { PathParamValue } from "../resources/path.js";
 import type {
@@ -14,7 +15,7 @@ import type { RunContext } from "../run/run-context.js";
 import type { Secret } from "../secrets/secret.js";
 import type { BuildOptions, Built, Overrides } from "../session/factory.js";
 import type { CleanupEntry } from "../session/ledger.js";
-import type { Actor, CallAction, Credentials } from "../session/session.js";
+import type { ActOptions, Actor, CallAction, Credentials } from "../session/session.js";
 import { type BrowserOptions, browserProblems } from "./browser.js";
 
 type Resources = Readonly<Record<string, Resource>>;
@@ -66,8 +67,11 @@ export interface CaseContext<TResources extends Resources = Resources> {
     resource: Resource<TDef>,
     params?: Readonly<Record<string, PathParamValue>>,
   ): ResourceClient<TDef>;
-  /** Acts as a user with exactly `permissions` (needs `access` in the config). */
-  as(permissions: readonly PermissionName[]): Promise<Actor>;
+  /**
+   * Acts as a user with exactly `permissions` (needs `access` in the config). `{ user: "ben" }`
+   * makes it a user of its own among those with the same permissions.
+   */
+  as(permissions: readonly PermissionName[], options?: ActOptions): Promise<Actor>;
   /** Acts as a fixed account from `access.personas`. */
   as(persona: string): Promise<Actor>;
   /** Signs in with credentials through `access.login`: `as({ email, password })`. */
@@ -194,6 +198,27 @@ export function testCase<TResources extends Resources = Resources>(
   checkTitle(title);
   if (typeof body !== "function") throw new TypeError(`Case "${title}" needs a body function.`);
   return Object.freeze({ kind: "spectarum.case" as const, title, body, ...options });
+}
+
+/** The request a generated suite's cases are about, as its resource states it. */
+export interface SuiteRequest {
+  readonly platform: string;
+  readonly method: HttpMethod;
+  /** Under the platform's prefix, with its parameters: `/orders/:id/refund`. */
+  readonly path: string;
+}
+
+const requests = new WeakMap<PlanNode, SuiteRequest>();
+
+/** Notes what a suite's cases are about, for tools that compare suites with an API's document. */
+export function about<T extends PlanNode>(node: T, request: SuiteRequest): T {
+  requests.set(node, request);
+  return node;
+}
+
+/** The request `about` noted: an operation's or an action's; `undefined` for any other node. */
+export function requestOf(node: PlanNode): SuiteRequest | undefined {
+  return requests.get(node);
 }
 
 export function isSuite(value: unknown): value is TestSuite {

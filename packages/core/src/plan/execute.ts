@@ -126,8 +126,8 @@ export async function executeCase<TResources extends Resources>(
     existing: (resource, options) => (scope ? scope.existing(resource, options) : fail()),
     find: (resource, where, options) => (scope ? scope.find(resource, where, options) : fail()),
     client: (resource, params) => (scope ? scope.client(resource, params) : fail()),
-    as: ((who: unknown) =>
-      scope ? scope.as(who as never) : fail()) as CaseContext<TResources>["as"],
+    as: ((who: unknown, options: unknown) =>
+      scope ? scope.as(who as never, options as never) : fail()) as CaseContext<TResources>["as"],
     call: ((action: never, input: never, options: never) =>
       scope ? scope.call(action, input, options) : fail()) as CaseContext<TResources>["call"],
     generate: (schema, name) => (scope ? scope.generate(schema, name) : fail()),
