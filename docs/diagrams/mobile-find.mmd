@@ -1,0 +1,9 @@
+flowchart TB
+  key["Field key <b>email</b>"] --> a{"identifier<br/>email?"}
+  a -- "none" --> b{"label or hint<br/>Email?"}
+  b -- "none" --> c{"text field after<br/>the text Email?"}
+  c -- "none" --> s["hide the keyboard, scroll,<br/>look again until the timeout"]
+  s --> fail(["FormError: lists<br/>what each way found"])
+  a -- "found" --> found(["found"])
+  b -- "found" --> found
+  c -- "found" --> found
