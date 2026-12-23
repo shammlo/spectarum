@@ -97,6 +97,8 @@ export interface RequestOptions {
   readonly timeoutMs?: number;
   /** Which redirects this request follows; the platform's `redirect` otherwise. */
   readonly redirect?: RedirectMode;
+  /** `false` never sends it again, whatever the platform's `retry` says: to test a 429 or a 503. */
+  readonly retry?: false;
 }
 
 type MethodOptions = Omit<RequestOptions, "body">;
@@ -203,13 +205,13 @@ export class HttpClient {
     let authHeaders = strategy ? await strategy.headers(this.#authContext) : {};
     const authQuery = strategy?.query ? await strategy.query(this.#authContext) : undefined;
     let request = this.#build(method, path, options, authHeaders, undefined, authQuery);
-    let response = await this.#send(request, redirect);
+    let response = await this.#send(request, redirect, options.retry);
 
     if (response.status === 401 && strategy?.refresh) {
       if (await strategy.refresh(this.#authContext, authHeaders)) {
         authHeaders = await strategy.headers(this.#authContext);
         request = this.#build(method, path, options, authHeaders, undefined, authQuery);
-        response = await this.#send(request, redirect);
+        response = await this.#send(request, redirect, options.retry);
       }
     }
 
@@ -320,8 +322,9 @@ export class HttpClient {
   async #send(
     request: TransportRequest,
     redirect: RedirectMode = this.platform.redirect ?? "same-origin",
+    again?: false,
   ): Promise<TransportResponse> {
-    const retry = this.platform.retry;
+    const retry = again === false ? undefined : this.platform.retry;
     const resendable = retry?.methods.includes(request.method.toUpperCase()) ?? false;
     const started = Date.now();
     /** How long to wait before the next try, or `undefined` when no try is left. */
