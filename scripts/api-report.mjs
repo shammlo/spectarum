@@ -19,7 +19,7 @@ const REPORTED_AS = { "@spectarum/data/zod": "dist/zod/own.d.ts" };
 for (const dir of readdirSync(packages).sort()) {
   const folder = join(packages, dir);
   const manifest = JSON.parse(readFileSync(join(folder, "package.json"), "utf8"));
-  if (manifest.private) continue;
+  // A private one too: a package held back from npm is still checked, ready for its release.
   for (const [subpath, target] of Object.entries(manifest.exports ?? {})) {
     if (typeof target !== "object" || !target.types) continue;
     // `./internal` entries are plumbing between Spectarum's own packages, not public API.
