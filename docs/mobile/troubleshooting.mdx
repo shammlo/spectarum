@@ -1,0 +1,141 @@
+---
+title: "When a test fails"
+icon: "life-buoy"
+description: "What the messages mean, and what to do about each."
+---
+
+import { ErrorOutput } from "/snippets/test-output.jsx";
+
+## Start with the screenshot
+
+The message names it: a `.png` in `test-results/appium/`. Beside it are the screen's contents (`.xml`) and the phone's log
+(`.log`). [The three files](/mobile/running#the-three-files) says what each is for.
+
+Then ask one question: **is the app wrong, or did the test not find something?**
+
+- The screenshot shows the app doing the wrong thing: it is a bug. Report it with the screenshot.
+- The app looks right: find the message below.
+
+## Nothing runs
+
+These come before the first test. All the tests then fail with the same message:
+
+| The message says                          | Do this                                                                                     |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------- |
+| No Appium server answers                  | Run `appium` in another terminal, and leave it open                                         |
+| Appium has no driver for Android yet      | `appium driver install uiautomator2`, then start Appium again                               |
+| No Android device is connected            | Start an emulator in Android Studio's Device Manager. `adb devices` must list it as `device` |
+| Appium does not know where the Android SDK is | Set `ANDROID_HOME` in the terminal that runs Appium, and start Appium again             |
+| Something about `java` or `JAVA_HOME`     | Install Java 17 or later, open a new terminal, and start Appium again                       |
+| There is no app at …                      | The path in `apk` is wrong. It starts from the folder you run the tests in                  |
+
+## A field is not found
+
+<ErrorOutput>{`FormError: edit category form › name: not found within 20000 ms.
+Ways tried:
+\x20 - id "name": nothing`}</ErrorOutput>
+
+Look at the screenshot:
+
+- **Another screen is showing.** The test never reached the form. Add `open` to the spec, or
+  [`beforeOpen`](/mobile/own-tests#steps-before-a-suite) to the suite.
+- **A red error screen from React Native.** The APK is a debug build. Ask for a release build.
+- **The field is there.** Search the `.xml` file for its name:
+  - It has another identifier, such as `emailInput`. Use that name in the spec, or keep yours and add
+    [`email({ locate: { testId: "emailInput" } })`](/mobile/finding-fields#point-at-a-field-yourself).
+  - It has none. See [An identifier is missing](#an-identifier-is-missing).
+- **The app is gone.** The message says so, with the first line of the crash. That is a bug in the app.
+
+## The form accepted a wrong value
+
+The message says "but the form accepted it". The test broke a rule, and the app said yes. This is the bug these tests look for: report it. If the app
+is right and the rule in your spec is wrong, correct the spec.
+
+## No error was found
+
+The message says "expected an error". The test broke a rule. The app didn't accept the value, and no error showed on that field either.
+
+- **The app shows the error somewhere else**, such as at the top. Give it the identifier `email-error`,
+  or say its text in the spec: `email({ error: { text: "Enter your email" } }).required()`.
+- **It takes long to show**, because the server checks the value. Wait longer: `errorTimeout: 15_000`
+  in the suite.
+- **It never shows.** Do by hand what the test does: leave the field empty, and tap the button.
+
+## A correct form was refused
+
+The message says "the form was not accepted". A correct form was sent, and the text in `success` did not appear. The message lists the fields that
+show an error, and what was typed.
+
+- **The password shows an error.** The app wants a digit, a capital or a sign, and a made-up password has none. Give the
+  field one that fits: see [Passwords](/mobile/fields#passwords).
+- **Another field shows an error.** The spec is missing a rule the app has. Add it.
+- **The text is different.** Copy it from the screenshot. Part of it is enough as a pattern:
+  `success: { text: /created/ }`.
+- **The app called an API that isn't reachable.** On an emulator, your computer is `10.0.2.2`, not
+  `localhost`.
+
+## It passes, then fails, then passes
+
+- **Data from an earlier test.** Try `reset: "clear"`: see
+  [A fresh app for each test](/mobile/app-and-device#a-fresh-app-for-each-test).
+- **A slow computer.** Give it more time with `timeout: 40_000` in the suite. Close other emulators.
+- **A short message (toast).** It shows for 2 or 3 seconds, and can be missed. Ask for text that stays.
+
+<Warning>
+  **Don't just run it again until it passes.** Sometimes the app is what fails now and then, and your
+  users see that too.
+</Warning>
+
+## An identifier is missing
+
+The developer added it, and the `.xml` file doesn't have it.
+
+**React Native:** a `testID` shows as `resource-id`. A parent with
+`importantForAccessibility="no-hide-descendants"` hides everything inside it.
+
+**Jetpack Compose:** a `testTag` shows only under
+`Modifier.semantics { testTagsAsResourceId = true }`, set once around the whole app.
+
+**Flutter:** a `Key` is not visible outside Flutter: use `Semantics(identifier: …)`. Some places lose it, such as an
+`InputDecoration`'s `errorText`, and the app should ask for identifiers when it starts. Both are in
+[Identifiers](/mobile/identifiers#flutter).
+
+**A deep link opens the wrong Flutter screen?** The app matches only one of the two forms a link has. See the Flutter tab in
+[Deep links](/mobile/deep-links#for-developers-add-one).
+
+## The first message is about an option
+
+These stop the file before any test runs. The suite asks for something a phone doesn't have, or an option is misspelled:
+
+| The message says                              | Do this                                                                              |
+| --------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `not supported by @spectarum/appium: …`       | Remove the option it names, or use what it suggests. See [What is supported](/mobile/support) |
+| `unknown option …`                            | It is misspelled, or only exists on the web. The message lists the right ones        |
+| `skip names no case "…"`                      | The title in `skip` changed. The message lists the titles                            |
+| `an edit form … opens by a deep link`         | Give the suite a [`link`](/mobile/deep-links)                                        |
+| `Two cases share the id "…"`                  | Two suites have the same title. Give one another `title`                             |
+| `Spectarum is not configured`                 | The spec has a `resource`, and Vitest has no setup file. See [Your first list](/mobile/first-list#give-both-to-the-mobile-tests) |
+
+## A list is missing the record
+
+- **The app and the tests use different servers.** The record is made in the API from your config. The app shows the one it
+  was built for. This is the usual reason when **every** list test fails.
+- **The list is long, and has no search.** See [Long lists](/mobile/lists-and-detail-screens#long-lists).
+- **The row writes the value in another way**, such as `$24.50` for `24.5`. Say how, with
+  [`text`](/mobile/lists-and-detail-screens#what-a-row-shows).
+- **The app shows an old list.** It keeps one from before, and doesn't ask the server again. That can be a bug: a person
+  would see it too.
+
+## Every test after one fails
+
+- **A dialog of the phone is in the way**, such as "App isn't responding" or an update. Close it by hand, and look at the
+  first failure's screenshot.
+- **The network is off.** An `offline` test turns it on again, unless Appium stopped in the middle. Turn it on in the phone's
+  settings, or start the emulator again.
+- **The emulator is out of space.** Test files and apps fill it. In Device Manager, choose **Wipe Data**.
+
+## Still stuck?
+
+Look at the three files of the failure once more, and try the same steps by hand on the phone. If the app does it right and
+the test doesn't, [open an issue](https://github.com/shammlo/spectarum/issues) with the message, the spec, and the `.xml` file.
+Check the file for private data first.

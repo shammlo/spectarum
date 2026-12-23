@@ -1,0 +1,77 @@
+---
+title: "FAQ"
+icon: "message-circle-question-mark"
+description: "Short answers to what people ask about testing apps with Spectarum."
+---
+
+<AccordionGroup>
+  <Accordion title="Do I need to know Appium?">
+  No. You install it, start it, and leave it running. You never write a selector or a "wait". If you do know it, everything
+  WebdriverIO can do is there in [a test of your own](/mobile/own-tests).
+  </Accordion>
+  <Accordion title="Do I need to know how to program?">
+  A little. A spec is a list you fill in: the fields, and their rules. Copying the ones from
+  [Your first mobile test](/mobile/getting-started) and changing the names gets you far. Tests by hand need more.
+  </Accordion>
+  <Accordion title="Do developers have to change the app?">
+  Not to start: fields are found by their labels. [Identifiers](/mobile/identifiers) make tests faster, and keep them from
+  breaking when a word changes. They are one line per field, and users don't see them.
+  </Accordion>
+  <Accordion title="Does it work with Flutter?">
+  Yes, with an ordinary release build. No Flutter driver, no special build, no code in the app but
+  `Semantics(identifier: …)`. The [Flutter example](/mobile/flutter-example) is a real app.
+  </Accordion>
+  <Accordion title="Does it work with Expo Go?">
+  Test a release APK, not Expo Go: `npx expo prebuild --platform android`, then `./gradlew assembleRelease` in `android`.
+  In Expo Go, the app that runs is Expo's, not yours.
+  </Accordion>
+  <Accordion title="iPhone?">
+  Not yet. See [What is supported](/mobile/support).
+  </Accordion>
+  <Accordion title="Can I use a real phone?">
+  Yes: see [A real phone](/mobile/app-and-device#a-real-phone). Spectarum's own tests run on an emulator, so tell us if
+  something is different on yours.
+  </Accordion>
+  <Accordion title="Do I need Android Studio?">
+  Not its window. The emulator and `adb` come with Android's command-line tools too, which are smaller. Android Studio is the
+  easier way to get them.
+  </Accordion>
+  <Accordion title="Why Vitest, and not Playwright?">
+  Playwright drives browsers. Vitest runs any test, and an app's tests need nothing from a browser. A project can have both:
+  see [Beside Playwright tests](/mobile/existing-project#beside-playwright-tests).
+  </Accordion>
+  <Accordion title="How is it different from Detox or Maestro?">
+  They run steps you write: tap here, type there, check that. Here you describe the form, and the steps and the tests come
+  from it, a test for every rule. You can still write steps by hand for the rest.
+  </Accordion>
+  <Accordion title="Why is it slow?">
+  The app starts again before every test, and Appium types like a person. About 15 seconds each is normal. See
+  [How long it takes](/mobile/running#how-long-it-takes).
+  </Accordion>
+  <Accordion title="Can one test go through the app and the web?">
+  Not in one test: a test drives one screen. The other side is asked through its **API**, which is faster and more
+  reliable. Place an order in the app, and ask the staff's API whether it is there:
+  [The customers and their app](/qa-walkthrough/customers-and-app) does this.
+  </Accordion>
+  <Accordion title="Will it fill my database with test data?">
+  Not for forms and lists with a [resource](/mobile/forms-and-the-api): everything a test makes is deleted, also when it fails.
+  A form without one leaves what it saved.
+  </Accordion>
+  <Accordion title="Can I see the tests before I run them?">
+  The titles follow from the rules, as in [Fields and rules](/mobile/forms#fields-and-rules). `formCases(signupForm)`, from
+  `@spectarum/ui`, returns them as a list.
+  </Accordion>
+  <Accordion title="Two suites have the same form, and Vitest won't start.">
+  "Two cases share the id": give one of them a title of its own, `formSuite(signupForm, { app, title: "signup from the menu"
+  })`.
+  </Accordion>
+  <Accordion title="Does it test the app in another language?">
+  With identifiers, the same spec works in every language, except the texts in it: `submit.name`, `success.text` and the
+  options of choices. Set the phone's language with `appium:language` and `appium:locale`, in
+  [`remote`](/mobile/app-and-device#change-the-connection).
+  </Accordion>
+  <Accordion title="Is my password safe?">
+  It is hidden in messages and saved files. Appium's own log has it, so don't share that one. See
+  [Where passwords can end up](/mobile/signing-in#where-passwords-can-end-up).
+  </Accordion>
+</AccordionGroup>
