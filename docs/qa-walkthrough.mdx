@@ -19,10 +19,11 @@ page](/cheat-sheet) lists every term it uses.
 The apps under test are a small shop with two APIs and a web app. The **admin API** is the back
 office: products in categories, orders that are paid, cancelled and refunded, staff with roles,
 passwords and a status. The **partner API** is a read-only catalogue that partners call with an API
-key. The **web app** has the product and category forms. To look at it
+key. The **web app** has the product and category forms. The store's **customers** have an API and a mobile
+app of their own, which part 6 adds. To look at it
 yourself, run `pnpm demo:api` and see the [demo API's endpoints](https://github.com/shammlo/spectarum/blob/main/examples/demo-api/README.md#endpoints).
 
-The walkthrough has five parts:
+The walkthrough has six parts:
 
 1. [Setup and the API](/qa-walkthrough): the files, the connection, and what each [<Tooltip headline="Resource" tip="One kind of record your API manages at one address, such as products at /products, described once with defineResource.">resource</Tooltip>](/glossary#resource) does.
 2. [Actions and suites](/qa-walkthrough/actions-and-suites): endpoints beyond CRUD, and what to test.
@@ -31,6 +32,8 @@ The walkthrough has five parts:
    everyday changes.
 5. [Own tests, permissions and web pages](/qa-walkthrough/own-tests-and-web): tests that span
    resources, permissions and users, and the web app's pages.
+6. [The customers and their app](/qa-walkthrough/customers-and-app): a second set of users with an API
+   of their own, and the mobile app they shop with.
 
 ## 1. The files you write
 
@@ -38,10 +41,10 @@ One folder per [<Tooltip headline="Platform" tip="One API you test, named in the
 
 ```
 demo-qa/
-├── spectarum.config.ts          both platforms: URL, how each signs in, error format
+├── spectarum.config.ts          every platform: URL, how each signs in, error format
 ├── access.ts                    how to get an admin user with given permissions
 ├── resources.ts                 every platform's resources, for the typed `api` fixture
-├── playwright.config.ts         one project per folder: api/admin, api/partner, web
+├── playwright.config.ts         one project per folder: api/admin, api/customer, api/partner, web
 ├── api/                         the API tests, one folder per platform
 │   ├── admin/                   the back-office API, one folder per module
 │   │   ├── products/
@@ -59,6 +62,7 @@ demo-qa/
 │   │   ├── me/                  the signed-in user's own account, /auth/me
 │   │   ├── index.ts             every admin resource, for resources.ts
 │   │   └── vitest/              the same suites on Vitest (only because demo-qa shows both runners)
+│   ├── customer/                the customers' own API: catalogue, orders, sign-up (part 6)
 │   └── partner/                 the partner API
 │       ├── products/
 │       │   ├── products.resource.ts the catalogue: list only
@@ -70,7 +74,8 @@ demo-qa/
 │   ├── products/products.form.ts, products.spec.ts
 │   ├── categories/categories.form.ts, categories.spec.ts
 │   └── sign-in.ts               how form suites sign the browser in
-└── web-react/                   the pages only the React app has: lists, dialogs and flows
+├── web-react/                   the pages only the React app has: lists, dialogs and flows
+└── mobile/                      the customers' app, on an emulator (part 6)
 ```
 
 Two rules keep it manageable:

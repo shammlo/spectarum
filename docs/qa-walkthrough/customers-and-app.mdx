@@ -1,0 +1,161 @@
+---
+title: "QA walkthrough: the customers and their app"
+sidebarTitle: "Customers and their app"
+icon: "smartphone"
+description: "Part 6: the same store from the other side of the counter. A second set of users, one customer against another, and the mobile app they shop with."
+---
+
+import { WalkthroughNext, WalkthroughParts } from "/snippets/walkthrough.jsx";
+
+<WalkthroughParts part={6} />
+
+The code is the
+[`examples/demo-qa`](https://github.com/shammlo/spectarum/tree/main/examples/demo-qa) project; every
+snippet that names its file is an excerpt of that file, checked by `pnpm lint`.
+
+So far everything was the staff's: their API, and the dashboard they use. The store's customers have an
+API of their own, a sign-in of their own, and an app. One project tests all of it:
+
+| Part                | Who uses it | Its tests                    | They run on           |
+| ------------------- | ----------- | ---------------------------- | --------------------- |
+| The admin API       | the staff   | `api/admin`                  | Playwright, or Vitest |
+| The customer API    | the app     | `api/customer`               | Playwright, or Vitest |
+| The dashboard       | the staff   | `web`, `web-react`           | Playwright            |
+| The customer app    | customers   | `mobile`                     | Vitest and Appium     |
+
+## 13. A second set of users
+
+The customer API is one more [<Tooltip headline="Platform" tip="One API you test, named in the config's platforms: its address, its prefix and how to sign in to it.">platform</Tooltip>](/glossary#platform). It signs in as a customer, and says which app is
+calling, because this API turns away an app that is too old:
+
+```ts spectarum.config.ts
+customer: {
+  baseUrl: env.url("API_URL"),
+  prefix: "/api/customer/v1",
+  auth: auth.login({
+    path: "/auth/login",
+    credentials: { email: env("CUSTOMER_EMAIL"), password: env.secret("CUSTOMER_PASSWORD") },
+    share: "run",
+  }),
+  headers: { "User-Agent": "SpectarumStore-App/2.0" },
+```
+
+`access.ts` makes staff users with exact permissions. Customers have none to choose, so they are two
+fixed accounts, on their own platform:
+
+```ts access.ts
+personas: {
+  lena: { platform: "customer", auth: customer("CUSTOMER_EMAIL", "CUSTOMER_PASSWORD") },
+  omar: {
+    platform: "customer",
+    auth: customer("OTHER_CUSTOMER_EMAIL", "OTHER_CUSTOMER_PASSWORD"),
+  },
+},
+```
+
+## 14. One customer against another
+
+What matters most about "my orders" is that they are nobody else's:
+
+```ts api/customer/orders/orders.suite.ts
+export default crudSuite(myOrders, {
+  title: "My orders",
+  table: { query: () => ({ ordering: "-createdAt" }) },
+  actions: [cancelMine],
+  unauthenticated: true,
+  // Omar may not see, find or cancel what Lena ordered.
+  ownership: { owner: "lena", other: "omar" },
+  // Nobody orders at a price, or in a state, of their own choosing.
+  protectedFields: true,
+});
+```
+
+A customer can't delete an order, so the test's orders are removed by those who can, the staff:
+
+```ts api/customer/orders/orders.resource.ts
+cleanup: async ({ id, call, platform }) => {
+  await call(refund, { id });
+  return platform("admin").delete(`/orders/${id}`);
+},
+```
+
+And one order can be followed across the counter:
+
+```ts api/customer/orders/orders.spec.ts
+test("the staff see an order placed in the app, and the customer sees it paid", async ({
+  api,
+  create,
+  call,
+}) => {
+  const placed = await create(myOrders);
+  const seen = await api.orders.retrieve(placed.id, { expect: 200 });
+  expect(seen.body).toMatchObject({ status: "pending", total: placed.total, placedFrom: "app" });
+
+  await call(pay, { id: placed.id }, { expect: 200 });
+  const paid = await api.myOrders.retrieve(placed.id, { expect: 200 });
+  expect(paid.body.status).toBe("paid");
+});
+```
+
+## 15. The app itself
+
+The app's suites are in `mobile/`, apart from the browser's: a program's form specs belong to one runner,
+so the folder has its own `tsconfig.json`, and its own Vitest config, which needs an emulator. The
+resources, the config and `access.ts` are the ones above. [Your first mobile test](/mobile/getting-started)
+says how to set a project up for it.
+
+The shop's list is tested with products made as the staff make them:
+
+```ts mobile/shop.test.ts
+register([
+  tableSuite(shop, { app, detail: productScreen, a11y: true }),
+  detailSuite(productScreen, { app, link }),
+]);
+```
+
+Ordering starts signed in, with something in the basket. `asLena` is `signIn(signInForm, credentials)`,
+from [A screen behind the sign-in](/mobile/signing-in#a-screen-behind-the-sign-in):
+
+```ts mobile/basket.test.ts
+async function fillBasket(driver: WebdriverIO.Browser, context: MobileCaseContext) {
+  await asLena(driver, context);
+  await addProduct(driver, context);
+}
+
+/** Adds a product made for the case, and goes back to the basket. */
+async function addProduct(driver: WebdriverIO.Browser, context: MobileCaseContext) {
+  const product = await context.create(productsOnSale);
+  await openLink(driver, `${link}/products/${product.id}`);
+  await tap(driver, "add-to-basket");
+  await tap(driver, "tab-basket");
+  return product;
+}
+```
+
+A test drives one screen: the phone's or the browser's, not both. The other side is asked through its
+API. After the app says "Order #12 placed", the staff's API must have it, from the app, to the address
+that was typed:
+
+```ts mobile/basket.test.ts
+const { body } = await context.client(orders).retrieve(id, { expect: 200 });
+context.assert.matches(body, {
+  status: "pending",
+  total: 24.5,
+  placedFrom: "app",
+  shippingAddress: { line1: "12 Market Street", postalCode: "10115", country: "DE" },
+});
+```
+
+The dashboard's side is the same order in a browser, in `web-react/orders/orders.spec.ts`: placed through
+the customer's API, and shown to the staff as "Placed … in the app".
+
+## Run each part
+
+```bash
+pnpm qa:admin        # the staff's API
+pnpm qa:customer     # the customers' API
+pnpm qa:web          # the dashboard, in a browser
+pnpm mobile shop     # the app: builds it, starts an emulator and Appium
+```
+
+<WalkthroughNext part={6} />
