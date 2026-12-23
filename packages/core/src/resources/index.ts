@@ -82,6 +82,7 @@ export {
   type TableOptions,
   type TableRowSchemaOf,
   type UpdateBodyOf,
+  type VersionedOptions,
   type WriteOptions,
 } from "./resource.js";
 export { ResponseHeaderError } from "./response-headers.js";
