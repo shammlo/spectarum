@@ -217,7 +217,7 @@ export function negativeFromSchema(
 }
 
 /** A field to make cases for; in a union body, the branch it belongs to, if not to all. */
-interface Entry {
+export interface Entry {
   readonly field: SchemaField;
   readonly branch?: { readonly discriminator: string; readonly value: unknown };
   /** Cases of its own instead of the field's rules: the discriminator's. */
@@ -229,7 +229,7 @@ interface Entry {
  * some branches gets them in each, sent with that branch's discriminator. The discriminator
  * itself is required (when every branch requires it) and must be one of the branches' values.
  */
-function unionEntries(union: BodyUnion, label: string): Entry[] {
+export function unionEntries(union: BodyUnion, label: string): Entry[] {
   const { discriminator, branches } = union;
   const perBranch = branches.map((branch) =>
     withNested(fieldsOf(branch.schema, label), branch.schema, label),
@@ -315,7 +315,7 @@ const MAX_NESTING = 4;
  * so `rejects missing address.city` leaves out the city and keeps the address. Arrays are not
  * entered: how many items a valid body has is not known here.
  */
-function withNested(
+export function withNested(
   fields: readonly SchemaField[],
   document: JsonSchema,
   label: string,
@@ -451,7 +451,7 @@ function passwordCases(name: string, schema: JsonSchema, stated: PasswordRules):
 }
 
 /** zod's `z.int()` bounds: no real limit, so no case. */
-const UNBOUNDED = Number.MAX_SAFE_INTEGER;
+export const UNBOUNDED = Number.MAX_SAFE_INTEGER;
 
 function numberCases(name: string, schema: JsonSchema): InvalidCase[] {
   const cases: InvalidCase[] = [];
@@ -481,13 +481,13 @@ function article(word: string): string {
   return /^(?:[aeio]|u(?!ni|si|u|sa|r))/i.test(word) && !/^(?:one|eu)/i.test(word) ? "an" : "a";
 }
 
-function typeOf(schema: JsonSchema): string | undefined {
+export function typeOf(schema: JsonSchema): string | undefined {
   const type = Array.isArray(schema.type) ? schema.type.find((t) => t !== "null") : schema.type;
   return typeof type === "string" ? type : undefined;
 }
 
 /** Removes float noise: `0.1 + 0.2` → `0.3`. */
-function round(value: number): number {
+export function round(value: number): number {
   return Number(value.toPrecision(12));
 }
 
