@@ -50,6 +50,10 @@ export default defineConfig({
 `spectarum()` adds the setup file, fixes the run id once so every worker shares it, and declares
 your suites' tags so `vitest --tags-filter smoke` can select them.
 
+**Testing a mobile app?** `spectarum({ mobile: true })` runs one file at a time and gives each test two
+minutes. A project whose tests never call your API needs no setup file: see
+[Your first mobile test](/mobile/getting-started).
+
 `configure()` options: `validate` (check response bodies against schemas, default `true`),
 `strictCleanup` (fail a test whose cleanup left records behind; by default they are annotated),
 `latency` (print p50, p95 and the slowest response time per operation when the run ends) and
