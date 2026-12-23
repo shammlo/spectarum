@@ -1,0 +1,187 @@
+---
+title: "Adding to a project you have"
+icon: "folder-plus"
+description: "Mobile tests beside API tests, beside Playwright tests, or beside an Appium suite you already wrote."
+---
+
+You rarely start from an empty folder. Find your case:
+
+| You have…                                  | Go to                                                                   |
+| ------------------------------------------ | ----------------------------------------------------------------------- |
+| API tests with Spectarum                   | [Beside API tests](#beside-api-tests)                                   |
+| Web tests with Spectarum on Playwright     | [Beside Playwright tests](#beside-playwright-tests)                     |
+| The same form on the web and in the app    | [One spec for the web and the app](#one-spec-for-the-web-and-the-app)   |
+| Appium or WebdriverIO tests of your own    | [Beside Appium tests](#beside-appium-tests)                             |
+| The app's own repository                   | [In the repository of the app](#in-the-repository-of-the-app)              |
+
+## Beside API tests
+
+Most of the work is done: the config says where the API is, and the resources say what a record is. You add
+the app.
+
+<Steps>
+  <Step title="Install the packages">
+    ```bash
+    npm install --save-dev @spectarum/ui @spectarum/vitest @spectarum/appium webdriverio vitest
+    ```
+  </Step>
+  <Step title="Give the mobile tests a Vitest config of their own">
+    Mobile tests need an emulator, and run one file at a time. Keep them out of the config your API tests
+    use:
+
+    ```ts
+    // vitest.mobile.config.ts
+    import { spectarum } from "@spectarum/vitest/config";
+    import { defineConfig } from "vitest/config";
+
+    export default defineConfig({
+      test: {
+        ...spectarum("./spectarum.setup.ts", { mobile: true }),
+        include: ["mobile/**/*.test.ts"],
+      },
+    });
+    ```
+  </Step>
+  <Step title="Add a setup file, if there is none">
+    API tests on Vitest have one already. API tests on Playwright don't need it, so add it:
+
+    ```ts
+    // spectarum.setup.ts
+    import { configure } from "@spectarum/vitest";
+    import * as resources from "./resources/index.ts";
+    import config from "./spectarum.config.ts";
+
+    configure({ config, resources });
+    ```
+  </Step>
+  <Step title="Run them on their own">
+    ```bash
+    npx vitest run --config vitest.mobile.config.ts
+    ```
+  </Step>
+</Steps>
+
+Does your API have separate endpoints for the app's users? Add them as a second
+[platform](/guides/configuration) in the same config.
+[The customers and their app](/qa-walkthrough/customers-and-app) shows a project with both.
+
+## Beside Playwright tests
+
+Playwright and Appium both give an element to functions in a spec (`locate`, `fill`, `check`), and the two
+elements have different types. TypeScript can't have both in one program, so keep them apart:
+
+```
+my-tests/
+  api/                    resources and API tests, shared by both
+  web/                    web specs and suites, on Playwright
+  mobile/                 mobile specs and suites, on Vitest
+    tsconfig.json
+  spectarum.config.ts
+  tsconfig.json           excludes "mobile"
+```
+
+```json mobile/tsconfig.json
+{
+  "extends": "../tsconfig.json",
+  "include": ["**/*.ts", "../spectarum.setup.ts"],
+  "exclude": []
+}
+```
+
+The resources and the config have no elements in them, so both sides import the same files.
+
+## One spec for the web and the app
+
+A form that is on the web and in the app often has the same fields and rules. Its spec can be one file when:
+
+- it has **no functions** that take an element, such as `locate: (form) => …`;
+- it shows **success the same way**: `success: { text: "Account created" }`, not `success: { url: … }`;
+- the options of its choices are **listed**, in the same words.
+
+When only the ending differs, share the fields and write two specs:
+
+```ts
+// forms/signup.fields.ts
+export const signupFields = {
+  email: email().required(),
+  password: password().required().minLength(8),
+};
+
+// web/signup.form.ts
+export const signupForm = formSpec({
+  url: "/signup",
+  fields: signupFields,
+  success: { url: /\/welcome$/ },
+});
+
+// mobile/signup.form.ts
+export const signupForm = formSpec({
+  name: "signup form",
+  fields: signupFields,
+  success: { text: "Account created" },
+});
+```
+
+A spec that asks for something a phone doesn't have fails at once, and names it. The list is in
+[What is supported](/mobile/support#in-a-form-spec).
+
+## Beside Appium tests
+
+You don't have to throw anything away. Spectarum uses WebdriverIO, so it can work on a session you
+already make:
+
+```ts
+import { appium, formSuite } from "@spectarum/appium";
+
+export const app = appium({
+  connect: () => startOurDriver(), // your function: it returns a WebdriverIO session
+  appId: "com.example.app",
+});
+```
+
+- **`connect`** is called when the first test needs the app. You end that session yourself.
+- **`appId`** is the app to start again before each test. Leave it out when the session's capabilities
+  have `appium:appPackage`.
+
+Or keep your test as it is, and use Spectarum for one form in it:
+
+```ts
+import { openForm } from "@spectarum/appium";
+
+const form = await openForm(driver, signupForm); // driver: your own session
+await form.fill();
+await form.submit();
+await form.expectAccepted();
+```
+
+Start with the test you dislike most. A long form with a test for every rule is a good one: it becomes a
+spec of ten lines.
+
+<Note>
+  Tests written in Java, Python or another language can't share a session with these. Run both for a
+  while, and move one screen at a time.
+</Note>
+
+## In the repository of the app
+
+A folder of its own works best, with its own `package.json`. A React Native app then doesn't get test
+packages in its bundle, and a Flutter app doesn't get a `package.json` at its root:
+
+```
+my-app/
+  android/  lib/  src/ …  the app
+  e2e/
+    package.json
+    vitest.config.ts
+    forms/
+    mobile/
+      app.ts              apk: "../android/app/build/outputs/apk/release/app-release.apk"
+```
+
+The path in `apk` starts from the folder you run the tests in, here `e2e`. The tests change with the app, in
+the same pull request.
+
+## Next
+
+- [Identifiers](/mobile/identifiers): what to ask the app's developers for.
+- [The app and the device](/mobile/app-and-device): all of `appium()`.
