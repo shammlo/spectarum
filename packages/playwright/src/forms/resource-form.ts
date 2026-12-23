@@ -1,6 +1,6 @@
 import type { Response } from "@playwright/test";
 import type { Action, BuiltDependency, CaseContext, HttpResponse, Resource } from "@spectarum/core";
-import { actionTarget, shapeBody, validBody } from "@spectarum/core/internal";
+import { actionTarget, joinPath, shapeBody, validBody } from "@spectarum/core/internal";
 import type { FieldValue, FormSpec, ResponseSpec } from "@spectarum/ui";
 import type { FormDriver } from "./driver.js";
 import type { FormCaseContext } from "./suite-shared.js";
@@ -36,7 +36,7 @@ export async function prepare(
   // The request the form sends is the resource's create (or update) as the resource states it.
   let response: ResponseSpec = {
     method: create?.method ?? "POST",
-    path: `${collection}${create?.path ?? ""}`,
+    path: joinPath(collection, create?.path ?? ""),
   };
   if (edits(spec)) {
     const record = (await context.step("create the record to edit", () =>
@@ -60,7 +60,7 @@ export async function prepare(
     const member = (writes[0]?.path ?? "/:id").replace(":id", encodeURIComponent(String(id)));
     response = {
       method: writes.length > 0 ? [...new Set(writes.map((w) => w.method))] : ["PUT", "PATCH"],
-      path: `${collection}${member}`,
+      path: joinPath(collection, member),
     };
   }
   const built = await context.step("build the values through the API", () =>
@@ -116,7 +116,7 @@ export async function prepareAction(
   return {
     params,
     record,
-    response: { method: action.method, path: `${collection}${path}` },
+    response: { method: action.method, path: joinPath(collection, path) },
     values,
   };
 }
