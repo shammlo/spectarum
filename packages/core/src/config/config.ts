@@ -1,4 +1,4 @@
-import type { AccessDefinition } from "../access/access.js";
+import { type AccessDefinition, personaOn } from "../access/access.js";
 import type { ErrorAdapter } from "../api-errors/types.js";
 import type { Leniency } from "../assert/compare.js";
 import type { DataSource } from "../data/source.js";
@@ -6,6 +6,7 @@ import type { AuthStrategy, TokenStore } from "../http/auth.js";
 import type { KeyCase } from "../http/case.js";
 import type { FormNotation } from "../http/form.js";
 import type { ResponseOptions } from "../http/response.js";
+import { API_DEFAULT_KEYS, NEEDS_ACCESS, type SuiteDefaults } from "../plan/defaults.js";
 import { Redactor } from "../secrets/redactor.js";
 import { isSecret, type Secret } from "../secrets/secret.js";
 import { hostEnv } from "../util/host-env.js";
@@ -204,6 +205,12 @@ export interface SpectarumConfig<TPlatforms extends PlatformsConfig = PlatformsC
    * each is reported as `kept`. Defaults to `true`: all of them are deleted when the test ends.
    */
   readonly cleanup?: boolean | CleanupSettings;
+  /**
+   * Checks every suite of a kind gets, so each does not have to ask:
+   * `{ api: { unauthenticated: true, permissions: true }, web: { a11y: true } }`. A suite's own
+   * setting wins: `crudSuite(staff, { permissions: false })` leaves them out of that one.
+   */
+  readonly suites?: SuiteDefaults;
   /**
    * Masks more than Spectarum masks on its own (passwords, tokens, keys…) in errors, reports and
    * logs: `keys`, field and header names whose values are always masked (`"iban"`, `/^x-tenant/`);
@@ -608,11 +615,19 @@ export function resolveConfig<TPlatforms extends PlatformsConfig>(
   }
   if (access?.personas) {
     // Bind persona credentials now, so a missing env value is reported with the rest.
+    const own = access.platform;
     const personas = Object.fromEntries(
-      Object.entries(access.personas).map(([name, strategy]) => [
-        name,
-        strategy.bind ? strategy.bind(read, `access.personas.${name}`) : strategy,
-      ]),
+      Object.entries(access.personas).map(([name, persona]) => {
+        const { platform, auth } = personaOn(persona, own);
+        if (platform !== own && !Object.hasOwn(platforms, platform)) {
+          issues.push({
+            path: `access.personas.${name}.platform`,
+            message: `must be one of the platforms (${Object.keys(platforms).join(", ")})`,
+          });
+        }
+        const bound = auth.bind ? auth.bind(read, `access.personas.${name}`) : auth;
+        return [name, platform === own ? bound : { platform, auth: bound }];
+      }),
     );
     access = Object.freeze({ ...access, personas: Object.freeze(personas) });
   }
@@ -622,6 +637,14 @@ export function resolveConfig<TPlatforms extends PlatformsConfig>(
     issues.push({
       path: "data",
       message: "expected a data source, such as `schemaData()` from @spectarum/data, or `false`",
+    });
+  }
+
+  issues.push(...suiteIssues(config?.suites));
+  if (config?.suites?.api?.permissions && !config.access?.provision) {
+    issues.push({
+      path: "suites.api.permissions",
+      message: NEEDS_ACCESS.slice(NEEDS_ACCESS.indexOf(":") + 2),
     });
   }
 
@@ -950,4 +973,35 @@ export function hostProblem(
   return allowed
     ? undefined
     : `${host} is not in allowedHosts (${allowedHosts.map(String).join(", ")}); nothing runs against it`;
+}
+
+/** Problems with the keys of `suites`; `web`'s are the web suites' to check. */
+function suiteIssues(suites: SuiteDefaults | undefined): ConfigIssue[] {
+  if (suites === undefined) return [];
+  const oneOf = (names: readonly string[]) =>
+    `unknown option (expected one of: ${names.join(", ")})`;
+  const issues: ConfigIssue[] = Object.keys(suites)
+    .filter((kind) => kind !== "api" && kind !== "web")
+    .map((kind) => ({
+      path: `suites.${kind}`,
+      message: Object.hasOwn(API_DEFAULT_KEYS, kind)
+        ? `goes in \`api\`: suites: { api: { ${kind}: … } }`
+        : oneOf(["api", "web"]),
+    }));
+  for (const [key, value] of Object.entries(suites.api ?? {})) {
+    const path = `suites.api.${key}`;
+    const known = API_DEFAULT_KEYS[key as keyof typeof API_DEFAULT_KEYS];
+    if (!known) issues.push({ path, message: oneOf(Object.keys(API_DEFAULT_KEYS)) });
+    else if (typeof value === "object" && value !== null) {
+      for (const option of Object.keys(value).filter((each) => !known.includes(each))) {
+        issues.push({
+          path: `${path}.${option}`,
+          message: "depends on the resource: give it to the crudSuite it is for",
+        });
+      }
+    } else if (value !== undefined && typeof value !== "boolean") {
+      issues.push({ path, message: "must be true, false or its options" });
+    }
+  }
+  return issues;
 }
