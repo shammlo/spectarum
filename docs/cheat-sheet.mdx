@@ -173,6 +173,15 @@ whole project.
 | Test every operation of a resource            | `crudSuite(products)`; `patch: false` leaves one out                            |
 | Check every request without a token gets 401  | `unauthenticated: true` in the suite                                            |
 | Check each permission is enforced             | `permission` on the operations, `permissions: true` in the suite                |
+| Bring imported files up to date               | `npx spectarum import openapi.yaml --update`                                    |
+| See where the API and its OpenAPI file differ | `npx spectarum compare openapi.yaml`                                            |
+| Check a page can't be asked for a million rows | `pagination: { maxSize: 100, size: "meta.page_size" }` on the `table` or `list` |
+| Check wrong passwords are limited             | `rateLimitCase({ platform, path: "/auth/login", limit: 5, auth: false, body })` |
+| Turn checks on in every suite at once         | `suites: { api: { permissions: true }, web: { a11y: true } }` in the config     |
+| Check users can't reach each other's records  | `ownership: true` in the suite                                                  |
+| Check a request can't set `role` or `createdAt` | `protectedFields: true` in the suite                                          |
+| Check two people can't overwrite each other   | `versioned: true` on the resource                                               |
+| Check values exactly at a limit are accepted  | `boundaries: true` in `crudSuite` or `formSuite`                                |
 | Test search, filters, sorting, paging         | `table: { search, filters, ordering, pagination }` on the resource              |
 | Give table rows and the detail page schemas   | `table: { response: Row }`, `retrieve: { response: Detail }`                    |
 | Give update a body of its own                 | `update: { body: Profile }`                                                     |

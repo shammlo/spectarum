@@ -175,6 +175,27 @@ admin: {
 },
 ```
 
+### Which app is calling: `User-Agent`
+
+Requests say they come from `node` unless you say otherwise. When your API counts its apps, turns an
+old version away or answers each differently, give each platform the name of the app it stands for.
+It is sent with the sign-in too:
+
+```ts
+platforms: {
+  admin: { baseUrl, prefix: "/api/v1", headers: { "User-Agent": "StoreDashboard/1.0" } },
+  customer: { baseUrl, prefix: "/api/customer/v1", headers: { "User-Agent": "StoreApp/2.1 (Android 14)" } },
+},
+```
+
+- **One test** can be another app, such as a version too old to be served:
+  `scope.headers({ "User-Agent": "StoreApp/0.9" })`, or `headers({ … })` from a case's context.
+- **A web suite** names its browser: `browser: { userAgent: "…" }`. See [Browsers](/web/browsers).
+- **A mobile app** sends its own, set in the app's code: Appium can't change it.
+
+A user agent says which app is calling, never who: anyone can send any. Test who may do what with
+[permissions](/guides/permissions) and `ownership`.
+
 ### Sign-in and errors
 
 - **`auth`**: how requests sign in: `auth.login`, `auth.bearer`, `auth.apiKey`, `auth.basic`,
@@ -306,6 +327,69 @@ admin: {
 Both need a transport that applies them. The Playwright and Vitest runners use `nodeTransport()`
 from `@spectarum/core/node`, which does. Any other transport refuses to send a request without
 them, as does Playwright's `traceRequests`.
+
+## Checks for every suite
+
+Some checks belong in every suite: a request without a token is refused, each permission is
+enforced, a page is accessible. Turn them on once with `suites`, for the API and the web apart:
+
+```ts spectarum.config.ts
+export default defineConfig({
+  platforms: { /* … */ },
+  access,
+  suites: {
+    // Every crudSuite
+    api: { unauthenticated: true, permissions: true, protectedFields: true, boundaries: true },
+    // Every formSuite, tableSuite and detailSuite
+    web: { a11y: true },
+  },
+});
+```
+
+| In `api`          | Every `crudSuite` checks                                                                 |
+| ----------------- | ---------------------------------------------------------------------------------------- |
+| `unauthenticated` | [Requests without credentials](/guides/permissions#requests-without-credentials) are refused; `{ status: [401, 403] }` for another answer |
+| `permissions`     | [Each stated permission](/guides/permissions#3-turn-the-tests-on) is enforced; `{ denied: 404 }` for another answer |
+| `protectedFields` | [A request can't set](/guides/permissions#fields-a-request-must-not-set) what its body's schema leaves out |
+| `boundaries`      | [A value exactly at each limit](/guides/invalid-cases#values-at-the-limit) is accepted      |
+
+| In `web`     | It checks                                                                            |
+| ------------ | ------------------------------------------------------------------------------------ |
+| `a11y`       | [Accessibility](/web/accessibility-and-visual#accessibility) of each form, table and detail page |
+| `boundaries` | Each form accepts a value exactly at each limit                                      |
+| `keyboard`   | Each form can be filled and sent with the keyboard                                   |
+
+**A suite's own setting wins.** Turn a check off, or give it options, where one module differs:
+
+```ts
+crudSuite(notes, { permissions: false }); // any signed-in user may write a note
+crudSuite(products, { protectedFields: { except: ["status"] } });
+tableSuite(ordersTable, { signIn, a11y: false });
+```
+
+### When a suite can't be checked
+
+With `permissions: true` in the config and no `permission` on any of staff's operations, the run
+stops before its first test and says so, rather than leave staff out quietly:
+
+```
+TypeError: The config's `suites` turn on checks these cannot make:
+  - crudSuite(staff): permission tests need a `permission` on an operation or action, e.g. `create: { permission: "staff.add" }`. Or turn it off for this suite: `crudSuite(…, { permissions: false })`.
+```
+
+On Playwright nothing runs until it is fixed. On Vitest the file that registers the suite fails and
+the other files run. `npx spectarum list` shows the same without a runner.
+
+- **Some operations state a permission and others don't**: those that do are tested. `npx spectarum
+  doctor` warns of each that doesn't, since only you know whether it should.
+- **TypeScript** catches a misspelled check, or a permission your API doesn't have, as you type. It
+  can't know that a permission is missing.
+- **Nothing to check** is no mistake, so nothing is added and nothing fails: protected fields on a
+  resource that is only read, boundaries on a body without limits, sign-in checks on a platform
+  without `auth`, permissions on a platform other than `access.platform`.
+
+One Playwright config may hold several Spectarum configs, one per project. Their `suites` must then be
+the same: Playwright reads a test file once for all of them.
 
 ## Everything else
 
