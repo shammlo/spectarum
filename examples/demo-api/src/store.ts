@@ -1,6 +1,6 @@
-import { DEMO_USERS } from "./credentials.ts";
+import { DEMO_CUSTOMERS, DEMO_USERS } from "./credentials.ts";
 
-export { DEMO_PARTNER_KEY, DEMO_USERS } from "./credentials.ts";
+export { DEMO_CUSTOMERS, DEMO_PARTNER_KEY, DEMO_USERS } from "./credentials.ts";
 
 /**
  * Every permission, Django style: `<collection>.<view|add|change|delete>`, plus staff actions
@@ -109,6 +109,19 @@ export interface Activity {
   created_at: string;
 }
 
+/** A section's filters under a name, private to the user who saved them. */
+export interface SavedView {
+  id: number;
+  owner_id: number;
+  name: string;
+  section: "products" | "orders" | "customers";
+  /** The section's query string: `status=draft&ordering=-price`. */
+  query: string;
+  pinned: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
 /** A background job, such as a CSV export: pending at first, done a moment later. */
 export interface Job {
   id: number;
@@ -181,7 +194,10 @@ export interface Order {
   shipping_address: Address | null;
   status: OrderStatus;
   total: number;
-  created_by: number;
+  /** By the staff, or by the customer: in the shop's app, or anywhere else. */
+  placed_from: "staff" | "app" | "web";
+  /** The member of staff who made it; null for a customer's own. */
+  created_by: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -200,6 +216,12 @@ export interface Session {
   expiresAt: number;
 }
 
+/** A customer signed in to the shop's own API. */
+export interface CustomerSession {
+  customerId: number;
+  expiresAt: number;
+}
+
 /** An uploaded file, kept in memory and served at its path under `/media`. */
 export interface Media {
   type: string;
@@ -215,6 +237,9 @@ export class Store {
   /** Deleted products, until restored or deleted for good: out of every list but the trash. */
   trashedProducts = new Map<number, Product>();
   customers = new Map<number, Customer>();
+  /** Passwords of the customers who signed up, by id: apart, so no answer holds one. */
+  customerPasswords = new Map<number, string>();
+  customerSessions = new Map<string, CustomerSession>();
   orders = new Map<number, Order>();
   orderNotes = new Map<number, OrderNote>();
   /** Price-list rows by product id. */
@@ -227,6 +252,7 @@ export class Store {
   media = new Map<string, Media>();
   activity = new Map<number, Activity>();
   jobs = new Map<number, Job>();
+  savedViews = new Map<number, SavedView>();
   /** The demo outbox: every email the API sent. */
   outbox = new Map<number, Email>();
   /** Password-reset tokens, each good once, for an hour. */
@@ -269,6 +295,8 @@ export class Store {
       this.products,
       this.trashedProducts,
       this.customers,
+      this.customerPasswords,
+      this.customerSessions,
       this.orders,
       this.orderNotes,
       this.priceRows,
@@ -278,6 +306,7 @@ export class Store {
       this.media,
       this.activity,
       this.jobs,
+      this.savedViews,
       this.outbox,
       this.resetTokens,
       this.loginFailures,
@@ -358,6 +387,10 @@ export class Store {
       };
       this.customers.set(customer.id, customer);
     }
+    for (const { email, password } of Object.values(DEMO_CUSTOMERS)) {
+      const customer = [...this.customers.values()].find((one) => one.email === email);
+      if (customer) this.customerPasswords.set(customer.id, password);
+    }
 
     // Orders over the last few days, so a date range has something to narrow.
     const day = 24 * 60 * 60 * 1000;
@@ -376,7 +409,8 @@ export class Store {
         shipping_address: null,
         status,
         total: Math.round(items.reduce((sum, i) => sum + i.unit_price * i.quantity, 0) * 100) / 100,
-        created_by: 1,
+        placed_from: customerId === null ? "staff" : "web",
+        created_by: customerId === null ? 1 : null,
         created_at: when,
         updated_at: when,
       };
