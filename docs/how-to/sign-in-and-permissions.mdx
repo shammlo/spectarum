@@ -151,6 +151,27 @@ products › permissions › create denied without products.add
 crudSuite(products, { permissions: { denied: [403, 404] } });
 ```
 
+### How do I check that a user can't open someone else's record?
+
+```ts
+crudSuite(savedViews, { ownership: true });
+```
+
+One user makes a record, and another with the same permissions must be refused it and not see it in
+the lists. See [Records that belong to one user](/guides/permissions#records-that-belong-to-one-user).
+
+### How do I check that nobody can make themselves an admin?
+
+```ts
+crudSuite(users, {
+  protectedFields: { fields: { role: "admin" }, operations: ["patch"], as: "editor" },
+});
+```
+
+An editor, who may change users, sends a valid patch with `role` added, and the same for each other
+field the response has and the body doesn't. The API must refuse it or leave the field alone. See
+[Fields a request must not set](/guides/permissions#fields-a-request-must-not-set).
+
 ### I can't create users through the API. Can I use fixed accounts?
 
 Yes. List them as `personas` in `access`, then say what each may do:
