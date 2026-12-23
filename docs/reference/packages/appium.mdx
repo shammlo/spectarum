@@ -1,0 +1,554 @@
+---
+title: "@spectarum/appium"
+sidebarTitle: "appium"
+icon: "package"
+description: "Every export of @spectarum/appium, from its doc comments."
+---
+
+{/* Written by scripts/api-docs.mjs from the doc comments in the code. Do not edit: run `pnpm api`. */}
+
+<Info>
+  Generated from the code's doc comments: every export, with its signature and types. To find an option and its default, start with [Options](/reference/options).
+</Info>
+
+Form specs on Android apps through Appium and WebdriverIO: the suite, the form driver and the session. See [Your first mobile test](/mobile/getting-started).
+
+Import from `@spectarum/appium`.
+
+## Functions
+
+### appium
+
+```ts
+function appium(options: AppiumOptions): MobileApp;
+```
+
+An app reached through an Appium server, for `formSuite`. The session starts when the first case runs, and every case after it restarts the app, so each starts on its first screen. A session that is gone when a case starts is replaced by a new one.
+
+**Example**
+
+```ts
+export const app = appium({ apk: "./app-release.apk" });
+```
+
+### detailSuite
+
+```ts
+function detailSuite(spec: DetailSpec, options: ScreenSuiteOptions): TestSuite;
+```
+
+A detail screen's case, on a record made through the API and opened by the deep link: **shows a record's values**, each found by the identifier of its key, its `locate`, or the text beside or below its label.
+
+**Example**
+
+```ts
+register([detailSuite(categoryDetail, { app, link: "demo://app" })]);
+```
+
+### formSuite
+
+```ts
+function formSuite(spec: FormSpec, options: FormSuiteOptions): TestSuite;
+```
+
+Every case of a form as a suite, run in an app through Appium: the valid submission, one invalid case per constraint on its fields, then the cases written by hand. The app restarts before each case, and the cases run one after another. Register it with `@spectarum/vitest`.
+
+An invalid case passes when the field it is about shows its error. It fails if the error does not show, or if a sign of success shows instead.
+
+With a `resource` on the spec, each case builds a payload through the API first and fills the form with it, and the record a valid submission creates is found through the API (by `createdBy`) and deleted.
+
+**Example**
+
+```ts mobile/signup.test.ts
+import { appium, formSuite } from "@spectarum/appium";
+import { register } from "@spectarum/vitest";
+
+const app = appium({ apk: "./app-release.apk" });
+register([formSuite(signupForm, { app })]);
+```
+
+### openForm
+
+```ts
+function openForm(driver: WebdriverIO.Browser, spec: FormSpec, options?: FormOptions): Promise<FormDriver>;
+```
+
+Finds a form on the app's screen from its spec and returns a driver to fill, submit and check it. The app must be on the screen that shows the form, or on one with the button the spec's `open` names. The spec's `url` is not used: an app has none.
+
+**Example**
+
+```ts
+const driver = await remote({ capabilities });
+const form = await openForm(driver, signupForm, { seed: 1 });
+await form.fill({ plan: "Team" });
+await form.submit();
+await form.expectAccepted();
+```
+
+### openLink
+
+```ts
+function openLink(driver: WebdriverIO.Browser, url: string): Promise<void>;
+```
+
+Opens a deep link in the app under test, whichever other apps could open it too. The app is left running, so whoever signed in stays signed in.
+
+**Example**
+
+```ts
+await openLink(driver, "myapp://app/orders/12");
+```
+
+### shown
+
+```ts
+function shown(driver: WebdriverIO.Browser, target: Target): Promise<WebdriverIO.Element>;
+```
+
+Waits up to 20 seconds for something to show in the app, scrolling to it, and gives its WebdriverIO element. A string is an identifier, as a field's key is: React Native's `testID`, Flutter's `Semantics(identifier:)`, or an Android resource id. To tap it or read it, use `tap` or `textOf`.
+
+**Example**
+
+```ts
+const photo = await shown(driver, "product-photo");
+await photo.longPress();
+```
+
+### signIn
+
+```ts
+function signIn(spec: FormSpec, credentials: Credentials, options?: Pick<SignInSuiteOptions, "timeout" | "platform">): (driver: WebdriverIO.Browser, context: Pick<CaseContext, "step">) => Promise<void>;
+```
+
+Signs the app in before a suite's form or screen is looked for, for its `beforeOpen`: types the credentials in the app's sign-in form, submits, and waits for its `success`. A case written by hand calls it with the session and its own context: `signIn(form, credentials)(driver, context)`.
+
+**Example**
+
+```ts
+tableSuite(ordersTable, {
+  app,
+  beforeOpen: signIn(signInForm, {
+    email: env("APP_EMAIL"),
+    password: env.secret("APP_PASSWORD"),
+  }),
+});
+```
+
+### signInSuite
+
+```ts
+function signInSuite(spec: FormSpec, options: SignInSuiteOptions): TestSuite;
+```
+
+Signs in through the app's own sign-in form, as a user does, with credentials from the environment: **signs in through the app** (the spec's `success` shows), and with `wrongPassword`, **refuses a wrong password**. The app restarts before each case; one that keeps its user signed in needs `appium({ apk, reset: "clear" })` to start on the form again.
+
+**Example**
+
+```ts
+register([
+  signInSuite(signInForm, {
+    app,
+    credentials: { email: env("APP_EMAIL"), password: env.secret("APP_PASSWORD") },
+    wrongPassword: { field: "password", error: /invalid email or password/i },
+  }),
+]);
+```
+
+### tableSuite
+
+```ts
+function tableSuite(spec: TableSpec, options: TableSuiteOptions): TestSuite;
+```
+
+The cases a list on a phone implies, from the same `tableSpec` a web table has. Each case creates its records through the API before the app opens the list, and deletes them after:
+
+- **shows a record in its row**, with each column's value; - **searches by** each search field: the record is found, and one that does not match is not; - **shows the empty state when nothing matches**, with the spec's `empty`; - **filters by** each filter given: the record shows, and no row with another value; - **opens a record's detail screen**, with `detail`; - **deletes a record after confirming**, and **keeps a record when deleting is cancelled**.
+
+A row is found by the identifier `row-<id>`, else as what can be tapped around the text of the spec's `row` field. A phone has no column headers or page buttons: sorting and paging are not tested, and a list that loads more as it scrolls is scrolled to the record.
+
+**Example**
+
+```ts
+register([tableSuite(categoriesTable, { app, link: "demo://app", detail: categoryDetail })]);
+```
+
+### tap
+
+```ts
+function tap(driver: WebdriverIO.Browser, target: Target): Promise<void>;
+```
+
+Taps something in the app, once it shows: a tab, a button, a row. For the way to a form or a list, in a suite's `beforeOpen`, and for cases written by hand.
+
+**Example**
+
+```ts
+formSuite(signUpForm, { app, beforeOpen: (driver) => tap(driver, "tab-account") });
+```
+
+### textOf
+
+```ts
+function textOf(driver: WebdriverIO.Browser, target: Target): Promise<string>;
+```
+
+Reads the text something shows in the app, once it shows.
+
+**Example**
+
+```ts
+expect(await textOf(driver, "total")).toBe("$24.50");
+```
+
+### unsupportedIn
+
+```ts
+function unsupportedIn(spec: FormSpec): string[];
+```
+
+Everything in a spec this package cannot do on a phone, each naming its option: a web spec that uses them runs on Playwright, and a copy without them runs here.
+
+## Classes
+
+### FormAcceptedError
+
+An invalid value was accepted: a sign of success showed after submitting it.
+
+Extends [`FormError`](/reference/packages/playwright#formerror).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `name` | `string` | Always `"FormAcceptedError"`. |
+
+### FormDriver
+
+An opened form in an app: fills its fields, submits it, and checks the errors and success it shows. `openForm` makes one.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `new (driver, spec, options?)` |  | Constructs a new instance of the `FormDriver` class |
+| `acceptedBy()` | `Promise<string \| undefined>` | How the form shows it accepted what was submitted, by a sign that was not there before the submit, or `undefined` while it has not. |
+| `driver` | `WebdriverIO.Browser` | The WebdriverIO session the app runs in. |
+| `errorOf(key, message?)` | `Promise<FieldErrorReport>` | Reads a field's error now, by every rule, without waiting. |
+| `expectAccepted()` | `Promise<void>` | Waits for the spec's signs of success: all of them, or one with `logic: "or"`. |
+| `expectError(key, message?, timeout?, constraint?)` | `Promise<FieldErrorReport>` | Waits for a field to show an error. With `message`, the error must contain it (a string, any case) or match it (a RegExp). Without one, the message the spec gives for the broken constraint, else the field's `message`, else any error. |
+| `expectRejected(key, message?, timeout?, constraint?)` | `Promise<FieldErrorReport>` | After submitting an invalid value: waits for the field's error, as `expectError` does, and fails with a `FormAcceptedError` if a sign of success shows instead that was not there before submitting. |
+| `field(key)` | `Promise<WebdriverIO.Element>` | The control of the field `key`, found by its rules; fails with every way it tried when none matches. |
+| `fill(set?)` | `Promise<readonly FilledField[]>` | Fills every field in order with a valid value, or the value `set` gives. A field whose `when` condition does not hold on the screen is left alone. Hides the keyboard when done. |
+| `held()` | `Promise<ReadonlyMap<string, string>>` | What each filled field shows now, by its key: its text, the chosen options, or `checked`. Passwords and files are left out, and so is a field that cannot be found again, such as one known only by the hint it showed while empty. |
+| `heldValue(key)` | `Promise<string \| undefined>` | What a text-like field holds now, or `undefined` for a field that is not one or cannot be read: to see whether it took the value typed into it, as a field with a maximum length may not. |
+| `platform` | [`Platform`](/reference/packages/appium#platform) | The platform the app runs on. |
+| `remember()` | `Promise<void>` | Notes what the screen shows before anything is filled, so the "text near the field" rule never takes it for an error. Runs on its own once the first field is found, or as `openForm` returns when the spec has `ready`. |
+| `spec` | [`FormSpec`](/reference/packages/ui#formspec) | The spec the form follows. |
+| `submit()` | `Promise<void>` | Taps the form's submit button, after hiding the keyboard that may cover it. |
+| `success` | [`SuccessDef`](/reference/packages/ui#successdef) | How the form shows it accepted a submission: the spec's `success`, else the id `success`. |
+| `values` | `readonly FilledField[]` | The fields as filled so far, with the value each was given. |
+
+### FormError
+
+A form could not be filled, submitted or checked as its spec says.
+
+Extends `Error`.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `name` | `string` | Always `"FormError"`. |
+
+### UnsupportedError
+
+The spec or the suite asks for something `@spectarum/appium` does not do on a mobile app, such as a `url` success or the accessibility case. The message names the option.
+
+Extends [`FormError`](/reference/packages/playwright#formerror).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `name` | `string` | Always `"UnsupportedError"`. |
+
+## Constants
+
+### IDS
+
+```ts
+const IDS: Readonly<{ submit: "submit"; success: "success"; error: (field: string) => string; option: (field: string, option: string) => string; }>
+```
+
+The identifiers a form's parts are found by, when the spec does not say otherwise: React Native's `testID`, an Android resource id or a Flutter `Semantics(identifier:)`.
+
+## Interfaces
+
+### A11yOptions
+
+How a suite's accessibility case checks its screen.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `ignore?` | `readonly TextMatch[]` | Controls to leave out, by their identifier, text or label: `["terms-link", /map/i]`. |
+| `minSize?` | `number \| false` | The least width and height of what can be tapped, in dp. Defaults to 48, Android's own guidance; `false` does not check sizes. |
+
+### AppiumOptions
+
+What `appium()` takes: where the session comes from, and how a case gets a fresh app.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `apk?` | `string` | The Android app to test: its `.apk` file, from the folder the tests run in. It is all an app on your own emulator needs: the server is `http://127.0.0.1:4723`, where `appium` listens, and the app is given the permissions it asks for. `remote` changes any of it. |
+| `appId?` | `string` | The app to restart: its Android package or iOS bundle id. Defaults to the one Appium reads from the app, or the capabilities' `appium:appPackage` or `appium:bundleId`. |
+| `connect?` | `() => Promise<WebdriverIO.Browser>` | Makes the session yourself instead, e.g. to reuse one your tests already have. |
+| `devices?` | `readonly Readonly<Record<string, unknown>>[]` | Several devices or emulators, one per Vitest worker, so test files run on them side by side. Each entry is capabilities merged into `remote`'s, such as `{ "appium:udid": "emulator-5556" }`; worker n (Vitest's `VITEST_POOL_ID`) takes entry n. Each device also gets its own UiAutomator2 `appium:systemPort` (8200 and up) or iOS `appium:wdaLocalPort` (8100 and up), unless its entry gives one. Set Vitest's `maxWorkers` to the number of devices at most. |
+| `remote?` | [`RemoteOptions`](/reference/packages/appium#remoteoptions) | The Appium server and capabilities, given to WebdriverIO's `remote()`, for what `apk` does not say: another server, a device farm, more capabilities. Without `apk`, it needs them all: `{ port: 4723, capabilities: { platformName: "Android", "appium:automationName": "UiAutomator2", … } }`. |
+| `reset?` | `"restart" \| "clear" \| "none" \| ((driver: WebdriverIO.Browser) => unknown)` | What each case after the first does to start from a fresh app. `"restart"` (the default) stops and starts the app, `"clear"` also erases what it stored (a login, a draft), `"none"` leaves it as the last case left it, and a function does your own reset, such as opening a deep link. With `"clear"`, Android takes back the permissions the app was given; they are given again when the capabilities have `appium:autoGrantPermissions`. |
+
+### BackgroundOptions
+
+The app is left for another and opened again, with the form filled.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `seconds?` | `number` | How long the app is away. Defaults to 3 seconds. |
+
+### ErrorReading
+
+What one error rule found.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `found` | `boolean` | Whether it shows an error. |
+| `rule` | `string` | The rule: the way it looked, or `text near the field`. |
+| `text` | `string` | The error's text, when it has one. |
+
+### FieldErrorReport
+
+A field's error, with what each rule found.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `field` | `string` | The field's key. |
+| `found` | `boolean` | Whether any rule found an error. |
+| `readings` | `readonly ErrorReading[]` | What each rule found, in the order they were tried. |
+| `text` | `string` | The error's text, empty when none was found. |
+
+### FilledField
+
+What filling did, field by field: reported with a failure.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `field` | `string` | The field's key. |
+| `filled` | `boolean` | `false` when its `when` condition did not hold, so it was left alone. |
+| `value` | [`FieldValue`](/reference/packages/ui#fieldvalue) | What was filled, or meant to be. |
+
+### FormOptions
+
+What `openForm` takes: the values to fill, timeouts, and the context value functions get.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `api?` | [`FormApi`](/reference/packages/playwright#formapi) | The typed API client, for `value` and `options` functions that read from the API. |
+| `faker?` | `FakerLike \| false` | The faker for fields with a `faker` generator. Defaults to `@faker-js/faker` when it is installed; `false` never loads it. |
+| `platform?` | [`Platform`](/reference/packages/appium#platform) | The app's platform. Defaults to what the session says (`driver.isIOS`). iOS selectors are written but not yet tested. |
+| `seed?` | `string \| number` | The same seed fills the same values. Defaults to `"spectarum"`. |
+| `timeout?` | `number` | Milliseconds to wait for each field, unless the spec or the field says otherwise. Defaults to 20000. |
+| `unique?` | `(label?: string) => string` | Makes run-unique values; pass `run.unique` in a test. |
+| `values?` | `Readonly<Record<string, FieldValue>>` | Values `fill()` uses for these fields instead of generating them; `set` still wins. |
+
+### FormSuiteOptions
+
+What `formSuite` takes: the app, which cases to run, your own cases and hooks.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `a11y?` | `boolean \| A11yOptions` | Adds "has no accessibility problems": every control of the open form that can be tapped or typed in has a name a screen reader can say, and is at least 48 dp wide and high. Android only. |
+| `afterAccepted?(form, context)` | `unknown` | Runs after the form accepted a submission, even one it should have rejected. |
+| `app` | [`MobileApp`](/reference/packages/appium#mobileapp) | The app the form is in: `appium({ apk: "./app-release.apk" })`. |
+| `artifacts?` | `string \| false` | Where a failing case saves a screenshot, the app's page source and the device's log, as `<artifacts>/<suite>/<case>.png`, `.xml` and `.log`; the failure says where, and how the app crashed when the log shows it did. Relative to the working directory. Defaults to `"test-results/appium"`; `false` saves nothing. |
+| `background?` | `boolean \| BackgroundOptions` | Adds "keeps its values in the background": the app is left with the form filled for `seconds` (3 by default), must hold what it held, and submits. |
+| `beforeOpen?(driver, context)` | `unknown` | Runs once the app is fresh, before the form is looked for: sign in, go to the form's screen. |
+| `cases?` | `readonly (CustomCase \| ScriptedCase)[]` | Cases written by hand, after the derived ones: values and the expected error, or code. |
+| `checkSaved?` | `boolean` | For an edit form: after a valid submission shows success, read the record through the API and check that it holds what was typed into its text, number and toggle fields. Defaults to `true`: Appium does not see the app's requests, so this is what says the edit was saved. |
+| `createdBy?` | `readonly string[]` | For a spec with a `resource`: the fields whose values find the record a valid submission created, so it is deleted after the case. Defaults to the fields marked `unique()`, else the email fields. Only a record the lookup did not find before the submit is deleted, and only after a sign of success showed. |
+| `errorTimeout?` | `number` | Milliseconds to wait for an invalid case's error. Defaults to 5000. |
+| `except?` | `readonly string[]` | No invalid cases for these fields. |
+| `faker?` | `FakerLike \| false` | The faker for fields with a `faker` generator. Defaults to `@faker-js/faker` when it is installed; `false` never loads it. |
+| `fields?` | `readonly string[]` | Invalid cases only for these fields. |
+| `generated?` | `false` | `false` runs only the cases written by hand: no valid submission, no invalid cases. |
+| `link?` | [`Link`](/reference/packages/appium#link) | For an edit form (a spec whose `url` names the record, `/categories/:id/edit`): the deep link that opens the form, as a prefix the filled-in url is added to (`"demo://app"` opens `demo://app/categories/12/edit`), or a function of the url and the record. Each case creates the record through the API, then opens the link after `beforeOpen`. |
+| `offline?` | [`OfflineOptions`](/reference/packages/appium#offlineoptions) | Adds "shows an error when offline": the form is submitted with Wi-Fi and mobile data off, and the app must show `text`, not success; back online, the same form submits. Android only, and not on a device connected over Wi-Fi, which would lose Appium too. |
+| `platform?` | [`Platform`](/reference/packages/appium#platform) | The app's platform. Defaults to what the session says. |
+| `rotate?` | `boolean` | Adds "keeps its values when rotated": the filled form is turned to landscape, must hold what it held, and submits once turned back. |
+| `skip?` | `Readonly<Record<string, string>>` | Cases to skip, by title or id, each with the reason. |
+| `tags?` | `readonly string[]` | Tags for every case. |
+| `timeout?` | `number` | Milliseconds to wait for each field, unless the spec or the field says otherwise. Defaults to 20000. |
+| `title?` | `string` | The suite's title. Defaults to the spec's name: "signup form". |
+| `unsavedChanges?` | `boolean \| UnsavedChangesOptions` | Adds "warns before leaving with unsaved changes": `true` presses Android's Back on the filled form and expects a dialog; `{ leave, text }` taps something of the app's, or names what a dialog of its own asks. |
+| `valid?` | `boolean` | Include the valid submission. Defaults to `true`. |
+| `video?` | `boolean` | Records every case and keeps the video of the ones that fail, beside the screenshot, as `<case>.mp4`. Defaults to `false`: recording slows a device down. |
+
+### MobileApp
+
+An app under test: the WebdriverIO session it runs in, opened once and shared by the cases of a suite, with the app restarted before each case after the first.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `close()` | `Promise<void>` | Ends the session, if one opened. `register` and `test` from `@spectarum/vitest` do it when the test file ends; call it yourself with another `test`, or for a session `connect` made. |
+| `open(options?)` | `Promise<WebdriverIO.Browser>` | The session, with the app fresh: started on the first call, restarted after. With `{ launch: false }` the app is stopped and left so, for a deep link to start it: a link sent to an app still starting is lost, as React Native drops one that comes before its JavaScript runs. |
+
+### MobileCaseContext
+
+A case's context: everything a Spectarum case gets, and the app's session.
+
+Extends `CaseContext<RegisteredResources>`.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `driver` | `WebdriverIO.Browser` | The WebdriverIO session the app runs in. |
+| `record?` | `Readonly<Record<string, unknown>>` | For an edit form: the record made through the API for this case to edit. |
+
+### OfflineOptions
+
+The form is submitted with the device offline: the app must say so, and not show success.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `retry?` | `boolean` | Submits again once the device is back online, without filling the form again, and expects it to be accepted. Defaults to `true`. |
+| `text` | `string \| RegExp` | What the app shows, on the screen or in a toast: `/no connection/i`. |
+
+### OpenOptions
+
+How `MobileApp.open()` leaves the app.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `launch?` | `boolean` | `false` stops the app and leaves it stopped, for a deep link to start. Defaults to `true`. |
+
+### ScreenSuiteOptions
+
+What `tableSuite` and `detailSuite` both take.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `a11y?` | `boolean \| A11yOptions` | Adds "has no accessibility problems", as for `formSuite`, on the open screen. |
+| `app` | [`MobileApp`](/reference/packages/appium#mobileapp) | The app the screen is in: `appium({ apk: "./app-release.apk" })`. |
+| `artifacts?` | `string \| false` | Where a failing case saves what the app showed, as for `formSuite`; `false` saves nothing. |
+| `beforeOpen?(driver, context)` | `unknown` | Runs once the app is fresh and the case's records exist, before the link opens: sign in, go to the screen. `context.record` is the case's record. |
+| `link?` | [`Link`](/reference/packages/appium#link) | The deep link that opens the screen, as a prefix the spec's url is added to (`"demo://app"` opens `demo://app/categories`), or a function of the url and the record. Without it, the screen is the one the app starts on, or the one `beforeOpen` goes to. |
+| `platform?` | [`Platform`](/reference/packages/appium#platform) | The app's platform. Defaults to what the session says. |
+| `skip?` | `Readonly<Record<string, string>>` | Cases to skip, by title or id, each with the reason. |
+| `tags?` | `readonly string[]` | Tags for every case. |
+| `timeout?` | `number` | Milliseconds to wait for rows and values, unless the spec says. Defaults to 20000. |
+| `title?` | `string` | The suite's title. Defaults to the spec's name: "categories table". |
+| `video?` | `boolean` | Keeps a video of each failing case, as for `formSuite`. |
+
+### ScriptedCase
+
+A case written as code: it gets the opened form and does the rest.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `run(form, context)` | `unknown` | Does the case with the opened form; throwing fails it. |
+| `tags?` | `readonly string[]` | Tags for this case. |
+| `title` | `string` | The case's title. |
+
+### SignInSuiteOptions
+
+What `signInSuite` takes: the app, the credentials to type, and what a wrong password shows.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `app` | [`MobileApp`](/reference/packages/appium#mobileapp) | The app the form is in: `appium({ apk: "./app-release.apk" })`. |
+| `artifacts?` | `string \| false` | Where a failing case saves a screenshot, and the app's page source and the device's log with the secrets masked in them. Defaults to `"test-results/appium"`; `false` saves nothing. |
+| `beforeOpen?(driver, context)` | `unknown` | Runs once the app is fresh, before the form is looked for: go to the sign-in screen. |
+| `credentials` | [`Credentials`](/reference/packages/core-sessions#credentials) | What to type in each field. Only these fields are filled. |
+| `errorTimeout?` | `number` | Milliseconds to wait for the wrong password's error. Defaults to 10000. |
+| `link?` | `string` | The deep link that opens the sign-in screen: `"myapp://app/sign-in"`. It starts the app, or opens after `beforeOpen`. |
+| `platform?` | [`Platform`](/reference/packages/appium#platform) | The app's platform. Defaults to what the session says. |
+| `skip?` | `Readonly<Record<string, string>>` | Cases to skip, by title or id, each with the reason. |
+| `tags?` | `readonly string[]` | Tags for every case. |
+| `timeout?` | `number` | Milliseconds to wait for each field, unless the spec or the field says otherwise. Defaults to 20000. |
+| `title?` | `string` | The suite's title. Defaults to the spec's name: "sign-in form". |
+| `wrongPassword?` | `{ readonly field: string; readonly error: TextMatch; }` | Adds "refuses a wrong password": the same credentials with `field` changed, after which the app must show the text `error` and not sign in. |
+
+### TableSuiteOptions
+
+What `tableSuite` takes: the app, how to reach the list, and what a phone does its own way.
+
+Extends [`ScreenSuiteOptions`](/reference/packages/appium#screensuiteoptions).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `detail?` | [`DetailSpec`](/reference/packages/ui#detailspec) | Adds "opens a record's detail screen": tapping a row must show this spec's values. |
+| `reveal?` | `"swipe-left" \| "swipe-right" \| "long-press"` | What shows a row's actions, such as Delete, when the row does not: a swipe to the left or right, or a long press. |
+
+### UnsavedChangesOptions
+
+Leaving a form with changes must ask first. `true` presses Android's Back and expects a dialog of the system's; `leave` taps something of the app's instead (a Cancel button, a tab), and `text` is what the app asks, for a dialog of its own (Flutter's, a React Native view).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `leave?` | [`Where`](/reference/packages/ui#where) |  |
+| `text?` | `string \| RegExp` |  |
+
+## Types
+
+### Credential
+
+```ts
+type Credential = string | Secret | EnvRef<string> | EnvRef<Secret>;
+```
+
+A credential: as is, a `Secret`, or read from the environment when the case runs.
+
+### Credentials
+
+```ts
+type Credentials = Readonly<Record<string, Credential>>;
+```
+
+What to type in each field of a sign-in form, by the spec's field names: `{ email: env("APP_EMAIL"), password: env.secret("APP_PASSWORD") }`. A secret, a password field and a field named like a secret are masked in failures.
+
+### FormApi
+
+```ts
+type FormApi = CaseContext<RegisteredResources>["api"];
+```
+
+The typed API client a case has, as `value` and `options` functions get it.
+
+### Link
+
+```ts
+type Link = string | ((path: string, record: Readonly<Record<string, unknown>>) => string);
+```
+
+How a spec's url becomes a deep link: a prefix it is added to, or a function that makes it.
+
+### Platform
+
+```ts
+type Platform = "android" | "ios";
+```
+
+The mobile platform an app runs on. Android is tested; iOS selectors are written, not yet tested.
+
+### RemoteOptions
+
+```ts
+type RemoteOptions = Parameters<typeof remote>[0];
+```
+
+What WebdriverIO's `remote()` takes: the Appium server and the capabilities.
+
+### Target
+
+```ts
+type Target = string | Locate;
+```
+
+What to look for on the screen: its identifier, or a locate such as `{ text: "Account" }`.
+
+### TextMatch
+
+```ts
+type TextMatch = string | RegExp;
+```
+
+Text to match: a string (a substring, any case, unless `exact`) or a pattern.

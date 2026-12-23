@@ -130,7 +130,7 @@ The test-scoped fixtures `test` adds: the typed client and the helpers that make
 | Member | Type | What it is |
 | --- | --- | --- |
 | `api` | `TestScope<RegisteredResources>["api"]` | Typed clients, one per resource: `api.products.list()`. |
-| `as` | `TestScope<RegisteredResources>["as"]` | Acts as another user, as an action's tests do: `as(["products.view"])` for exactly those permissions, `as("viewer")` for a persona, `as({ email, password })` to sign in. |
+| `as` | `TestScope<RegisteredResources>["as"]` | Acts as another user, as an action's tests do: `as(["products.view"])` for exactly those permissions (add `{ user: "ben" }` for a second one with the same), `as("viewer")` for a persona, `as({ email, password })` to sign in. |
 | `build` | `TestScope<RegisteredResources>["build"]` | The payload `create` would send, with dependencies created. |
 | `call` | `TestScope<RegisteredResources>["call"]` | Calls an action: `call(publish, { id: product.id }, { expect: 200 })`. |
 | `create` | `TestScope<RegisteredResources>["create"]` | Creates a record and its dependencies, all deleted when the test ends. |
@@ -420,6 +420,7 @@ Extends [`PageSetupOptions`](/reference/packages/playwright#pagesetupoptions).
 | `afterAccepted?(form, context)` | `unknown` | Runs after the form accepted a submission, even one it should have rejected: read the record from `form.acceptedResponse` and delete it. |
 | `afterLoad?(page, context)` | `unknown` | Runs once the form's page has loaded (and is `ready`): close a tour, accept a banner. |
 | `beforeOpen?(page, context)` | `unknown` | Runs before the form opens, on the test's page: sign in, set a cookie, mock a request. |
+| `boundaries?` | `boolean` | Adds a valid case for each limit of a field: `accepts name of 100 characters`, `accepts quantity of 1`. It also fails when the input itself is too short for the limit (its `maxlength`). |
 | `cases?` | `readonly (CustomCase \| ScriptedCase)[]` | Cases written by hand, after the derived ones: values and the expected error, or code. |
 | `errorTimeout?` | `number` | Milliseconds to wait for an invalid case's error. Defaults to 5000. |
 | `except?` | `readonly string[]` | No invalid cases for these fields. |
