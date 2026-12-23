@@ -88,7 +88,7 @@ export interface SpectarumTestFixtures {
   existing: TestScope<RegisteredResources>["existing"];
   /**
    * Acts as another user, as an action's tests do: `as(["products.view"])` for exactly those
-   * permissions, `as("viewer")` for a persona, `as({ email, password })` to sign in.
+   * permissions (add `{ user: "ben" }` for a second one with the same), `as("viewer")` for a persona, `as({ email, password })` to sign in.
    */
   as: TestScope<RegisteredResources>["as"];
   /** Calls an action: `call(publish, { id: product.id }, { expect: 200 })`. */
@@ -120,7 +120,23 @@ export function spectarum(
   if (options.envFiles !== false) loadEnv(options.envFiles === true ? {} : options.envFiles);
   // The run id for every worker; this process deletes the run's shared tokens on exit.
   startRun();
+  seen.push(options.config);
   return { use: { spectarum: options } };
+}
+
+/** The configs this process's Playwright config gave `spectarum()`, one per project that has its own. */
+const seen: SpectarumOptions["config"][] = [];
+
+/** The config whose `suites` apply to a file's suites, declared before Playwright picks a project. */
+export function registeredConfig(): SpectarumOptions["config"] | undefined {
+  const last = seen.at(-1);
+  const suites = JSON.stringify(last?.suites ?? {});
+  if (seen.some((config) => JSON.stringify(config.suites ?? {}) !== suites)) {
+    throw new TypeError(
+      "Two projects of this Playwright config have different `suites` in their Spectarum configs, and a test file is read once for both. Give them the same `suites`, or say the checks in each crudSuite.",
+    );
+  }
+  return last;
 }
 
 /**
@@ -250,7 +266,8 @@ export const test = base.extend<SpectarumTestFixtures, SpectarumWorkerFixtures>(
     use((resource, overrides, options) => scope.build(resource, overrides, options)),
   existing: async ({ scope }, use) => use((resource, options) => scope.existing(resource, options)),
   as: async ({ scope }, use) =>
-    use(((who: never) => scope.as(who)) as TestScope<RegisteredResources>["as"]),
+    use(((who: never, options: never) =>
+      scope.as(who, options)) as TestScope<RegisteredResources>["as"]),
   call: async ({ scope }, use) => use(scope.call),
 });
 

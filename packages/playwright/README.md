@@ -329,7 +329,7 @@ Form, table and detail suites take the same options for the browser their cases 
 
 ```ts
 formSuite(staffForm, {
-  browser: { timezone: "Asia/Baghdad" }, // also viewport, locale, colorScheme, mobile
+  browser: { timezone: "Asia/Baghdad" }, // also viewport, locale, colorScheme, mobile, userAgent
   matrix: ["mobile", "rtl"], // every case once per browser, each a suite of its own
   clock: { time: "2026-03-01T09:00:00Z" }, // the page's clock starts here
   mock: {

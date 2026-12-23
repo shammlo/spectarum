@@ -11,7 +11,8 @@ import type {
 } from "@spectarum/core";
 import { createRunContext, declarePlan, executeCase } from "@spectarum/core/internal";
 import { fromCaller } from "./caller.js";
-import { annotate, type SpectarumOptions, test } from "./fixtures.js";
+import { annotate, registeredConfig, type SpectarumOptions, test } from "./fixtures.js";
+import type { A11yOptions } from "./forms/a11y.js";
 
 declare module "@spectarum/core" {
   /** Playwright gives a case that `needs: ["page"]` its own page. */
@@ -19,6 +20,15 @@ declare module "@spectarum/core" {
     readonly page: Page;
     /** What Playwright records of the page for this test: its `trace` and `video` options. */
     readonly recording: { readonly trace: unknown; readonly video: unknown };
+  }
+  /** Checks for every web suite, in the config's `suites.web`. A suite's own setting wins. */
+  interface WebSuiteDefaults {
+    /** Runs axe on each form, table and detail page. Needs `@axe-core/playwright`. */
+    readonly a11y?: boolean | A11yOptions;
+    /** Each form accepts a value exactly at each of its limits. */
+    readonly boundaries?: boolean;
+    /** Each form is filled and sent with the keyboard. */
+    readonly keyboard?: boolean;
   }
 }
 
@@ -43,61 +53,65 @@ const GIVES = new Set(["page"]);
  */
 export function register(suites: Suites): void {
   const at = fromCaller(register);
-  declarePlan(suites as Suites<Resources>, {
-    suite(node, children) {
-      const describe = node.only
-        ? test.describe.only
-        : node.skip
-          ? test.describe.skip
-          : test.describe;
-      at(describe, [
-        node.title,
-        details(node),
-        () => {
-          // "default" runs them in order in one worker, even under fullyParallel; "serial"
-          // would also stop at the first failure.
-          if (node.serial) test.describe.configure({ mode: "default" });
-          if (node.browser) test.use(playwrightUse(node.browser));
-          children();
-        },
-      ]);
-    },
-    case(node, planned) {
-      const declareTest = node.only ? test.only : node.skip ? test.skip : test;
-      const unknown = (planned.needs ?? []).filter((name) => !GIVES.has(name));
-      if (unknown.length > 0) {
-        at(test.skip, [
+  declarePlan(
+    suites as Suites<Resources>,
+    {
+      suite(node, children) {
+        const describe = node.only
+          ? test.describe.only
+          : node.skip
+            ? test.describe.skip
+            : test.describe;
+        at(describe, [
           node.title,
-          details(
-            node,
-            planned.id,
-            `needs ${unknown.join(" and ")}, which Playwright does not give`,
-          ),
-          () => {},
+          details(node),
+          () => {
+            // "default" runs them in order in one worker, even under fullyParallel; "serial"
+            // would also stop at the first failure.
+            if (node.serial) test.describe.configure({ mode: "default" });
+            if (node.browser) test.use(playwrightUse(node.browser));
+            children();
+          },
         ]);
-        return;
-      }
-      if (planned.needs?.includes("page")) {
-        const body: TestBody = async (
-          { page, _spectarumSession, spectarum, trace, video },
-          testInfo,
-        ) => {
-          const result = await run(planned, _spectarumSession, spectarum, testInfo, {
-            page,
-            recording: { trace, video },
-          });
-          if (result.status === "failed") await screenshot(page, testInfo);
-          finish(result, testInfo);
+      },
+      case(node, planned) {
+        const declareTest = node.only ? test.only : node.skip ? test.skip : test;
+        const unknown = (planned.needs ?? []).filter((name) => !GIVES.has(name));
+        if (unknown.length > 0) {
+          at(test.skip, [
+            node.title,
+            details(
+              node,
+              planned.id,
+              `needs ${unknown.join(" and ")}, which Playwright does not give`,
+            ),
+            () => {},
+          ]);
+          return;
+        }
+        if (planned.needs?.includes("page")) {
+          const body: TestBody = async (
+            { page, _spectarumSession, spectarum, trace, video },
+            testInfo,
+          ) => {
+            const result = await run(planned, _spectarumSession, spectarum, testInfo, {
+              page,
+              recording: { trace, video },
+            });
+            if (result.status === "failed") await screenshot(page, testInfo);
+            finish(result, testInfo);
+          };
+          at(declareTest, [node.title, details(node, planned.id), body]);
+          return;
+        }
+        const body: TestBody = async ({ session, spectarum }, testInfo) => {
+          finish(await run(planned, session, spectarum, testInfo, {}), testInfo);
         };
         at(declareTest, [node.title, details(node, planned.id), body]);
-        return;
-      }
-      const body: TestBody = async ({ session, spectarum }, testInfo) => {
-        finish(await run(planned, session, spectarum, testInfo, {}), testInfo);
-      };
-      at(declareTest, [node.title, details(node, planned.id), body]);
+      },
     },
-  });
+    registeredConfig(),
+  );
 }
 
 /** A suite's `browser` as Playwright's options: each case then gets a context made with them. */
@@ -108,6 +122,7 @@ export function playwrightUse(browser: BrowserOptions): Record<string, unknown> 
     ...(browser.timezone !== undefined && { timezoneId: browser.timezone }),
     ...(browser.colorScheme !== undefined && { colorScheme: browser.colorScheme }),
     ...(browser.mobile !== undefined && { isMobile: browser.mobile, hasTouch: browser.mobile }),
+    ...(browser.userAgent !== undefined && { userAgent: browser.userAgent }),
   };
 }
 
