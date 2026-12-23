@@ -1,0 +1,162 @@
+---
+title: "A Flutter app"
+icon: "feather"
+description: "The same forms built in Flutter, and tested by the React Native app's specs, unchanged: what a Flutter app needs, and what differs."
+---
+
+[`examples/demo-mobile-flutter`](https://github.com/shammlo/spectarum/tree/main/examples/demo-mobile-flutter) has the screens
+of the [React Native example](/mobile/react-native-example), built in Flutter. Its tests use **the same specs, unchanged**:
+nearly 50 tests, about 12 minutes on an emulator.
+
+There is no Flutter driver, no special build, and nothing added to the app but identifiers.
+
+```ts mobile/signup.test.ts
+import { formSuite } from "@spectarum/appium";
+import { register } from "@spectarum/vitest";
+import { signupForm } from "@spectarum-examples/demo-mobile-rn/forms/signup.form.ts";
+import { app } from "./app.ts";
+
+register([
+  formSuite(signupForm, {
+    app,
+    cases: [
+      {
+        title: "needs a company on the Team plan",
+        set: { plan: "Team", company: null },
+        error: "company",
+      },
+    ],
+  }),
+]);
+```
+
+The start date is a text field in one app and a calendar in the other. The spec only says `date()`.
+
+## In the app: identifiers
+
+One widget for every field, so identifiers are in one place:
+
+```dart
+class LabelledField extends StatelessWidget {
+  // …
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          identifier: id,
+          child: TextField(
+            controller: controller,
+            decoration: InputDecoration(labelText: label),
+          ),
+        ),
+        if (error != null)
+          Semantics(identifier: '$id-error', child: Text(error!)),
+      ],
+    );
+  }
+}
+```
+
+**The error is a `Text` of its own.** The usual way, `InputDecoration(errorText: error)`, gives it no identifier. The test
+would then look for a new text below the field.
+
+`main` also asks Flutter for its identifiers from the first screen on. Those two lines, and where Flutter keeps an identifier or
+loses it, are in [Identifiers](/mobile/identifiers#flutter).
+
+## What differs from React Native
+
+### A Delete behind a swipe
+
+```ts mobile/categories.test.ts
+register([
+  tableSuite(categoriesTable, {
+    app,
+    link,
+    detail: categoryDetail,
+    reveal: "swipe-left",
+    a11y: true,
+  }),
+  detailSuite(categoryDetail, { app, link }),
+]);
+```
+
+### Flutter draws its own dialogs
+
+Android's dialogs have names a test knows. Flutter's don't, so say what the app asks:
+
+```ts mobile/category.test.ts
+register([
+  formSuite(categoryForm, {
+    app,
+    createdBy: ["name"],
+    offline: { text: /the api cannot be reached/i },
+    rotate: true,
+    background: true,
+    unsavedChanges: { text: "Discard changes?" },
+    a11y: true,
+  }),
+]);
+```
+
+A `SnackBar` is drawn by Flutter too. It is an ordinary text on the screen, so `success: { text: "Saved" }` finds it.
+
+### Calendars and clocks
+
+`showDatePicker` and `showTimePicker` are switched to typing with the small keyboard or pencil button, and typed in. The
+date is typed as `mm/dd/yyyy`, unless the field shows another format. An app in another language may need
+[steps of your own](/mobile/fields#anything-else).
+
+### A dropdown draws its items twice
+
+A `DropdownButton` also draws the items in its closed button, so each identifier is there twice. Give the button its own look,
+without identifiers:
+
+```dart
+Semantics(
+  identifier: 'seats',
+  container: true, // keeps the button apart from what is around it
+  child: DropdownButton<String>(
+    value: seats,
+    selectedItemBuilder: (_) => [for (final option in options) Text(option)],
+    items: [
+      for (final option in options)
+        DropdownMenuItem(
+          value: option,
+          child: Semantics(identifier: 'seats-${slug(option)}', child: Text(option)),
+        ),
+    ],
+    onChanged: choose,
+  ),
+)
+```
+
+`slug` is yours: small letters, with `-` for the rest, so "Up to 5" becomes `up-to-5`.
+
+### Deep links
+
+Flutter hands a link to the app in two forms, and the app has to match both. See the Flutter tab in
+[Deep links](/mobile/deep-links#for-developers-add-one).
+
+## Check identifiers without a phone
+
+Flutter's own widget tests can read what Android will be told. The example's show where an identifier lands, and where it is
+lost, in
+[`app/test/identifiers_test.dart`](https://github.com/shammlo/spectarum/tree/main/examples/demo-mobile-flutter/app/test/identifiers_test.dart).
+They run in seconds, without a phone, so a developer can check the app's own names the same way.
+
+## Run it yourself
+
+```bash
+pnpm install
+pnpm build
+pnpm mobile flutter
+```
+
+It needs Flutter 3.19 or later, and checks for the rest. It is a shell script, for macOS and Linux.
+
+## Next
+
+- [Identifiers](/mobile/identifiers)
+- [A React Native app](/mobile/react-native-example)

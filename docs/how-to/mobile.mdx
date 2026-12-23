@@ -1,0 +1,230 @@
+---
+title: "How do I… mobile apps"
+sidebarTitle: "Mobile apps"
+icon: "smartphone"
+description: "Testing an Android app, one question at a time: forms, fields, signing in, lists, the phone and failures."
+---
+
+Short answers. Each links to the page with the full story. New to it? Start with
+[Your first mobile test](/mobile/getting-started).
+
+## Forms
+
+### How do I test a form?
+
+Describe its fields and rules, and register a `formSuite`:
+
+```ts
+const signupForm = formSpec({
+  name: "signup form",
+  fields: {
+    email: email().required(),
+    password: password().required().minLength(8),
+  },
+  submit: { name: "Create account" },
+  success: { text: "Account created" },
+});
+
+register([formSuite(signupForm, { app })]);
+```
+
+See [Forms](/mobile/forms).
+
+### The form is not on the first screen.
+
+One button leads to it: `open: { name: "New category" }` in the spec. More than one tap: `beforeOpen` on the suite.
+
+```ts
+beforeOpen: async (driver) => {
+  await tap(driver, "tab-account");
+  await tap(driver, { text: "Edit profile" });
+},
+```
+
+### How do I check the words of an error?
+
+As the last argument of the rule: `password().required("Enter a password").minLength(8, /at least 8/i)`.
+
+### How do I test two fields that depend on each other?
+
+With a [case of your own](/mobile/forms#cases-of-your-own):
+
+```ts
+cases: [
+  {
+    title: "rejects a return before the departure",
+    set: { leave: "2027-05-10", return: "2027-05-01" },
+    error: "return",
+  },
+],
+```
+
+### How do I leave out one test?
+
+```ts
+skip: { "rejects password of 7 characters": "bug 123" },
+```
+
+It stays in the report as skipped, with the reason. For all rules of a field: `except: ["password"]`.
+
+### How do I test only the correct form?
+
+`npx vitest run -t "submits a valid form"`.
+
+## Fields
+
+### A field is not found.
+
+Look at the screenshot, then search the `.xml` file for the field. Use the name the app has:
+
+```ts
+email: email({ locate: { testId: "login_input_1" } }).required(),
+```
+
+Or its label, if it has no name: `email({ label: "Work email" })`. See
+[When a field is not found](/mobile/finding-fields#when-a-field-is-not-found).
+
+### How do I pick a date?
+
+`date()`. The phone's calendar is used. For a certain day: `date().value("2027-05-10")`. See
+[Dates and times](/mobile/fields#dates-and-times).
+
+### How do I upload my own file or photo?
+
+```ts
+brief: file().value("./files/contract.pdf"),
+```
+
+### How do I fill a slider, stars, or a dropdown I search in?
+
+With your own steps, in `fill`:
+
+```ts
+rating: number({
+  fill: async (_field, value, { driver }) => {
+    await tap(driver, `star-${value}`);
+  },
+}).min(1).max(5),
+```
+
+See [Anything else](/mobile/fields#anything-else).
+
+### A field shows only sometimes.
+
+```ts
+company: text().required().when({ field: "plan", is: "Team" }),
+```
+
+## Signing in
+
+### How do I test a screen behind the sign-in?
+
+```ts
+const signedIn = signIn(signInForm, {
+  email: env("API_EMAIL"),
+  password: env.secret("API_PASSWORD"),
+});
+
+formSuite(profileForm, { app, beforeOpen: signedIn });
+```
+
+See [Signing in](/mobile/signing-in#a-screen-behind-the-sign-in).
+
+### Where do I put the password?
+
+In a file named `.env`, which you don't commit. `env.secret("API_PASSWORD")` reads it.
+
+### The second test starts signed in.
+
+The app remembers. Erase what it stored before each test: `appium({ apk: "./my-app.apk", reset: "clear" })`.
+
+### The sign-in asks for a code.
+
+Ask for a test account with a fixed code: `code: text().value("000000")`. See
+[Codes, fingerprints and other accounts](/mobile/signing-in#codes-fingerprints-and-other-accounts).
+
+## Saving, and lists
+
+### How do I delete what a form saved?
+
+Connect the form to a [resource](/guides/resources), and name a field that is different every time:
+
+```ts
+formSuite(categoryForm, { app, createdBy: ["name"] }); // its spec has resource: categories
+```
+
+See [Forms that save](/mobile/forms-and-the-api).
+
+### How do I test an edit form?
+
+`url: "/categories/:id/edit"` in the spec, and the app's deep link on the suite: `link: "myshop://app"`. See
+[A form that edits](/mobile/forms-and-the-api#a-form-that-edits).
+
+### How do I test a list?
+
+`tableSpec` and `tableSuite`. See [Your first list](/mobile/first-list).
+
+### Delete shows only after a swipe.
+
+`reveal: "swipe-left"` on the suite. Also `"swipe-right"` and `"long-press"`.
+
+### How do I make a record before a test?
+
+```ts
+beforeOpen: async (driver, context) => {
+  const product = await context.create(products); // deleted after the test
+  await openLink(driver, `myshop://app/products/${product.id}`);
+},
+```
+
+## The phone
+
+### Which APK do I use?
+
+A release build. A debug build of a React Native app shows an error screen. See
+[Which APK](/mobile/app-and-device#which-apk).
+
+### The app cannot reach my API.
+
+On an emulator, your computer is `10.0.2.2`, not `localhost`. See
+[Reaching your API from the app](/mobile/app-and-device#reaching-your-api-from-the-app).
+
+### How do I use a real phone?
+
+Turn on USB debugging and connect it. `adb devices` must list it. See [A real phone](/mobile/app-and-device#a-real-phone).
+
+### Two phones are connected. Which one is used?
+
+Say so: `remote: { capabilities: { "appium:udid": "emulator-5556" } }`. Or use [both](/mobile/several-devices).
+
+### How do I test with no network?
+
+`offline: { text: "No connection" }` on a form's suite. See [Checks for real life](/mobile/device-checks).
+
+### How do I test how the app asks for a permission?
+
+Turn off `appium:autoGrantPermissions`. See [Permissions](/mobile/app-and-device#permissions).
+
+### How do I open a deep link by hand?
+
+```bash
+adb shell am start -a android.intent.action.VIEW -d "myshop://app/orders/12"
+```
+
+## Running
+
+### How do I run one test?
+
+`npx vitest run -t "signup form > rejects missing email"`.
+
+### How do I see what happened?
+
+Open the `.png` the message names, in `test-results/appium`. For a film: `video: true` on the suite.
+
+### How do I give a slow computer more time?
+
+`timeout: 40_000` on the suite.
+
+### How do I run it every night?
+
+See [Running in CI](/mobile/ci).
