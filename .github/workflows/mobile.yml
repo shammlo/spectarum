@@ -79,9 +79,17 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
+          # With the 2 cores it gets by default, a screen this large leaves Android itself behind.
+          cores: 4
+          ram-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           disable-animations: true
-          script: ${{ matrix.app.run }}
+          # Android's "Pixel Launcher isn't responding" would stay over the app for the whole run: show
+          # none from here on, and close one that is open already.
+          script: |
+            adb shell settings put global hide_error_dialogs 1
+            adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS
+            ${{ matrix.app.run }}
       - name: Keep Appium's log, and the screens of the cases that failed
         if: failure()
         uses: actions/upload-artifact@v4
@@ -146,9 +154,17 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
+          # With the 2 cores it gets by default, a screen this large leaves Android itself behind.
+          cores: 4
+          ram-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           disable-animations: true
-          script: examples/demo-mobile-flutter/scripts/e2e.sh
+          # Android's "Pixel Launcher isn't responding" would stay over the app for the whole run: show
+          # none from here on, and close one that is open already.
+          script: |
+            adb shell settings put global hide_error_dialogs 1
+            adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS
+            examples/demo-mobile-flutter/scripts/e2e.sh
       - name: Keep Appium's log, and the screens of the cases that failed
         if: failure()
         uses: actions/upload-artifact@v4
