@@ -37,7 +37,7 @@ import { api, flatErrors, useRequireLogin } from "@/lib/api";
 import { useMe } from "@/lib/me";
 import { PAID } from "@/pages/card-payment";
 import type { Customer } from "@/pages/customers";
-import { ORDER_STATUS, type Order, type OrderStep, runStep } from "@/pages/orders";
+import { ORDER_STATUS, type Order, type OrderStep, PLACED, runStep } from "@/pages/orders";
 import { money } from "@/pages/products";
 
 // One order (/app/orders/:id): its lines and address, its next steps (pay, cancel, refund),
@@ -170,7 +170,8 @@ export function OrderDetail() {
               {ORDER_STATUS[order.status].label}
             </Badge>
             <span className="text-sm text-muted-foreground">
-              Placed {order.created_at.slice(0, 10)} · {count} {count === 1 ? "item" : "items"}
+              Placed {order.created_at.slice(0, 10)} {PLACED[order.placed_from]} · {count}{" "}
+              {count === 1 ? "item" : "items"}
             </span>
             <div className="ms-auto flex flex-wrap gap-2">
               {can("orders.change") && order.status === "pending" && (

@@ -11,6 +11,8 @@ export const Category = zod.object({
 export const categories = defineResource({
   platform: "admin",
   path: "/categories",
+  // Two people editing one category cannot overwrite each other: ETag, If-Match, 412.
+  versioned: true,
   table: {
     permission: "categories.view",
     search: ["name", "description"],

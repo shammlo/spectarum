@@ -103,19 +103,24 @@ its own category, and every one was deleted at the end.
   <Card title="Tests web pages" icon="app-window">
     Forms, data tables and detail pages, described the same way as the API.
   </Card>
+  <Card title="Tests Android apps" icon="smartphone">
+    Forms, lists and screens of React Native, Flutter and Android apps, on an emulator or a phone.
+  </Card>
 </Columns>
 
 ## Which do I need?
 
-Spectarum has two products, API testing and web testing, in the tabs at the top of these docs.
-They share one idea and one set of files: the **resource** that describes an API resource for API
-tests is what web tests use to make records, sign in and take a form's rules.
+Spectarum has three products, API testing, web testing and mobile testing, in the tabs at the top of
+these docs. They share one idea and one set of files: the **resource** that describes an API resource
+for API tests is what web and mobile tests use to make records and take a form's rules.
 
 | You test                                              | Start with                                                                 |
 | ----------------------------------------------------- | -------------------------------------------------------------------------- |
 | A REST API only                                       | API testing: [Getting started](/getting-started)                           |
 | Web forms that don't save to an API (a sign-up form)  | Web testing: [Getting started](/web/getting-started)                       |
 | A web app on top of your API: tables, detail pages, forms that save | Both, API first: [Getting started](/getting-started) to describe the resources, then [Your first table and detail page](/web/first-table) |
+| An Android app's forms and sign-in                    | Mobile testing: [Your first mobile test](/mobile/getting-started)          |
+| An Android app's lists, and forms that save           | Mobile testing, with your API: [Your first list](/mobile/first-list)       |
 
 The third is the usual case for an admin app. The web pages reuse the API's resources, so
 describing them first means the web tests need only the page's specs. The
@@ -123,7 +128,7 @@ describing them first means the web tests need only the page's specs. The
 
 ## How these docs are organised
 
-Both tabs, API testing and web testing, have the same sections, each with one job:
+The three tabs have the same sections, each with one job:
 
 | Section                         | Its job                                   | Read it when                                   |
 | ------------------------------- | ----------------------------------------- | ---------------------------------------------- |

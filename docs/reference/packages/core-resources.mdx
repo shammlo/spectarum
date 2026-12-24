@@ -226,6 +226,7 @@ What a resource's `cleanup` receives: the record to remove, and ways to call the
 | `call` | [`CleanupCall`](/reference/packages/core-resources#cleanupcall) | Calls an action, e.g. a refund before deleting a paid order. Name an action of this resource, `call("refund", { id })`, so the resource needs no import of its actions file; or pass the action itself. Its response is returned whatever the status, so a step that does not apply (refunding an order that was never paid) does not stop the cleanup. |
 | `http` | [`HttpClient`](/reference/packages/core-http#httpclient) | The platform's client; paths are relative to its prefix. |
 | `id` | `string \| number` | The created record's id. |
+| `platform` | `(name: string) => HttpClient` | Another platform's client: `platform("admin").delete(`/orders/$\{id\}`)`, when a customer places an order and only the staff may delete it. |
 | `record` | `unknown` | The created record, as the create response returned it. |
 
 ### CreateClientOptions
@@ -430,8 +431,10 @@ How a list pages, and where the next page, the previous page and the total are i
 
 | Member | Type | What it is |
 | --- | --- | --- |
+| `maxSize?` | `number` | The most rows the API puts on one page. Stated, a request for one more is checked. |
 | `next?` | [`ResponseLocator`](/reference/packages/core-resources#responselocator) | Where the next page is in the response: a cursor, a page number or offset, or a link (`links.next`, `"/products?cursor=abc"`, whose query is sent as is). Empty or `null` means the last page. Required for `"cursor"`, which looks at `next_cursor`, `nextCursor`, `meta.next_cursor`, `links.next` and `next` when it is left out. Stated, it is also checked: a first page with more after it has one, the last page has none. |
 | `prev?` | [`ResponseLocator`](/reference/packages/core-resources#responselocator) | Where the previous page is; stated, a first page must have none, and a second page one. |
+| `size?` | [`ResponseLocator`](/reference/packages/core-resources#responselocator) | Where the page's size is: `"meta.page_size"`. Read by the `maxSize` check, which otherwise needs more than `maxSize` rows in the table to tell a held page from a short table. |
 | `style?` | [`PaginationStyle`](/reference/packages/core-resources#paginationstyle) | Defaults to `"page"`. |
 | `total?` | [`ResponseLocator`](/reference/packages/core-resources#responselocator) | Where the number of rows across every page is: `"count"`, `"meta.total"`. Stated, it is checked. |
 
@@ -456,10 +459,12 @@ How to walk a list page by page, with every default filled in.
 | `after(query, raw)` | `Query \| undefined` | The query for the page after `query`, or `undefined` when `raw` says it was the last. |
 | `first(size)` | [`Query`](/reference/packages/core-http#query) | The query that asks for the first page of `size` rows. |
 | `linked` | `boolean` | Whether the response says where the next page is (a stated or a cursor's `next`). |
+| `maxSize` | `number \| undefined` | The most rows a page holds, when stated. |
 | `nextOf(raw)` | `unknown` | The response's next page (cursor, number or link), when the list says where it is. |
 | `params` | `readonly string[]` | The query parameters that only paging uses: left out of a link's query when it is read. |
 | `prevOf(raw)` | `unknown` | The response's previous page, when `prev` is stated. |
-| `states` | `{ readonly next: boolean; readonly prev: boolean; readonly total: boolean; }` | Which of `next`, `prev` and `total` were stated, and so are checked. |
+| `sizeOf(raw)` | `unknown` | The response's page size, when `size` is stated. |
+| `states` | `{ readonly next: boolean; readonly prev: boolean; readonly total: boolean; readonly size: boolean; }` | Which of `next`, `prev` and `total` were stated, and so are checked. |
 | `style` | [`PaginationStyle`](/reference/packages/core-resources#paginationstyle) | How the list asks for its pages. |
 | `totalOf(raw)` | `unknown` | The response's total, when `total` is stated. |
 
@@ -488,7 +493,7 @@ What `defineResource` takes: where the resource lives, its operations, and what 
 | `list?` | `true \| ListOptions` | The lighter list, `GET /list`: records with a few fields, for dropdowns and for picking existing records. Elsewhere, give its `endpoint`: `"GET /all"`, or `"GET /"` when the collection is the only list. It and the `table` at the same request is an error. It can state search, filters, ordering and pages too, when it has them. |
 | `multipart?` | `boolean` | Send create, update and patch bodies as multipart/form-data, for APIs that accept nothing else. Bodies that hold a file are sent as multipart either way. |
 | `patch?` | `true \| WriteOptions` | `PATCH /:id`. |
-| `path` | `string` | Collection path relative to the platform prefix, e.g. `/products` or `/orders/:orderId/items`. |
+| `path` | `string` | Collection path relative to the platform prefix, e.g. `/products` or `/orders/:orderId/items`. With a slash at its end (`/products/`), its records have one too: `/products/7/`. |
 | `platform` | [`PlatformName`](/reference/packages/core-config#platformname) | A platform from the config; typed when `Register` is augmented. |
 | `responseHeaders?` | [`ResponseHeaders`](/reference/packages/core-resources#responseheaders) | Headers every operation's successful response must have; see each operation's. |
 | `retrieve?` | `true \| ReadOptions` | One record: `GET /:id`. |
@@ -496,6 +501,7 @@ What `defineResource` takes: where the resource lives, its operations, and what 
 | `strict?` | `boolean` | Every operation's `strict`: fail a response with fields its schema does not describe. |
 | `table?` | `true \| TableOptions` | The main data table: the collection, `GET /`. Its rows, and its search, filters, ordering and pages, each tested. |
 | `update?` | `true \| WriteOptions` | `PUT /:id`. |
+| `versioned?` | `boolean \| VersionedOptions` | The API refuses an update or patch made from an old version of the record, so two people who edit it at once cannot overwrite each other. `true`: the version is the `ETag` header, sent back in `If-Match`. `{ field: "version" }`: it is a field of the record, sent in the body; the bodies generated for update and patch then hold the current one. Each of the two gets the case "refuses a change to an old version". |
 
 ### SampleContext
 
@@ -540,6 +546,15 @@ Extends [`ListOptions`](/reference/packages/core-resources#listoptions).
 | Member | Type | What it is |
 | --- | --- | --- |
 | `response?` | [`StandardSchemaV1`](/reference/packages/core-resources#standardschemav1) | A row of the table, when it differs from a retrieved record. |
+
+### VersionedOptions
+
+Where a record's version is, and what a change to an old one answers.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `field?` | `string` | The record's field that holds it, such as `version` or `updatedAt`. Defaults to the `ETag`. |
+| `refused?` | `number \| readonly number[]` | What a change to an old version answers. Defaults to 412, and with `field` to 409 or 412. |
 
 ### WriteOptions
 

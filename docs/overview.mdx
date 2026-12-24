@@ -99,6 +99,8 @@ is why tests can run fully in parallel without stepping on each other.
 | `@spectarum/playwright` | Runs plans on Playwright; drives forms, tables and detail pages in the browser                 |
 | `@spectarum/vitest`     | Runs plans on Vitest                                                                           |
 | `@spectarum/ui`         | Describes web forms, tables and detail pages as specs, with no browser code                    |
+| `@spectarum/appium`     | Runs form, list and detail specs against Android apps through Appium, on Vitest ([Your first mobile test](/mobile/getting-started)) |
+| `spectarum`             | The command line: starts a project, imports an OpenAPI document and says what of it is untested, lists your tests, checks your setup and removes leftovers ([Command line](/guides/command-line)) |
 
 You install core, a runner, and the others only if you use them.
 
@@ -114,6 +116,12 @@ The web tests reuse the API's resources and config, so for an app on top of your
 the API first. See [Forms](/web/forms) and
 [Data tables and detail pages](/web/tables-and-detail-pages), or start with
 [Your first table and detail page](/web/first-table).
+
+## Mobile apps
+
+An app is tested the same way, with the same specs. The suites come from `@spectarum/appium` and run on Vitest, and
+Appium taps and types on an Android emulator or phone. Fields are found by the identifiers developers give them, such as
+React Native's `testID`. See [How mobile testing works](/mobile/overview).
 
 ## Words you'll meet
 

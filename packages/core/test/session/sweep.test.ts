@@ -22,7 +22,9 @@ const users = defineResource({
 const notes = defineResource({ platform: "admin", path: "/notes", list: { response: Row } });
 
 /** An API with 150 items over two pages and 3 users; it records what it was asked. */
-function api(paging: { cap?: number; ignorePage?: boolean; failPage?: number } = {}) {
+function api(
+  paging: { cap?: number; ignorePage?: boolean; failPage?: number; pastEnd?: 404 } = {},
+) {
   const earlier = createRunContext({ runId: "earlier", workerIndex: 0 });
   const other = createRunContext({ runId: "other", workerIndex: 1 });
   const items = Array.from({ length: 150 }, (_, i) => ({
@@ -46,7 +48,11 @@ function api(paging: { cap?: number; ignorePage?: boolean; failPage?: number } =
         const page = paging.ignorePage ? 1 : Number(url.searchParams.get("page"));
         const limit = Math.min(Number(url.searchParams.get("limit")), paging.cap ?? Infinity);
         if (page === paging.failPage) return { status: 500, headers: {}, body: "{}" };
-        return json(items.slice((page - 1) * limit, page * limit));
+        const rows = items.slice((page - 1) * limit, page * limit);
+        if (rows.length === 0 && paging.pastEnd) {
+          return { status: paging.pastEnd, headers: {}, body: '{"detail":"Invalid page."}' };
+        }
+        return json(rows);
       }
       if (request.method === "GET" && url.pathname === "/users/list") return json(users);
       if (request.method === "GET" && url.pathname === "/notes/list") return json([]);
@@ -105,6 +111,21 @@ describe("sweep", () => {
     expect(report.found.map(({ id }) => id)).toEqual([4, 121]);
     expect(calls.filter((call) => call.startsWith("GET"))).toHaveLength(9); // 8 pages, then empty
     expect(report.ok).toBe(true);
+  });
+
+  it("takes a 404 past the last page as the end, and one for the first as a failure", async () => {
+    const { transport } = api({ pastEnd: 404 });
+    const report = await sweep(config, { items }, { transport, dryRun: true });
+    expect(report.found.map(({ id }) => id)).toEqual([4, 121]);
+    expect(report.unread).toEqual([]);
+    expect(report.ok).toBe(true);
+
+    const missing: Transport = { send: async () => ({ status: 404, headers: {}, body: "{}" }) };
+    const wrong = await sweep(config, { items }, { transport: missing, dryRun: true });
+    expect(wrong.unread).toEqual([
+      { resource: "items", reason: "page 1 of its table answered 404" },
+    ]);
+    expect(wrong.ok).toBe(false);
   });
 
   it("stops when the API ignores the page, without counting a record twice", async () => {

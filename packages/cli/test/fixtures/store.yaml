@@ -1,0 +1,224 @@
+# Part of the demo API (examples/demo-api), as an OpenAPI document. The import's tests run what is
+# written from it against the API itself.
+openapi: 3.0.3
+info: { title: Spectarum Store, version: "1.0" }
+servers: [{ url: "https://store.example.com/api/v1" }]
+paths:
+  /categories:
+    get:
+      parameters:
+        [{ $ref: "#/components/parameters/Page" }, { $ref: "#/components/parameters/PageSize" }]
+      responses: { "200": { $ref: "#/components/responses/Categories" } }
+    post:
+      requestBody:
+        {
+          content: { application/json: { schema: { $ref: "#/components/schemas/CategoryInput" } } },
+        }
+      responses: { "201": { $ref: "#/components/responses/Category" } }
+  /categories/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+    get: { responses: { "200": { $ref: "#/components/responses/Category" } } }
+    put:
+      requestBody:
+        {
+          content: { application/json: { schema: { $ref: "#/components/schemas/CategoryInput" } } },
+        }
+      responses: { "200": { $ref: "#/components/responses/Category" } }
+    delete: { responses: { "204": { description: Deleted } } }
+  /products:
+    get:
+      parameters:
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/PageSize" }
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/Status" } }
+      responses:
+        "200":
+          description: A page
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/Product" } }
+                  meta: { type: object }
+    post:
+      requestBody:
+        { content: { application/json: { schema: { $ref: "#/components/schemas/ProductInput" } } } }
+      responses: { "201": { $ref: "#/components/responses/Product" } }
+  /products/{id}:
+    get: { responses: { "200": { $ref: "#/components/responses/Product" } } }
+    put:
+      requestBody:
+        { content: { application/json: { schema: { $ref: "#/components/schemas/ProductInput" } } } }
+      responses: { "200": { $ref: "#/components/responses/Product" } }
+    patch:
+      requestBody:
+        { content: { application/json: { schema: { $ref: "#/components/schemas/ProductPatch" } } } }
+      responses: { "200": { $ref: "#/components/responses/Product" } }
+    delete: { responses: { "204": { description: In the trash } } }
+  /products/{id}/publish:
+    post: { responses: { "200": { $ref: "#/components/responses/Product" } } }
+  /products/export:
+    post: { responses: { "202": { description: A job } } }
+  /orders:
+    get: { responses: { "200": { $ref: "#/components/responses/Orders" } } }
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [product_id, quantity]
+                    properties:
+                      { product_id: { type: integer }, quantity: { type: integer, minimum: 1 } }
+      responses: { "201": { $ref: "#/components/responses/Order" } }
+  /orders/{id}:
+    get: { responses: { "200": { $ref: "#/components/responses/Order" } } }
+    delete: { responses: { "204": { description: Deleted } } }
+  /orders/{id}/notes:
+    get: { responses: { "200": { $ref: "#/components/responses/Notes" } } }
+    post:
+      requestBody:
+        { content: { application/json: { schema: { $ref: "#/components/schemas/NoteInput" } } } }
+      responses: { "201": { $ref: "#/components/responses/Note" } }
+  /orders/{id}/notes/{note_id}:
+    get: { responses: { "200": { $ref: "#/components/responses/Note" } } }
+    delete: { responses: { "204": { description: Deleted } } }
+  /activity:
+    get: { deprecated: true, responses: { "200": { description: The log } } }
+  /auth/me:
+    get: { responses: { "200": { description: You } } }
+components:
+  parameters:
+    Page: { name: page, in: query, schema: { type: integer } }
+    PageSize: { name: page_size, in: query, schema: { type: integer } }
+  responses:
+    Category:
+      description: One
+      content:
+        {
+          application/json:
+            {
+              schema:
+                { type: object, properties: { data: { $ref: "#/components/schemas/Category" } } },
+            },
+        }
+    Categories:
+      description: A page
+      content:
+        application/json:
+          schema:
+            {
+              type: object,
+              properties:
+                { data: { type: array, items: { $ref: "#/components/schemas/Category" } } },
+            }
+    Product:
+      description: One
+      content:
+        {
+          application/json:
+            {
+              schema:
+                { type: object, properties: { data: { $ref: "#/components/schemas/Product" } } },
+            },
+        }
+    Order:
+      description: One
+      content:
+        {
+          application/json:
+            {
+              schema:
+                { type: object, properties: { data: { $ref: "#/components/schemas/Order" } } },
+            },
+        }
+    Orders:
+      description: A page
+      content:
+        application/json:
+          schema:
+            {
+              type: object,
+              properties: { data: { type: array, items: { $ref: "#/components/schemas/Order" } } },
+            }
+    Note:
+      description: One
+      content:
+        {
+          application/json:
+            {
+              schema: { type: object, properties: { data: { $ref: "#/components/schemas/Note" } } },
+            },
+        }
+    Notes:
+      description: All
+      content:
+        application/json:
+          schema:
+            {
+              type: object,
+              properties: { data: { type: array, items: { $ref: "#/components/schemas/Note" } } },
+            }
+  schemas:
+    Status: { type: string, enum: [draft, published, archived] }
+    CategoryInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        description: { type: string, nullable: true, maxLength: 500 }
+    Category:
+      allOf:
+        - { $ref: "#/components/schemas/CategoryInput" }
+        - type: object
+          required: [id, created_at]
+          properties: { id: { type: integer }, created_at: { type: string, format: date-time } }
+    ProductInput:
+      type: object
+      required: [name, sku, price, category_id]
+      properties:
+        id: { type: integer, readOnly: true }
+        name: { type: string, minLength: 1, maxLength: 150 }
+        sku: { type: string, pattern: "^[A-Z0-9][A-Z0-9-]{2,31}$" }
+        price: { type: number, minimum: 0 }
+        category_id: { type: integer }
+    ProductPatch:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 150 }
+        price: { type: number, minimum: 0 }
+    Product:
+      type: object
+      required: [id, name, sku, price, status, category_id]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        sku: { type: string }
+        price: { type: number }
+        status: { $ref: "#/components/schemas/Status" }
+        category_id: { type: integer }
+    Order:
+      type: object
+      required: [id, status, total]
+      properties:
+        id: { type: integer }
+        status: { type: string }
+        total: { type: number }
+    NoteInput:
+      type: object
+      required: [text]
+      properties: { text: { type: string, minLength: 1, maxLength: 500 } }
+    Note:
+      allOf:
+        [
+          { $ref: "#/components/schemas/NoteInput" },
+          { type: object, properties: { id: { type: integer } } },
+        ]

@@ -1,0 +1,181 @@
+---
+title: "Signing in"
+icon: "key-round"
+description: "Test the app's sign-in, and get past it to test the screens behind."
+---
+
+import { TestOutput } from "/snippets/test-output.jsx";
+
+Two different needs, with one description of the form:
+
+- **Is the sign-in right?** `signInSuite` tests it.
+- **What I test is behind it.** `signIn` gets a test past it.
+
+## Describe the form
+
+```ts forms/sign-in.form.ts
+export const signInForm = formSpec({
+  name: "sign-in form",
+  fields: {
+    email: email().required(),
+    password: password().required(),
+  },
+  submit: { name: "Sign in" },
+  success: { text: /^Signed in as / },
+});
+```
+
+`success` is what shows once somebody is in, such as a greeting or the first tab:
+`success: { element: { testId: "tab-home" } }`.
+
+## The account
+
+Use an account made for tests, on a test server. Its email and password come from a file named `.env`, next to
+`package.json`:
+
+```bash .env
+API_EMAIL=tester@example.com
+API_PASSWORD=your-test-password
+```
+
+`env("API_EMAIL")` reads a value, and `env.secret("API_PASSWORD")` reads one that is hidden in every message.
+
+<Warning>
+  **Never write a password in a test file**, and don't commit `.env`: add it to `.gitignore`.
+</Warning>
+
+## Test the sign-in
+
+```ts mobile/sign-in.test.ts
+import { signInSuite } from "@spectarum/appium";
+import { env } from "@spectarum/core";
+import { register } from "@spectarum/vitest";
+import { signInForm } from "../forms/sign-in.form.ts";
+import { app } from "./app.ts";
+
+register([
+  signInSuite(signInForm, {
+    app,
+    link: "spectarum-demo://app/sign-in",
+    credentials: { email: env("API_EMAIL"), password: env.secret("API_PASSWORD") },
+    wrongPassword: { field: "password", error: "Invalid email or password." },
+  }),
+]);
+```
+
+<TestOutput>{`✓ sign-in form › signs in through the app
+✓ sign-in form › refuses a wrong password`}</TestOutput>
+
+- **`credentials`**: what to type in which field. Other fields, such as "Remember me", are left as they are.
+- **`wrongPassword`**: adds the second test. It types another password, and the app must show this text and
+  not let anybody in. Leave it out if the account locks after a few mistakes.
+- **`link`**: the sign-in screen's [deep link](/mobile/deep-links). Leave it out when it is the first screen,
+  or tap there with `beforeOpen: (driver) => tap(driver, "tab-account")`.
+
+The rules of the form ("rejects missing email") are tests of a normal `formSuite(signInForm, …)`. Its correct
+form would need a real account, so leave that one out: `valid: false`.
+
+### An app that remembers
+
+Most apps keep you signed in. The second test then starts signed in, and finds no form. Erase what the app
+stored before each test:
+
+```ts
+// mobile/app.ts
+export const app = appium({ apk: "./my-app.apk", reset: "clear" });
+```
+
+This is for the whole `app`. If only the sign-in tests need it, make a second one in that file.
+
+## A screen behind the sign-in
+
+`signIn` types the account in the app's form, and waits until it is in. Give it to a suite as `beforeOpen`, and
+it runs before every test:
+
+```ts
+import { formSuite, signIn, tableSuite } from "@spectarum/appium";
+
+const signedIn = signIn(signInForm, {
+  email: env("API_EMAIL"),
+  password: env.secret("API_PASSWORD"),
+});
+
+register([
+  tableSuite(ordersTable, { app, link, beforeOpen: signedIn }),
+  formSuite(profileForm, { app, beforeOpen: signedIn }),
+]);
+```
+
+The sign-in must be on the first screen. If it isn't, go there first:
+
+```ts
+beforeOpen: async (driver, context) => {
+  await tap(driver, "tab-account");
+  await signedIn(driver, context);
+  await tap(driver, "edit-profile");
+},
+```
+
+### Is it slow to sign in every time?
+
+It adds about 5 to 10 seconds to each test. To sign in only once, when the app remembers you, check first:
+
+```ts
+import { shownNow } from "./helpers.ts";
+
+beforeOpen: async (driver, context) => {
+  if (await shownNow(driver, "tab-home")) return; // still signed in
+  await signedIn(driver, context);
+},
+```
+
+```ts
+// mobile/helpers.ts
+/** Whether an element with this identifier is on the screen now, within 3 seconds. */
+export async function shownNow(driver: WebdriverIO.Browser, id: string): Promise<boolean> {
+  const element = driver.$(`android=new UiSelector().resourceIdMatches("(.+:id/)?${id}")`);
+  return element.waitForDisplayed({ timeout: 3000 }).then(
+    () => true,
+    () => false,
+  );
+}
+```
+
+The tests then share one signed-in session, so a test that signs out changes what the next ones see. Keep that
+one in another file, with `reset: "clear"`.
+
+## Two people
+
+One customer must not see another's orders. A suite signs in as one person, so make a `signIn` for each:
+
+```ts
+const asLena = signIn(signInForm, { email: env("LENA_EMAIL"), password: env.secret("LENA_PASSWORD") });
+const asOmar = signIn(signInForm, { email: env("OMAR_EMAIL"), password: env.secret("OMAR_PASSWORD") });
+```
+
+The other person can act through the API while the first is on the phone. The store's walkthrough
+[does that](/qa-walkthrough/customers-and-app): Omar places an order through the API, and Lena's app must say it
+isn't there.
+
+## Codes, fingerprints and other accounts
+
+| The sign-in asks for…            | What to do                                                                              |
+| -------------------------------- | --------------------------------------------------------------------------------------- |
+| A code by SMS or email           | Ask for a test account with a fixed code, and fill it as a field: `code: text().value("000000")` |
+| A code from an app (TOTP)        | Give the field a function that makes the code: `code: text({ value: () => totp(secret) })` |
+| A fingerprint                    | An emulator can fake one: `await driver.fingerPrint(1)`, after adding a finger in its Settings |
+| Google, Apple or another account | Not something to test in your app. Ask for a test build that also takes an email and a password |
+
+## Where passwords can end up
+
+- **Messages and saved files**: hidden. What you type is replaced in the message, the screen's `.xml` and the
+  phone's log.
+- **Screenshots**: a password field shows dots.
+- **Videos**: `signInSuite` makes none. A `formSuite` with `video: true` that signs in first does film it.
+- **Appium's own log**: it has everything that is typed. Don't share it, or start Appium with
+  [log filters](/mobile/ci#keep-passwords-out-of-the-log).
+
+## Next
+
+- [A test of your own](/mobile/own-tests): sign out, switch accounts, change a password.
+- [Lists and detail screens](/mobile/lists-and-detail-screens)

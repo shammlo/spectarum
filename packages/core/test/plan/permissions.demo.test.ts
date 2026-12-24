@@ -273,6 +273,78 @@ describe("crudSuite permissions", () => {
     await session.close();
   });
 
+  it("signs a persona in on a platform of its own, and refuses to use it on another", async () => {
+    // The admin API under a second name stands for an API with users of its own.
+    const app = createApp();
+    const viewer = auth.login({
+      path: "/auth/login",
+      credentials: { email: env("VIEWER_EMAIL"), password: env.secret("VIEWER_PASSWORD") },
+    });
+    const { admin } = baseConfig.platforms;
+    const config = defineConfig({
+      ...baseConfig,
+      platforms: { admin, shop: { ...admin, auth: undefined } },
+      access: defineAccess({
+        platform: "admin",
+        personas: { shopper: { platform: "shop", auth: viewer }, viewer },
+      }),
+    } as never) as typeof baseConfig;
+    const given = {
+      ADMIN_EMAIL: DEMO_USERS.admin.email,
+      ADMIN_PASSWORD: DEMO_USERS.admin.password,
+      VIEWER_EMAIL: DEMO_USERS.viewer.email,
+      VIEWER_PASSWORD: DEMO_USERS.viewer.password,
+    };
+    const transport = fetchTransport({ fetch: (request) => Promise.resolve(app.fetch(request)) });
+    const session = createSession(resolveConfig(config, { env: given }), {}, { transport });
+
+    const test = session.test();
+    const shopper = await test.as("shopper");
+    expect(shopper.platform).toBe("shop");
+    expect((await test.as("viewer")).platform).toBe("admin");
+    const me = await shopper.http().get("/auth/me", { expect: 200 });
+    expect(me.body).toMatchObject({ email: DEMO_USERS.viewer.email });
+    expect(await shopper.signsIn()).toBe(true);
+
+    const shop = defineResource({
+      platform: "shop",
+      path: "/categories",
+      list: true,
+      retrieve: true,
+      create: true,
+    } as never);
+    const run = (options: object) => {
+      const off = { list: false, retrieve: false, create: false };
+      return runPlan(crudSuite(shop as never, { ...off, ...options }), session);
+    };
+    expect(failures(await run({ personas: { shopper: { list: 200 } } }))).toEqual([]);
+    const [wrong] = await run({ personas: { viewer: { list: 200 } } });
+    expect(String(wrong?.error)).toContain(
+      'crudSuite(categories).personas.viewer: "viewer" signs in to admin, and categories is on shop.',
+    );
+    const [owned] = await run({
+      ownership: { owner: "shopper", other: "viewer", operations: ["retrieve"] },
+    });
+    expect(String(owned?.error)).toContain(
+      'crudSuite(categories).ownership.other: "viewer" signs in to admin',
+    );
+    await session.close();
+
+    expect(() => resolveConfig(config, { env: { ...given, VIEWER_EMAIL: undefined } })).toThrow(
+      /access\.personas\.shopper\.credentials\.email/,
+    );
+    const lost = {
+      ...config,
+      access: { platform: "admin", personas: { a: { platform: "nope", auth: viewer } } },
+    };
+    expect(() => resolveConfig(lost as never, { env: given })).toThrow(
+      /access\.personas\.a\.platform/,
+    );
+    expect(() =>
+      defineAccess({ platform: "admin", personas: { a: { auth: viewer } as never } }),
+    ).toThrow(/or \{ platform, auth \}/);
+  });
+
   it("reports a persona's missing credentials at startup", () => {
     const config = defineConfig({
       ...baseConfig,

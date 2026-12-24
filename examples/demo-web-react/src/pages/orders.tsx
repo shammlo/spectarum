@@ -25,8 +25,12 @@ export interface Order {
   } | null;
   status: "pending" | "paid" | "cancelled" | "refunded";
   total: number;
+  placed_from: "staff" | "app" | "web";
   created_at: string;
 }
+
+/** Where an order came from, as its page says it. */
+export const PLACED = { staff: "by the staff", app: "in the app", web: "online" } as const;
 
 export const ORDER_STATUS = {
   pending: { label: "Pending", variant: "warning" },

@@ -12,7 +12,7 @@ export interface AccessDefinition<TCredentials = unknown> {
     readonly permissions?: readonly string[] | ((context: {
         readonly http: HttpClient;
     }) => Promise<readonly string[]>);
-    readonly personas?: Readonly<Record<string, AuthStrategy>>;
+    readonly personas?: Readonly<Record<string, Persona>>;
     readonly platform: string;
     provision?(context: ProvisionContext): Promise<TCredentials>;
 }
@@ -112,6 +112,13 @@ export interface ActionTesting<TDef extends ResourceDefinition, TSpec extends Ac
     readonly tests?: Readonly<Record<string, ActionTest<TDef, TSpec>>>;
 }
 
+// Warning: (ae-missing-release-tag) "ActOptions" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public
+export interface ActOptions {
+    readonly user?: string;
+}
+
 // Warning: (ae-missing-release-tag) "Actor" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
@@ -122,6 +129,7 @@ export interface Actor {
     http(platform?: string): HttpClient;
     readonly permissions: readonly string[];
     readonly persona?: string;
+    readonly platform: string;
     signsIn(): Promise<boolean>;
 }
 
@@ -155,6 +163,23 @@ export function apiKey(place: ApiKeyPlace, key: Value<Credential_2>): AuthStrate
 export type ApiKeyPlace = string | {
     readonly query: string;
 };
+
+// Warning: (ae-missing-release-tag) "ApiSuiteDefaults" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public
+export interface ApiSuiteDefaults {
+    readonly boundaries?: boolean;
+    readonly permissions?: boolean | {
+        readonly denied?: number | readonly number[];
+    };
+    readonly protectedFields?: boolean | {
+        readonly as?: string | readonly PermissionName_2[];
+        readonly refused?: number | readonly number[];
+    };
+    readonly unauthenticated?: boolean | {
+        readonly status?: number | readonly number[];
+    };
+}
 
 // Warning: (ae-missing-release-tag) "Assert" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -287,6 +312,15 @@ export interface BodyUnion {
     readonly discriminator: string;
 }
 
+// Warning: (ae-missing-release-tag) "BoundaryCases" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public
+export interface BoundaryCases extends NodeOptions {
+    readonly except?: readonly string[];
+    readonly fields?: readonly string[];
+    readonly operations?: readonly ("create" | "update" | "patch")[];
+}
+
 // Warning: (ae-missing-release-tag) "BROWSER_PRESETS" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
@@ -337,6 +371,7 @@ export interface BrowserOptions {
     readonly locale?: string;
     readonly mobile?: boolean;
     readonly timezone?: string;
+    readonly userAgent?: string;
     readonly viewport?: {
         readonly width: number;
         readonly height: number;
@@ -402,7 +437,7 @@ export type CaseBody<TResources extends Resources = Resources> = (context: CaseC
 export interface CaseContext<TResources extends Resources = Resources> {
     allPermissions(): Promise<readonly string[]>;
     readonly api: TypedClient<TResources>;
-    as(permissions: readonly PermissionName_2[]): Promise<Actor>;
+    as(permissions: readonly PermissionName_2[], options?: ActOptions): Promise<Actor>;
     as(persona: string): Promise<Actor>;
     as(credentials: Credentials): Promise<Actor>;
     readonly assert: Assert;
@@ -475,6 +510,7 @@ export interface CleanupContext {
     readonly call: CleanupCall;
     readonly http: HttpClient;
     readonly id: string | number;
+    readonly platform: (name: string) => HttpClient;
     readonly record: unknown;
 }
 
@@ -704,15 +740,18 @@ export function crudSuite<TDef extends ResourceDefinition>(resource: Resource<TD
 // @public
 export interface CrudSuiteOptions<TDef extends ResourceDefinition> extends NodeOptions {
     readonly actions?: readonly ActionOf<TDef>[];
+    readonly boundaries?: boolean | BoundaryCases;
     readonly cases?: readonly PlanNode[];
     readonly cors?: CorsCases;
     readonly create?: boolean | CreateCases<TDef>;
     readonly delete?: boolean | DeleteCases<TDef>;
     readonly flows?: Readonly<Record<string, Flow<TDef>>>;
     readonly list?: boolean | ListCases<TDef>;
+    readonly ownership?: boolean | OwnershipCases<TDef>;
     readonly patch?: boolean | ChangeCases<TDef>;
     readonly permissions?: boolean | PermissionOptions;
     readonly personas?: Readonly<Record<string, Readonly<Record<string, number | readonly number[]>>>>;
+    readonly protectedFields?: boolean | ProtectedFieldCases<TDef>;
     readonly retrieve?: boolean | TargetCases<TDef>;
     readonly table?: boolean | ListCases<TDef>;
     readonly title?: string;
@@ -1424,6 +1463,8 @@ export type ListCheck =
 | "pagination"
 /** The stated total counts every row of every page; the last page has no next. */
 | "pagination-meta"
+/** Asked for more rows than the stated `maxSize`, a page is refused or holds no more than it. */
+| "page-size"
 /** An unknown ordering, a filter value of the wrong type and a page past the end are rejected. */
 | "rejects"
 /** Search, filters and ordering in one request. */
@@ -1661,6 +1702,17 @@ export interface OtpOptions extends TokenSettings {
 // @public
 export type Overrides<TDef extends ResourceDefinition> = Partial<CreateInputOf<TDef>> & AnyRecord_2;
 
+// Warning: (ae-missing-release-tag) "OwnershipCases" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public
+export interface OwnershipCases<TDef extends ResourceDefinition = ResourceDefinition> extends NodeOptions {
+    readonly denied?: number | readonly number[];
+    readonly operations?: readonly string[];
+    readonly other?: string | readonly PermissionName_2[];
+    readonly owner?: string | readonly PermissionName_2[];
+    readonly record?: (context: CaseContext, owner: Actor) => Promise<ItemOf<TDef> | Readonly<AnyRecord_5>> | ItemOf<TDef> | Readonly<AnyRecord_5>;
+}
+
 // Warning: (ae-missing-release-tag) "Pagination" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
@@ -1670,8 +1722,10 @@ export type Pagination = boolean | PaginationStyle | PaginationOptions;
 //
 // @public
 export interface PaginationOptions {
+    readonly maxSize?: number;
     readonly next?: ResponseLocator;
     readonly prev?: ResponseLocator;
+    readonly size?: ResponseLocator;
     readonly style?: PaginationStyle;
     readonly total?: ResponseLocator;
 }
@@ -1706,13 +1760,16 @@ export interface Paging {
     // Warning: (ae-forgotten-export) The symbol "Query_2" needs to be exported by the entry point index.d.ts
     first(size: number): Query_2;
     readonly linked: boolean;
+    readonly maxSize: number | undefined;
     nextOf(raw: unknown): unknown;
     readonly params: readonly string[];
     prevOf(raw: unknown): unknown;
+    sizeOf(raw: unknown): unknown;
     readonly states: {
         readonly next: boolean;
         readonly prev: boolean;
         readonly total: boolean;
+        readonly size: boolean;
     };
     readonly style: PaginationStyle;
     totalOf(raw: unknown): unknown;
@@ -1811,6 +1868,14 @@ export interface PermissionOptions extends NodeOptions {
     readonly operations?: readonly string[];
 }
 
+// Warning: (ae-missing-release-tag) "Persona" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public
+export type Persona = AuthStrategy | {
+    readonly platform: string;
+    readonly auth: AuthStrategy;
+};
+
 // Warning: (ae-missing-release-tag) "PhoneShape" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
@@ -1908,6 +1973,18 @@ export type PlatformsConfig = Readonly<Record<string, PlatformConfig>>;
 // @public
 export const problemErrors: ErrorAdapter;
 
+// Warning: (ae-missing-release-tag) "ProtectedFieldCases" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public
+export interface ProtectedFieldCases<TDef extends ResourceDefinition = ResourceDefinition> extends NodeOptions {
+    readonly as?: string | readonly PermissionName_2[];
+    readonly except?: readonly string[];
+    readonly fields?: Readonly<Record<string, unknown>>;
+    readonly operations?: readonly ("create" | "update" | "patch")[];
+    readonly read?: (context: CaseContext, record: ItemOf<TDef>) => Promise<Readonly<AnyRecord_5>> | Readonly<AnyRecord_5>;
+    readonly refused?: number | readonly number[];
+}
+
 // Warning: (ae-missing-release-tag) "ProvisionContext" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
@@ -1927,6 +2004,27 @@ export type Query = Readonly<Record<string, QueryValue | readonly QueryValue[]>>
 //
 // @public
 export type QueryValue = string | number | boolean | null | undefined;
+
+// Warning: (ae-missing-release-tag) "rateLimitCase" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public
+export function rateLimitCase(options: RateLimitOptions): TestCase;
+
+// Warning: (ae-missing-release-tag) "RateLimitOptions" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public
+export interface RateLimitOptions extends NodeOptions {
+    readonly auth?: boolean;
+    readonly body?: Readonly<Record<string, unknown>> | ((context: CaseContext) => Promise<Readonly<Record<string, unknown>>> | Readonly<Record<string, unknown>>);
+    readonly limit: number;
+    readonly method?: HttpMethod;
+    readonly path: string;
+    readonly platform: string;
+    readonly query?: Query;
+    readonly refused?: number | readonly number[];
+    readonly retryAfter?: boolean;
+    readonly title?: string;
+}
 
 // Warning: (ae-missing-release-tag) "ReadOnlyError" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -2017,6 +2115,7 @@ export interface RequestOptions {
     readonly multipart?: boolean;
     readonly query?: Query;
     readonly redirect?: RedirectMode;
+    readonly retry?: false;
     readonly timeoutMs?: number;
 }
 
@@ -2132,6 +2231,7 @@ export interface ResourceDefinition {
     readonly strict?: boolean;
     readonly table?: true | TableOptions;
     readonly update?: true | WriteOptions;
+    readonly versioned?: boolean | VersionedOptions;
 }
 
 // Warning: (ae-missing-release-tag) "ResponseHeaderError" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -2347,7 +2447,7 @@ export class Session<TResources extends Resources_4> {
     readonly run: RunContext;
     signIn(credentials: Credentials): AuthStrategy;
     test(options?: TestOptions): TestScope<TResources>;
-    userWith(permissions: readonly string[]): Promise<AuthStrategy>;
+    userWith(permissions: readonly string[], name?: string): Promise<AuthStrategy>;
 }
 
 // Warning: (ae-missing-release-tag) "SessionOptions" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -2417,6 +2517,7 @@ export interface SpectarumConfig<TPlatforms extends PlatformsConfig = PlatformsC
     readonly data?: DataSource | false;
     readonly platforms: TPlatforms;
     readonly redact?: RedactSettings;
+    readonly suites?: SuiteDefaults;
 }
 
 // Warning: (ae-missing-release-tag) "StandardSchemaV1" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -2471,6 +2572,14 @@ export interface StepResult {
 //
 // @public
 export function suite<TResources extends Resources = Resources>(title: string, children: readonly PlanNode<TResources>[], options?: NodeOptions): TestSuite<TResources>;
+
+// Warning: (ae-missing-release-tag) "SuiteDefaults" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public
+export interface SuiteDefaults {
+    readonly api?: ApiSuiteDefaults;
+    readonly web?: WebSuiteDefaults;
+}
 
 // Warning: (ae-missing-release-tag) "Suites" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -2573,7 +2682,7 @@ export interface TestOptions {
 export interface TestScope<TResources extends Resources_4> {
     allPermissions(): Promise<readonly string[]>;
     readonly api: TypedClient<TResources>;
-    as(permissions: readonly PermissionName_2[]): Promise<Actor>;
+    as(permissions: readonly PermissionName_2[], options?: ActOptions): Promise<Actor>;
     as(persona: string): Promise<Actor>;
     as(credentials: Credentials): Promise<Actor>;
     build<TDef extends ResourceDefinition>(resource: Resource<TDef>, overrides?: Overrides<TDef>, options?: BuildOptions): Promise<Built<TDef>>;
@@ -2781,6 +2890,20 @@ export type UpdateInputOf<TDef> = Input<UpdateBodyOf<TDef>, AnyRecord>;
 //
 // @public
 export type Value<T> = T | EnvRef<T>;
+
+// Warning: (ae-missing-release-tag) "VersionedOptions" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public
+export interface VersionedOptions {
+    readonly field?: string;
+    readonly refused?: number | readonly number[];
+}
+
+// Warning: (ae-missing-release-tag) "WebSuiteDefaults" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public
+export interface WebSuiteDefaults {
+}
 
 // Warning: (ae-missing-release-tag) "WriteOperation" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //

@@ -20,6 +20,7 @@ describe("browser options", () => {
         timezone: "Asia/Baghdad",
         colorScheme: "dark",
         mobile: true,
+        userAgent: "StoreApp/2.1 (Android 14)",
       }),
     ).toEqual([]);
     const built = suite("forms", [noop], { browser: { locale: "ar" } });
@@ -34,15 +35,17 @@ describe("browser options", () => {
         timezone: "Mars/Olympus",
         colorScheme: "blue",
         mobile: "yes",
+        userAgent: "two\nlines",
         zoom: 2,
       }),
     ).toEqual([
-      "browser.zoom: unknown option (expected viewport, locale, timezone, colorScheme, mobile)",
+      "browser.zoom: unknown option (expected viewport, locale, timezone, colorScheme, mobile, userAgent)",
       "browser.viewport: must be { width, height } in whole pixels above 0",
       'browser.locale: must be a language tag such as "ar" or "en-GB"',
       'browser.timezone: must be an IANA time zone such as "Asia/Baghdad" or "UTC"',
       'browser.colorScheme: must be "light" or "dark"',
       "browser.mobile: must be true or false",
+      'browser.userAgent: must be a line of plain text such as "StoreApp/2.1 (Android 14)"',
     ]);
     expect(() => suite("forms", [noop], { browser: { timezone: "Nowhere" } as never })).toThrow(
       /Suite "forms": browser.timezone: must be an IANA time zone/,

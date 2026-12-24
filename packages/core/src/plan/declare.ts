@@ -1,4 +1,5 @@
 import type { Resource } from "../resources/resource.js";
+import { type DefaultsConfig, withDefaults } from "./defaults.js";
 import {
   isCase,
   isSuite,
@@ -29,13 +30,18 @@ export interface PlanDeclarer<TResources extends Resources = Resources> {
 /**
  * Walks suites in declaration order for a runner adapter, which maps each suite to its own
  * `describe` and each case to a `test`. Skip and only are left to the runner: read them from
- * `node`, and run `planned` regardless of its `status`.
+ * `node`, and run `planned` regardless of its `status`. With the config, its `suites` defaults
+ * apply.
  */
 export function declarePlan<TResources extends Resources>(
   suites: Suites<TResources>,
   declarer: PlanDeclarer<TResources>,
+  config?: DefaultsConfig,
 ): void {
-  const roots = rootsOf(suites);
+  const roots = withDefaults(
+    rootsOf(suites) as readonly PlanNode[],
+    config,
+  ) as readonly PlanNode<TResources>[];
   const planned = new Map(planCases(roots).map((entry) => [entry.id, entry]));
   const visit = (node: PlanNode<TResources>, path: readonly string[]) => {
     const titlePath = [...path, node.title];

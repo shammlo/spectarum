@@ -19,7 +19,7 @@ import {
   sendAction,
 } from "./action.js";
 import { SchemaValidationError, SlowResponseError } from "./errors.js";
-import { fillPath, type PathParams, type PathParamValue } from "./path.js";
+import { fillPath, joinPath, type PathParams, type PathParamValue } from "./path.js";
 import {
   type CleanupCall,
   type CreateBodyOf,
@@ -223,7 +223,7 @@ export function createClient<const TResources extends Readonly<Record<string, Re
     api[key] = resourceClient(key, resource, platform(resource.platform), resource.path, {
       validate: options.validate ?? true,
       ledger: options.ledger,
-      cleanupHttp: options.cleanupWith?.(resource.platform),
+      cleanupOn: options.cleanupWith ?? platform,
       onlyMarked: config.onlyMarked === true,
       latency: options.latency,
     });
@@ -234,7 +234,8 @@ export function createClient<const TResources extends Readonly<Record<string, Re
 interface ClientSettings {
   readonly validate: boolean;
   readonly ledger: CleanupLedger | undefined;
-  readonly cleanupHttp: HttpClient | undefined;
+  /** The client that cleans up on a platform. */
+  readonly cleanupOn: (platform: string) => HttpClient;
   /** Keep a created record that holds no `unique()` value (`cleanup: { onlyMarked: true }`). */
   readonly onlyMarked?: boolean;
   readonly latency?: LatencyRecorder | undefined;
@@ -247,8 +248,7 @@ function resourceClient(
   basePath: string,
   settings: ClientSettings,
 ): unknown {
-  const { validate, ledger } = settings;
-  const cleanupHttp = settings.cleanupHttp ?? http;
+  const { validate, ledger, cleanupOn } = settings;
   const idField = resource.idField ?? "id";
   const has = (operation: Operation) => resource.operations[operation] !== undefined;
   const schemaOf = (operation: Operation) => resource.operations[operation]?.response;
@@ -256,7 +256,10 @@ function resourceClient(
   /** Method and full path of an operation, honouring its `endpoint`. */
   const route = (operation: Operation, id?: RecordId) => {
     const { method, path } = endpointOf(resource, operation);
-    return { method, path: `${collection()}${id === undefined ? path : fillPath(path, { id })}` };
+    return {
+      method,
+      path: joinPath(collection(), id === undefined ? path : fillPath(path, { id })),
+    };
   };
   const send = async (
     operation: Operation,
@@ -446,15 +449,12 @@ function resourceClient(
             action: Action | string,
             input?: Readonly<AnyRecord>,
             options?: CallOptions,
-          ) =>
-            sendAction(
-              cleanupHttp,
-              typeof action === "string" ? actionNamed(resource, action) : action,
-              input,
-              options,
-              false,
-            )) as CleanupCall;
-          return cleanup({ id, record, http: cleanupHttp, call });
+          ) => {
+            const found = typeof action === "string" ? actionNamed(resource, action) : action;
+            return sendAction(cleanupOn(found.resource.platform), found, input, options, false);
+          }) as CleanupCall;
+          const own = cleanupOn(resource.platform);
+          return cleanup({ id, record, http: own, platform: cleanupOn, call });
         }
         if (!canDelete) {
           throw new Error(
@@ -462,7 +462,7 @@ function resourceClient(
           );
         }
         // Not judged: a slow delete still removed the record.
-        return send("delete", id, {}, cleanupHttp, false);
+        return send("delete", id, {}, cleanupOn(resource.platform), false);
       },
     });
   }

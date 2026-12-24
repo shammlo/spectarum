@@ -1,6 +1,7 @@
 import { expect, register, test } from "@spectarum/playwright";
 import { formSuite, signIn as signInBrowser, tableSuite } from "@spectarum/playwright/forms";
 import { orders } from "../../api/admin/orders/orders.resource.ts";
+import { myOrders } from "../../api/customer/orders/orders.resource.ts";
 import { signIn } from "../../web/sign-in.ts";
 import { cardPaymentForm, orderForm, ordersTable } from "./orders.pages.ts";
 
@@ -22,6 +23,15 @@ register([
 test.describe("order detail page", () => {
   test.beforeEach(async ({ page, api }) => {
     await signInBrowser(page, api.platform("admin"), signIn);
+  });
+
+  test("shows an order a customer placed in the app", async ({ page, create }) => {
+    // As the app places it: through the customer's API, signed in as Lena.
+    const order = await create(myOrders);
+    await page.goto(`/app/orders/${order.id}`);
+    await expect(page.getByText(/^Placed .* in the app · 1 item$/)).toBeVisible();
+    await expect(page.getByRole("link", { name: "Lena Fischer" })).toBeVisible();
+    await expect(page.getByText(order.items[0]?.productName ?? "")).toBeVisible();
   });
 
   test("pays an order, and keeps a note on it", async ({ page, create, api }) => {

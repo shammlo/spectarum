@@ -1,4 +1,6 @@
+import { defineResource } from "@spectarum/core";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import {
   checkbox,
   date,
@@ -36,6 +38,71 @@ describe("formCases", () => {
     expect(
       titles(formSpec({ fields: { note: textarea(), city: select(), avatar: file() } })),
     ).toEqual(["submits a valid form"]);
+  });
+
+  it("tries each limit with `boundaries`, as a valid case before the invalid ones", () => {
+    const spec = formSpec({
+      fields: {
+        name: text().required().minLength(1).maxLength(5),
+        code: text().minLength(4).maxLength(4),
+        amount: number().min(0).max(99.5),
+        day: date().min("2026-01-31"),
+        vat: text().when({ field: "amount", is: 0 }).maxLength(3),
+        // No value of ours is sure to fit these.
+        sku: text()
+          .pattern(/^[A-Z]+$/)
+          .maxLength(9),
+        login: text({ unique: true }).minLength(3).maxLength(60),
+        secret: password().minLength(8),
+        mail: email().maxLength(20),
+        nick: text().maxLength(8).noCases(),
+      },
+    });
+    const limits = (options: object) =>
+      formCases(spec, options).filter((c) => c.title.startsWith("accepts"));
+    expect(limits({})).toEqual([]);
+    expect(limits({ boundaries: true }).map((c) => c.title)).toEqual([
+      "accepts name of 1 character",
+      "accepts name of 5 characters",
+      "accepts code of 4 characters",
+      "accepts amount of 0",
+      "accepts amount of 99.5",
+      'accepts day of "2026-01-31"',
+      "accepts vat of 3 characters",
+      // At 3 characters it could not differ from another test's.
+      "accepts login of 60 characters",
+    ]);
+    expect(limits({ boundaries: true })[1]).toEqual({
+      id: "accepts-name-of-5-characters",
+      title: "accepts name of 5 characters",
+      kind: "valid",
+      field: "name",
+      set: { name: "xxxxx" },
+      expect: { accepted: true },
+    });
+    expect(limits({ boundaries: true, fields: ["vat"] })[0]?.set).toEqual({
+      amount: 0,
+      vat: "xxx",
+    });
+    expect(limits({ boundaries: true, except: ["name"] })).toHaveLength(6);
+    // The resource knows a field is unique when the form does not say so.
+    const resource = defineResource({
+      platform: "api",
+      path: "/tags",
+      create: {
+        body: z.object({
+          name: z.string().min(2).max(50).meta({ unique: true }),
+          note: z.string().max(9),
+        }),
+      },
+    });
+    const bound = formSpec({ resource, fields: { name: text(), note: textarea() } });
+    expect(formCases(bound, { boundaries: true, valid: false }).map((c) => c.title)).toEqual(
+      expect.arrayContaining(["accepts name of 50 characters", "accepts note of 9 characters"]),
+    );
+    expect(formCases(bound, { boundaries: true }).map((c) => c.title)).not.toContain(
+      "accepts name of 2 characters",
+    );
   });
 
   it("gives one case per constraint, titled like the API's", () => {

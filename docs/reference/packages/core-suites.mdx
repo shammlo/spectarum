@@ -137,6 +137,26 @@ function nullValue(field: string, extra?: Extra): InvalidCase;
 
 The field is `null`: `rejects null name`.
 
+### rateLimitCase
+
+```ts
+function rateLimitCase(options: RateLimitOptions): TestCase;
+```
+
+A test that the API refuses a request sent too often, such as wrong passwords for one account: it sends the request until it is refused, `limit` times and once more at most.
+
+**Example**
+
+```ts
+rateLimitCase({
+  platform: "admin",
+  path: "/auth/login",
+  limit: 5,
+  auth: false,
+  body: ({ run }) => ({ email: `${run.unique("nobody")}@example.com`, password: "wrong" }),
+});
+```
+
 ### runPlan
 
 ```ts
@@ -266,6 +286,29 @@ An action of this resource, as `defineAction` returns it.
 | `name` | `string` | The action's name. |
 | `resource` | `Resource<TDef>` | The resource the action belongs to. |
 
+### ApiSuiteDefaults
+
+Checks every `crudSuite` gets. The suite's own setting wins, `false` included. One with nothing to check on a resource adds no case, such as protected fields on a read-only one. One that lacks what it needs, such as a stated `permission`, is an error before any of the suite's tests start.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `boundaries?` | `boolean` | A value exactly at each limit of a body's schema is accepted. |
+| `permissions?` | `boolean \| { readonly denied?: number \| readonly number[]; }` | Each stated `permission` is enforced, on the `access` platform. |
+| `protectedFields?` | `boolean \| { readonly as?: string \| readonly PermissionName[]; readonly refused?: number \| readonly number[]; }` | A request cannot set a field its body's schema leaves out. |
+| `unauthenticated?` | `boolean \| { readonly status?: number \| readonly number[]; }` | Requests without credentials are refused, on platforms with an `auth`. |
+
+### BoundaryCases
+
+Which limits must be accepted.
+
+Extends [`NodeOptions`](/reference/packages/core-suites#nodeoptions).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `except?` | `readonly string[]` | Every field but these: one whose limit depends on another field, say. |
+| `fields?` | `readonly string[]` | Only these fields; a nested one by its path, `"address.city"`. |
+| `operations?` | `readonly ("create" \| "update" \| "patch")[]` | Which writes to try, of `create`, `update` and `patch`. Defaults to those with their own body. |
+
 ### BrowserOptions
 
 The browser a suite's cases run in, for runners that give a page: its window size, language, time zone and colour scheme. Playwright applies it with `test.use`, so each case gets a fresh context with these settings. Inherited by child suites, which can override any of it.
@@ -276,6 +319,7 @@ The browser a suite's cases run in, for runners that give a page: its window siz
 | `locale?` | `string` | The browser's language (`navigator.language`, `Accept-Language`): `"ar"`, `"en-GB"`. |
 | `mobile?` | `boolean` | A phone: a mobile user agent's meta viewport and touch events. Chromium and WebKit only. |
 | `timezone?` | `string` | The time zone dates are shown in: `"Asia/Baghdad"`, `"UTC"`. |
+| `userAgent?` | `string` | What the browser says it is, in `User-Agent` and `navigator.userAgent`: an app's own webview, say, or a browser the site treats differently. Defaults to the browser's. |
 | `viewport?` | `{ readonly width: number; readonly height: number; }` | The window size, in CSS pixels: `{ width: 390, height: 844 }`. |
 
 ### CaseContext
@@ -286,7 +330,7 @@ What a case receives: everything bound to its own test scope.
 | --- | --- | --- |
 | `allPermissions()` | `Promise<readonly string[]>` | Every permission `access.permissions` lists. |
 | `api` | `TypedClient<TResources>` | Typed client; records it creates are deleted after the case. |
-| `as(permissions)` | `Promise<Actor>` | Acts as a user with exactly `permissions` (needs `access` in the config). |
+| `as(permissions, options?)` | `Promise<Actor>` | Acts as a user with exactly `permissions` (needs `access` in the config). `{ user: "ben" }` makes it a user of its own among those with the same permissions. |
 | `as(persona)` | `Promise<Actor>` | Acts as a fixed account from `access.personas`. |
 | `as(credentials)` | `Promise<Actor>` | Signs in with credentials through `access.login`: `as({ email, password })`. |
 | `assert` | [`Assert`](/reference/packages/core-assertions#assert) | Assertions whose failures carry the case's title. |
@@ -385,15 +429,18 @@ Extends [`NodeOptions`](/reference/packages/core-suites#nodeoptions).
 | Member | Type | What it is |
 | --- | --- | --- |
 | `actions?` | `readonly ActionOf<TDef>[]` | Actions to test, from `defineAction`: each runs its own tests and the requests it must reject, and joins the permission and unauthenticated tests. |
+| `boundaries?` | `boolean \| BoundaryCases` | Checks the API accepts what its schema's limits allow: a `max(100)` name of exactly 100 characters, a `min(0)` price of 0. The invalid cases only show that one past a limit is refused. The value must also be stored as it was sent, not cut short. |
 | `cases?` | `readonly PlanNode[]` | Any other cases or suites, added at the end. |
 | `cors?` | [`CorsCases`](/reference/packages/core-suites#corscases) | Checks the API answers a browser's CORS preflight from `origin` for each operation in the suite: the origin, method and request headers allowed (and credentials, with `credentials: true`). `refuses` names an origin that must not be allowed. |
 | `create?` | `boolean \| CreateCases<TDef>` | `false` leaves create out; an object changes its tests. |
 | `delete?` | `boolean \| DeleteCases<TDef>` | `false` leaves delete out; an object changes its tests. |
 | `flows?` | `Readonly<Record<string, Flow<TDef>>>` | Tests of whole flows by title; each gets a record (`dependsOn: { id }`, default a new one). |
 | `list?` | `boolean \| ListCases<TDef>` | The lighter list: "includes the record", then what it states it can do. |
+| `ownership?` | `boolean \| OwnershipCases<TDef>` | Checks a user cannot reach another user's record (needs `access` in the config): one makes a record, another with the same permissions tries each operation and action on it, and must be refused (403 or 404) and not find it in the lists. For records that belong to whoever made them. `true` covers the suite's operations and actions, or pick them and who the users are. |
 | `patch?` | `boolean \| ChangeCases<TDef>` | `false` leaves patch out; an object changes its tests. |
 | `permissions?` | `boolean \| PermissionOptions` | Permission tests from each operation's and action's `permission` (needs `access` in the config): "allowed with only what it needs" and "denied without P" for each P it needs. `true` covers the operations and actions in this suite that state a permission. |
 | `personas?` | `Readonly<Record<string, Readonly<Record<string, number \| readonly number[]>>>>` | For fixed accounts (`access.personas`): the status each operation or action answers per persona, e.g. `{ viewer: { list: 200, create: 403, publish: 403 } }`. |
+| `protectedFields?` | `boolean \| ProtectedFieldCases<TDef>` | Checks a request cannot set a field that is not its to set, such as `role`, `createdAt` or `ownerId`. Each field the response schema has and the body does not is added to a valid create, update and patch, which must refuse it or leave the field alone. |
 | `retrieve?` | `boolean \| TargetCases<TDef>` | `false` leaves retrieve out; an object changes its tests. |
 | `table?` | `boolean \| ListCases<TDef>` | The data table: "includes the record", then its search, filters, ordering and pages. |
 | `title?` | `string` | Defaults to the resource's name, e.g. `products`. |
@@ -520,6 +567,20 @@ Extends [`NodeOptions`](/reference/packages/core-suites#nodeoptions).
 | `id?` | [`RecordId`](/reference/packages/core-resources#recordid) | An id no record has. Defaults to `UNKNOWN_UUID` when the `retrieve` response's id is a UUID (`z.uuid()`), else to the largest 32-bit integer. |
 | `status?` | `number \| readonly number[]` | Defaults to 404. |
 
+### OwnershipCases
+
+Who owns the record, who must not reach it, and what a refusal answers. Both users default to provisioned ones with the same permissions, so only owning the record tells them apart.
+
+Extends [`NodeOptions`](/reference/packages/core-suites#nodeoptions).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `denied?` | `number \| readonly number[]` | What the other user's request answers. Defaults to `[403, 404]`. |
+| `operations?` | `readonly string[]` | Operations and actions on a record, by name. Defaults to every one in the suite but create. |
+| `other?` | `string \| readonly PermissionName[]` | Who must not reach it, the same way. Defaults to another user with the same permissions. For records shared inside a team or a tenant, give a persona from outside it. |
+| `owner?` | `string \| readonly PermissionName[]` | Who makes the record: a persona's name, or the permissions of a provisioned user. Defaults to a user with every permission the resource's operations state. |
+| `record?` | `(context: CaseContext, owner: Actor) => Promise<ItemOf<TDef> \| Readonly<AnyRecord>> \| ItemOf<TDef> \| Readonly<AnyRecord>` | Makes the record when creating it as the owner is not enough, such as one an admin assigns: `record: async ({ create }, owner) => create(tasks, { assigneeId: … })`. Return the record. |
+
 ### PermissionOptions
 
 Which operations get permission tests, and what a refused request answers.
@@ -564,6 +625,40 @@ A case with everything inherited from its suites resolved.
 | `tags` | `readonly string[]` | Own and inherited tags, deduplicated. |
 | `titlePath` | `readonly string[]` | Suite titles, then the case title. |
 
+### ProtectedFieldCases
+
+The fields a request must not set, and who tries to.
+
+Extends [`NodeOptions`](/reference/packages/core-suites#nodeoptions).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `as?` | `string \| readonly PermissionName[]` | Who sends the requests: a persona's name or a list of permissions. Defaults to the platform's own account; name a lesser one when that account may set the fields. |
+| `except?` | `readonly string[]` | Fields of the response a request may set though its body's schema does not say so. |
+| `fields?` | `Readonly<Record<string, unknown>>` | Fields to try besides those the response schema has and the body does not, or values to try instead of the made-up ones: `{ role: "admin", ownerId: async ({ create }) => … }`. |
+| `operations?` | `readonly ("create" \| "update" \| "patch")[]` | Which writes to try, of `create`, `update` and `patch`. Defaults to those in the suite. |
+| `read?` | `(context: CaseContext, record: ItemOf<TDef>) => Promise<Readonly<AnyRecord>> \| Readonly<AnyRecord>` | Reads fields no response of the resource shows, such as `isAdmin`, from somewhere that does. Return them; they are added to the record. |
+| `refused?` | `number \| readonly number[]` | What a refusal answers. Defaults to `[400, 403, 409, 422]`. |
+
+### RateLimitOptions
+
+A request the API answers only so often, and what it answers then.
+
+Extends [`NodeOptions`](/reference/packages/core-suites#nodeoptions).
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `auth?` | `boolean` | `false` sends them without the platform's credentials, as a sign-in is. |
+| `body?` | `Readonly<Record<string, unknown>> \| ((context: CaseContext) => Promise<Readonly<Record<string, unknown>>> \| Readonly<Record<string, unknown>>)` | The body, made once: every request sends the same. Use an account no other test needs, since a sign-in's limit may lock it: `({ run }) => ({ email: `$\{run.unique("nobody")\}@example.com`, … })`. |
+| `limit` | `number` | The most requests in a row the API answers. The one after must be refused, if none was before. |
+| `method?` | [`HttpMethod`](/reference/packages/core-http#httpmethod) | Defaults to `POST`. |
+| `path` | `string` | The request's path, under the platform's prefix: `"/auth/login"`. |
+| `platform` | `string` | The platform the request goes to. |
+| `query?` | [`Query`](/reference/packages/core-http#query) | Query parameters of every request. |
+| `refused?` | `number \| readonly number[]` | What a refusal answers. Defaults to 429. |
+| `retryAfter?` | `boolean` | Whether the refusal must say when to try again, in a `Retry-After` header. Defaults to `false`: the header is then only checked when there is one. |
+| `title?` | `string` | The case's title. Defaults to `refuses POST /auth/login after 5 requests`. |
+
 ### RunnerFixtures
 
 What a runner gives the cases that ask for it with `needs`. Runner packages add their own: `@spectarum/playwright` adds `page`.
@@ -577,6 +672,15 @@ One step of a case, as it ran.
 | `durationMs` | `number` | How long it took, in milliseconds. |
 | `status` | `"passed" \| "failed"` | Whether the step passed. |
 | `title` | `string` | The step's title: `create products`. |
+
+### SuiteDefaults
+
+The config's `suites`: checks every suite of a kind gets, unless it says otherwise.
+
+| Member | Type | What it is |
+| --- | --- | --- |
+| `api?` | [`ApiSuiteDefaults`](/reference/packages/core-suites#apisuitedefaults) | For every `crudSuite`. |
+| `web?` | [`WebSuiteDefaults`](/reference/packages/core-suites#websuitedefaults) | For every `formSuite`, `tableSuite` and `detailSuite` of `@spectarum/playwright/forms`. |
 
 ### TargetCases
 
@@ -624,6 +728,10 @@ Extends [`NodeOptions`](/reference/packages/core-suites#nodeoptions).
 | `operations?` | `readonly string[]` | Operations and actions, by name. Defaults to those in the suite. |
 | `status?` | `number \| readonly number[]` | Defaults to 401. |
 
+### WebSuiteDefaults
+
+Checks every web suite gets; `@spectarum/playwright` adds what it takes.
+
 ## Types
 
 ### AfterWrite
@@ -664,7 +772,7 @@ What a case does, given its context; throwing fails the case.
 type CaseKind = "happy" | "validation" | "list" | "access";
 ```
 
-What a generated case proves, as a tag every runner can filter on: - `happy`: an operation or action works (create, read back, update, delete, an action's tests,  "includes the record"). About one test per operation: a smoke run is `--grep @happy`. - `validation`: a request the API must reject (invalid bodies, bad list queries). - `list`: search, filters, ordering and pages. - `access`: unauthenticated, permission and persona tests.
+What a generated case proves, as a tag every runner can filter on: - `happy`: an operation or action works (create, read back, update, delete, an action's tests,  "includes the record"). About one test per operation: a smoke run is `--grep @happy`. - `validation`: the API's rules: a request it must reject (invalid bodies, bad list queries), or  one at a rule's limit that it must accept. - `list`: search, filters, ordering and pages. - `access`: unauthenticated, permission and persona tests.
 
 ### FieldErrorSpec
 

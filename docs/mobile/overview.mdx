@@ -1,0 +1,135 @@
+---
+title: "How mobile testing works"
+icon: "layers"
+description: "Specs, suites, Appium and the phone: how Spectarum tests the forms, lists and screens of an Android app."
+---
+
+<Badge icon="/assets/icons/vitest.svg">Vitest and Appium</Badge> <Badge>Android</Badge>
+
+Spectarum tests an app the way it tests an API or a web page: you describe what a screen has, and the
+tests come from that description. It is built for the screens most business apps are made of:
+**forms**, **lists** and **the screen of one item**.
+
+It works with **React Native**, **Flutter** and **Android's own views**. The app needs no special build and
+no test code inside it.
+
+## The pieces
+
+<Frame caption="The pieces of a mobile test">
+  <img className="diagram block dark:hidden" src="/assets/diagrams/mobile-pieces.svg" alt="A spec feeds a suite, which Vitest runs; Vitest asks Appium to tap and type on a phone that has your app; your API optionally gives the suite records" />
+  <img className="diagram hidden dark:block" src="/assets/diagrams/mobile-pieces-dark.svg" alt="A spec feeds a suite, which Vitest runs; Vitest asks Appium to tap and type on a phone that has your app; your API optionally gives the suite records" />
+</Frame>
+
+| Piece             | What it does                                                       | Do you write it?                        |
+| ----------------- | ------------------------------------------------------------------ | --------------------------------------- |
+| **Spec**          | Describes one screen: its fields and rules, or what a list shows   | Yes. This is most of your work          |
+| **Suite**         | Turns the spec into tests                                          | One line for each screen                |
+| **Vitest**        | Runs the tests and prints the results                              | One small config file                   |
+| **Appium**        | Taps, types and reads the screen                                   | No. You install it and leave it running |
+| **The phone**     | An emulator, or a real device, with your app on it                 | No. You give the path of the APK        |
+| **Your API**      | Makes the records a list needs, and deletes what a form saved      | Only for screens that show or save records |
+
+### Specs: what a screen has
+
+A spec is plain data, with no taps and no waiting in it. There are three kinds, and they are the same
+ones [web testing](/web/overview) uses:
+
+| Spec         | Describes                                                        | Its suite     |
+| ------------ | ---------------------------------------------------------------- | ------------- |
+| `formSpec`   | A form: its fields, their rules, how to send it, how success shows | `formSuite`, `signInSuite` |
+| `tableSpec`  | A list: what each row shows, its search, filters and Delete      | `tableSuite`  |
+| `detailSpec` | The screen of one item: which values it shows                    | `detailSuite` |
+
+The specs come from `@spectarum/ui`, and the mobile suites from `@spectarum/appium`.
+
+### Suites: the tests
+
+`register([formSuite(signupForm, { app })])` is a whole test file. For a form with five rules it makes
+six tests: one correct form, and one for each rule, broken.
+
+## What happens in one test
+
+Take "rejects missing email", from a sign-up form:
+
+<Steps>
+  <Step title="The app starts again">
+    So nothing is left on the screen from the test before.
+  </Step>
+  <Step title="The form is found">
+    The test taps its way there if the spec says how (`open`), or opens it by a deep link.
+  </Step>
+  <Step title="Every field is filled with a correct value, except one">
+    The email stays empty. Values are made for each test, and dates, files and choices are picked the way
+    a person picks them.
+  </Step>
+  <Step title="The form is sent">
+    The keyboard is hidden first, and the screen scrolls to the button.
+  </Step>
+  <Step title="The test looks for the error">
+    It passes when the **email** field shows an error. It fails when no error shows, when the error is on
+    another field, or when the app accepts the form.
+  </Step>
+  <Step title="What was made is deleted">
+    With an API, any record the test made or the form saved is deleted, also when the test fails.
+  </Step>
+</Steps>
+
+A test takes about 15 seconds on an emulator, most of it the app starting and Appium typing.
+
+## How the screen is read
+
+A phone has no web page to look into. Appium reads what Android tells a screen reader: a tree of
+elements, each with an **identifier**, a **label** and a **text**. Spectarum looks in that order:
+
+1. **The identifier**, a name your developers give an element: `email` for the field, `email-error` for
+   its error. It never changes with the wording or the language.
+2. **The label or the hint**: "Email".
+3. **What comes after the text**: the text field just after "Email".
+
+Tests work without identifiers, but they are slower, and break when somebody rewords a label. Asking for
+them is the best thing you can do for your tests: see [Identifiers](/mobile/identifiers).
+
+## With or without your API
+
+| The screen…                                   | Needs your API? | Start with                                      |
+| --------------------------------------------- | --------------- | ----------------------------------------------- |
+| Is a form with its own rules, such as a sign-up | No            | [Your first mobile test](/mobile/getting-started) |
+| Is the sign-in                                | No, only a test account | [Signing in](/mobile/signing-in)        |
+| Saves something: a category, an order         | Yes             | [Forms that save](/mobile/forms-and-the-api)    |
+| Shows a list, or one item                     | Yes             | [Your first list](/mobile/first-list)           |
+
+The API is what makes these tests reliable: each test makes the records it needs, checks the app shows
+**them**, and deletes them. No test depends on what somebody left in the test database.
+
+## What gets tested
+
+| Screen           | Tests                                                                                              |
+| ---------------- | -------------------------------------------------------------------------------------------------- |
+| A form           | A correct form is accepted; one test for each rule: required, lengths, ranges, formats, file types |
+| The sign-in      | A real account gets in; a wrong password is refused                                                |
+| A list           | A record shows in its row; search; the empty state; filters; opening an item; deleting, and cancelling it |
+| One item         | It shows the record's values                                                                       |
+| If you ask for it | No network, turning the phone, leaving the app, unsaved changes, accessibility                    |
+
+## How it differs from web testing
+
+If you know Spectarum on the web, most of it is the same. What is not:
+
+|                      | Web                                | Mobile                                                |
+| -------------------- | ---------------------------------- | ----------------------------------------------------- |
+| Runs on              | Playwright                         | Vitest, with Appium                                   |
+| Import suites from   | `@spectarum/playwright/forms`      | `@spectarum/appium`                                   |
+| Elements are found by | Label and role                    | Identifier, then label                                |
+| Tests run            | Side by side                       | One at a time on each phone                           |
+| A page is opened by  | Its address, `url`                 | The app's first screen, a tap, or a [deep link](/mobile/deep-links) |
+| Signing in           | Through the API                    | Through the app's own form, with [`signIn`](/mobile/signing-in) |
+| Sorting and pages of a list | Tested                      | Not tested: a phone's list has neither                |
+
+The same spec can often drive both. [One spec for the web and the app](/mobile/existing-project#one-spec-for-the-web-and-the-app)
+says when.
+
+## Next
+
+- [Your first mobile test](/mobile/getting-started): from nothing to six passing tests.
+- [Your first list](/mobile/first-list): the same, for a screen that shows records.
+- [What is supported](/mobile/support): what has been tested, and what has not.

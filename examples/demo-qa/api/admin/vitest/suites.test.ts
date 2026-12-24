@@ -7,6 +7,8 @@ import orders from "../orders/orders.suite.ts";
 import priceList from "../price-list/price-list.suite.ts";
 import pricing from "../pricing/pricing.suite.ts";
 import products from "../products/products.suite.ts";
+import savedViews from "../saved-views/saved-views.suite.ts";
+import signIn from "../sign-in/sign-in.suite.ts";
 import staff from "../staff/staff.suite.ts";
 
 // The same suites the modules' spec files register on Playwright, on Vitest. A project on one
@@ -20,6 +22,8 @@ register({
   pricing,
   products,
   roles,
+  savedViews,
+  signIn,
   staff,
   users,
 });

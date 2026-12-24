@@ -1,6 +1,8 @@
+import type { PermissionName } from "../config/register.js";
 import type { ItemOf, RecordId } from "../resources/client.js";
 import type { OPERATIONS, Resource, ResourceDefinition } from "../resources/resource.js";
 import type { DependsOn, Overrides } from "../session/factory.js";
+import type { Actor } from "../session/session.js";
 import type { InvalidCase } from "./invalid.js";
 import { NODE_KEYS } from "./keys.js";
 import type { ListCases } from "./list.js";
@@ -175,6 +177,25 @@ export interface CrudSuiteOptions<TDef extends ResourceDefinition> extends NodeO
    */
   readonly permissions?: boolean | PermissionOptions;
   /**
+   * Checks a user cannot reach another user's record (needs `access` in the config): one makes a
+   * record, another with the same permissions tries each operation and action on it, and must be
+   * refused (403 or 404) and not find it in the lists. For records that belong to whoever made
+   * them. `true` covers the suite's operations and actions, or pick them and who the users are.
+   */
+  readonly ownership?: boolean | OwnershipCases<TDef>;
+  /**
+   * Checks a request cannot set a field that is not its to set, such as `role`, `createdAt` or
+   * `ownerId`. Each field the response schema has and the body does not is added to a valid
+   * create, update and patch, which must refuse it or leave the field alone.
+   */
+  readonly protectedFields?: boolean | ProtectedFieldCases<TDef>;
+  /**
+   * Checks the API accepts what its schema's limits allow: a `max(100)` name of exactly 100
+   * characters, a `min(0)` price of 0. The invalid cases only show that one past a limit is
+   * refused. The value must also be stored as it was sent, not cut short.
+   */
+  readonly boundaries?: boolean | BoundaryCases;
+  /**
    * For fixed accounts (`access.personas`): the status each operation or action answers per
    * persona, e.g. `{ viewer: { list: 200, create: 403, publish: 403 } }`.
    */
@@ -193,6 +214,75 @@ export interface PermissionOptions extends NodeOptions {
   readonly operations?: readonly string[];
   /** What a request without a permission answers. Defaults to 403. */
   readonly denied?: number | readonly number[];
+}
+
+/**
+ * Who owns the record, who must not reach it, and what a refusal answers. Both users default to
+ * provisioned ones with the same permissions, so only owning the record tells them apart.
+ */
+export interface OwnershipCases<TDef extends ResourceDefinition = ResourceDefinition>
+  extends NodeOptions {
+  /** Operations and actions on a record, by name. Defaults to every one in the suite but create. */
+  readonly operations?: readonly string[];
+  /**
+   * Who makes the record: a persona's name, or the permissions of a provisioned user. Defaults
+   * to a user with every permission the resource's operations state.
+   */
+  readonly owner?: string | readonly PermissionName[];
+  /**
+   * Who must not reach it, the same way. Defaults to another user with the same permissions. For
+   * records shared inside a team or a tenant, give a persona from outside it.
+   */
+  readonly other?: string | readonly PermissionName[];
+  /** What the other user's request answers. Defaults to `[403, 404]`. */
+  readonly denied?: number | readonly number[];
+  /**
+   * Makes the record when creating it as the owner is not enough, such as one an admin assigns:
+   * `record: async ({ create }, owner) => create(tasks, { assigneeId: … })`. Return the record.
+   */
+  readonly record?: (
+    context: CaseContext,
+    owner: Actor,
+  ) => Promise<ItemOf<TDef> | Readonly<AnyRecord>> | ItemOf<TDef> | Readonly<AnyRecord>;
+}
+
+/** The fields a request must not set, and who tries to. */
+export interface ProtectedFieldCases<TDef extends ResourceDefinition = ResourceDefinition>
+  extends NodeOptions {
+  /** Which writes to try, of `create`, `update` and `patch`. Defaults to those in the suite. */
+  readonly operations?: readonly ("create" | "update" | "patch")[];
+  /**
+   * Fields to try besides those the response schema has and the body does not, or values to try
+   * instead of the made-up ones: `{ role: "admin", ownerId: async ({ create }) => … }`.
+   */
+  readonly fields?: Readonly<Record<string, unknown>>;
+  /** Fields of the response a request may set though its body's schema does not say so. */
+  readonly except?: readonly string[];
+  /**
+   * Who sends the requests: a persona's name or a list of permissions. Defaults to the platform's
+   * own account; name a lesser one when that account may set the fields.
+   */
+  readonly as?: string | readonly PermissionName[];
+  /** What a refusal answers. Defaults to `[400, 403, 409, 422]`. */
+  readonly refused?: number | readonly number[];
+  /**
+   * Reads fields no response of the resource shows, such as `isAdmin`, from somewhere that does.
+   * Return them; they are added to the record.
+   */
+  readonly read?: (
+    context: CaseContext,
+    record: ItemOf<TDef>,
+  ) => Promise<Readonly<AnyRecord>> | Readonly<AnyRecord>;
+}
+
+/** Which limits must be accepted. */
+export interface BoundaryCases extends NodeOptions {
+  /** Which writes to try, of `create`, `update` and `patch`. Defaults to those with their own body. */
+  readonly operations?: readonly ("create" | "update" | "patch")[];
+  /** Only these fields; a nested one by its path, `"address.city"`. */
+  readonly fields?: readonly string[];
+  /** Every field but these: one whose limit depends on another field, say. */
+  readonly except?: readonly string[];
 }
 
 /** The CORS checks: the web app's origin, and what its requests must be allowed. */
@@ -247,6 +337,9 @@ export const SUITE_KEYS = {
   unauthenticated: 1,
   cors: 1,
   permissions: 1,
+  ownership: 1,
+  protectedFields: 1,
+  boundaries: 1,
   personas: 1,
   flows: 1,
   cases: 1,

@@ -1,0 +1,178 @@
+---
+title: "Deep links"
+icon: "link"
+description: "Addresses that open one screen of your app: why tests need them, how to check that yours work, and how developers add them."
+---
+
+A **deep link** opens one screen of an app, as `https://…` opens a web page:
+
+```
+spectarum-demo://app/categories/12
+└──────┬─────┘   └┬┘└─────┬──────┘
+     scheme     host    the screen
+```
+
+## Why tests use them
+
+To open one record's screen, a test has to get to a record it **just made**. Tapping through a list to find
+it is slow, and fails for reasons that have nothing to do with the screen. A link goes straight there.
+
+| Test                             | Deep link                                                            |
+| -------------------------------- | -------------------------------------------------------------------- |
+| An edit form                     | Needed                                                               |
+| The screen of one item, `detailSuite` | Needed, or `beforeOpen` goes there                              |
+| A list, `tableSuite`             | Useful. Without one: the app's first screen, or `beforeOpen`         |
+| The sign-in, `signInSuite`       | Useful, when it isn't the first screen                               |
+| A form that creates something    | Not used. The spec's `open` taps the button that leads there         |
+
+## Use one in a suite
+
+`link` is the start of the address. The spec's `url` is added to it, with the record's values in place of `:id`:
+
+```ts
+const categoryDetail = detailSpec({ url: "/categories/:id" /* … */ });
+
+detailSuite(categoryDetail, { app, link: "spectarum-demo://app" });
+// opens spectarum-demo://app/categories/12
+```
+
+Other properties of the record can be in the `url` too: `/shops/:shop_id/orders/:id`.
+
+**The app's links look different?** Give a function. It gets the filled-in path, and the record:
+
+```ts
+link: (path, record) => `myshop://open?screen=category&id=${record.id}`,
+```
+
+`signInSuite` takes the whole address: `link: "spectarum-demo://app/sign-in"`.
+
+## Use one in a test of your own
+
+```ts
+import { openLink } from "@spectarum/appium";
+
+const driver = await app.open();
+await openLink(driver, "spectarum-demo://app/categories/12");
+```
+
+The app stays open and whoever is signed in stays signed in.
+
+## Does mine work?
+
+Try it without any test. With the app installed on a running emulator:
+
+```bash
+adb shell am start -a android.intent.action.VIEW -d "spectarum-demo://app/categories/12"
+```
+
+- **The right screen opens**: use it in your suites.
+- **The app opens on its first screen**: it knows the scheme, but does nothing with the rest of the address.
+- **"Activity not started, unable to resolve Intent"**: the app doesn't declare this link.
+
+Try it twice: once with the app closed, and once with it open. They are different code in the app, and one of
+them is often forgotten.
+
+## For developers: add one
+
+<Tabs>
+<Tab title="Expo">
+
+Name the scheme in `app.json`, and build the app again:
+
+```json
+{ "expo": { "scheme": "spectarum-demo" } }
+```
+
+Then listen for links, both the one that started the app and those that come later:
+
+```tsx
+useEffect(() => {
+  const open = (url: string | null) => {
+    const linked = url && screenOf(url); // your function: which screen is this?
+    if (linked) setScreen(linked);
+  };
+  void Linking.getInitialURL().then(open); // the link that started the app
+  const subscription = Linking.addEventListener("url", ({ url }) => open(url)); // later ones
+  return () => subscription.remove();
+}, []);
+```
+
+With Expo Router, the addresses follow your files, and there is nothing to write. React Navigation has a
+[`linking` option](https://reactnavigation.org/docs/deep-linking).
+
+</Tab>
+<Tab title="React Native">
+
+Declare the link in `android/app/src/main/AndroidManifest.xml`, inside the main activity:
+
+```xml
+<intent-filter>
+  <action android:name="android.intent.action.VIEW" />
+  <category android:name="android.intent.category.DEFAULT" />
+  <category android:name="android.intent.category.BROWSABLE" />
+  <data android:scheme="spectarum-demo" android:host="app" />
+</intent-filter>
+```
+
+Then listen with `Linking`, as in the Expo tab.
+
+</Tab>
+<Tab title="Flutter">
+
+Declare the link in `android/app/src/main/AndroidManifest.xml`, inside the main activity:
+
+```xml
+<intent-filter>
+  <action android:name="android.intent.action.VIEW" />
+  <category android:name="android.intent.category.DEFAULT" />
+  <category android:name="android.intent.category.BROWSABLE" />
+  <data android:scheme="spectarum-demo" android:host="app" />
+</intent-filter>
+```
+
+Flutter hands the link to the app's routes. Match on its **path**:
+
+```dart
+onGenerateRoute: (settings) {
+  final path = Uri.parse(settings.name ?? '/').path;
+  // '/categories/12' → that category's screen
+}
+```
+
+<Warning>
+  A link that **starts** the app arrives as the whole address, `spectarum-demo://app/categories/12`. The same
+  link sent to a **running** app arrives as `/categories/12`. `Uri.parse(…).path` gives the same for both.
+</Warning>
+
+</Tab>
+<Tab title="Android">
+
+The `intent-filter` of the React Native tab, on the activity that shows the screen. Read the address in
+`onCreate`, and in `onNewIntent` for an app that is already open:
+
+```kotlin
+val id = intent?.data?.lastPathSegment
+```
+
+With Compose Navigation, add `deepLinks = listOf(navDeepLink { uriPattern = "spectarum-demo://app/categories/{id}" })` to
+the destination.
+
+</Tab>
+</Tabs>
+
+## When a link needs somebody signed in
+
+Give the suite `beforeOpen`. It runs first, then the link opens in the app as it runs:
+
+```ts
+detailSuite(orderScreen, { app, link, beforeOpen: signedIn });
+```
+
+See [A screen behind the sign-in](/mobile/signing-in#a-screen-behind-the-sign-in).
+
+## No deep links, and no way to get them
+
+- **A list**: go to it with [`beforeOpen`](/mobile/own-tests#steps-before-a-suite).
+- **The screen of one item**: give `tableSuite` the `detail` option. It taps the row and checks the screen.
+- **An edit form**: write [a test of your own](/mobile/own-tests) that finds the record, taps Edit, and uses
+  `openForm`.

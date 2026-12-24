@@ -16,13 +16,14 @@ pnpm lint         # Biome lint + format check
 pnpm typecheck
 pnpm api          # rewrite packages/*/api and docs/reference/packages after a public API change (CI checks both)
 pnpm pack:check   # install the packed packages into a copy of the quickstart and run it
+pnpm mobile all   # the mobile demos on an Android emulator (needs the Android SDK and Appium)
 ```
 
 ## Repository layout
 
 | Path                | What                                                                           |
 | ------------------- | ------------------------------------------------------------------------------ |
-| `packages/*`        | Published `@spectarum/*` packages                                              |
+| `packages/*`        | Published packages: `@spectarum/*`, and the command line, `spectarum`          |
 | `examples/demo-api` | Spectarum Store, the local API every example and integration test runs against |
 | `docs/`             | Guides: getting started, concepts, the QA walkthrough                          |
 
@@ -80,6 +81,10 @@ pnpm install
 pnpm version:packages     # the new version, its changelog, and the docs' changelog page
 pnpm release              # builds and publishes; npm asks for the 2FA code
 ```
+
+To hold a package back while the others are released, set `"private": true` in its `package.json`,
+and rename its changeset from `.md` to `.held`. Both are needed: the workflow publishes nothing while
+a changeset waits, whichever package it is for. To release it, undo both, then follow the steps above.
 
 npm confirms 2FA in a browser. Where it can't open one, run `npm_config_browser=false pnpm release`
 and open the link it prints. npm may hold a new version for a few minutes before it shows on the

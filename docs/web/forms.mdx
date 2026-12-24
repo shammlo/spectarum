@@ -229,6 +229,12 @@ formCases(productForm, {
 });
 ```
 
+`boundaries: true` adds a valid case for each limit, with the field exactly at it: "accepts name of 100
+characters", "accepts quantity of 1". The invalid cases only show that one past a limit is refused.
+On Playwright, it also fails when the input's own `maxlength` is shorter than the limit, so that nobody
+could type the value. Emails, URLs, passwords and fields with a pattern are left out, and so is a limit
+too short for a unique field.
+
 Runners turn cases into tests: [`formSuite`](/web/forms-on-playwright#a-suite-per-form) on Playwright.
 
 ## More on forms

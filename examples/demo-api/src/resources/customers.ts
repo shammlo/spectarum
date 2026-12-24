@@ -2,7 +2,7 @@ import { conflict, type FieldError } from "../errors.ts";
 import type { Customer } from "../store.ts";
 import { crudRoutes } from "./crud.ts";
 
-const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+export const CUSTOMER_EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 /** Customers: who orders are for. Searched by the order form as you type. */
 export const customers = crudRoutes<Customer>({
@@ -15,7 +15,7 @@ export const customers = crudRoutes<Customer>({
       type: "string",
       required: true,
       maxLength: 254,
-      pattern: { regex: EMAIL, message: "Enter a valid email address." },
+      pattern: { regex: CUSTOMER_EMAIL, message: "Enter a valid email address." },
     },
     phone: { type: "string", nullable: true, maxLength: 30 },
     city: { type: "string", nullable: true, maxLength: 100 },

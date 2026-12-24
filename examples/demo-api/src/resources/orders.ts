@@ -49,7 +49,8 @@ export const orders = new Hono<AppEnv>()
       items,
       shipping_address: address,
       status: "pending",
-      total: round2(items.reduce((sum, item) => sum + item.unit_price * item.quantity, 0)),
+      total: totalOf(items),
+      placed_from: "staff",
       created_by: c.var.user.id,
       created_at: at,
       updated_at: at,
@@ -190,7 +191,7 @@ export const COUNTRIES = ["IQ", "DE", "US"] as const;
  * The optional `shipping_address`: a nested object whose errors carry their full path,
  * `shipping_address.postal_code`, the way DRF reports a nested serializer.
  */
-function parseAddress(body: unknown, errors: FieldError[]): Address | null {
+export function parseAddress(body: unknown, errors: FieldError[]): Address | null {
   const raw = (body as { shipping_address?: unknown } | null)?.shipping_address;
   if (raw === undefined || raw === null) return null;
   const { value, errors: found } = validateObject(
@@ -212,7 +213,7 @@ function parseAddress(body: unknown, errors: FieldError[]): Address | null {
 }
 
 /** The order's line items; their errors are added to `errors`, the request's other errors. */
-function parseItems(store: Store, body: unknown, found: FieldError[]): OrderItem[] {
+export function parseItems(store: Store, body: unknown, found: FieldError[]): OrderItem[] {
   const raw = (body as { items?: unknown } | null)?.items;
   if (raw === undefined) {
     throw validationError([
@@ -280,7 +281,7 @@ function parseItems(store: Store, body: unknown, found: FieldError[]): OrderItem
   return items;
 }
 
-function requireStatus(order: Order, from: Order["status"], to: Order["status"]): void {
+export function requireStatus(order: Order, from: Order["status"], to: Order["status"]): void {
   if (order.status !== from) {
     throw conflict(
       `Cannot move a ${order.status} order to ${to}; it must be ${from}.`,
@@ -289,10 +290,14 @@ function requireStatus(order: Order, from: Order["status"], to: Order["status"])
   }
 }
 
-function setStatus(store: Store, order: Order, status: Order["status"]): Order {
+export function setStatus(store: Store, order: Order, status: Order["status"]): Order {
   order.status = status;
   order.updated_at = store.timestamp();
   return order;
+}
+
+export function totalOf(items: readonly OrderItem[]): number {
+  return round2(items.reduce((sum, item) => sum + item.unit_price * item.quantity, 0));
 }
 
 function round2(value: number): number {

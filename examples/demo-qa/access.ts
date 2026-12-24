@@ -1,4 +1,4 @@
-import { auth, defineAccess } from "@spectarum/core";
+import { auth, defineAccess, env } from "@spectarum/core";
 import { roles, users } from "./api/admin/access/access.resource.ts";
 
 /**
@@ -18,6 +18,12 @@ export type AdminPermission =
 /** Demo-only password for provisioned users; they live in the demo's memory and nowhere else. */
 const PASSWORD = "Pa55word!";
 
+const customer = (email: string, password: string) =>
+  auth.login({
+    path: "/auth/login",
+    credentials: { email: env(email), password: env.secret(password) },
+  });
+
 /**
  * How to get a user with exactly some permissions: a role with them, then a user with that
  * role. Spectarum does this once per worker per permission set and deletes both afterwards.
@@ -35,4 +41,12 @@ export const access = defineAccess({
     return { email, password: PASSWORD };
   },
   login: (credentials) => auth.login({ path: "/auth/login", credentials }),
+  // Two customers, on an API of their own: what one orders, the other must not see.
+  personas: {
+    lena: { platform: "customer", auth: customer("CUSTOMER_EMAIL", "CUSTOMER_PASSWORD") },
+    omar: {
+      platform: "customer",
+      auth: customer("OTHER_CUSTOMER_EMAIL", "OTHER_CUSTOMER_PASSWORD"),
+    },
+  },
 });

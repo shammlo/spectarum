@@ -194,6 +194,7 @@ export interface FormSuiteOptions extends PageSetupOptions {
     afterAccepted?(form: FormDriver, context: FormCaseContext): unknown;
     afterLoad?(page: Page, context: FormCaseContext): unknown;
     beforeOpen?(page: Page, context: FormCaseContext): unknown;
+    readonly boundaries?: boolean;
     readonly cases?: readonly (CustomCase | ScriptedCase)[];
     readonly errorTimeout?: number;
     readonly except?: readonly string[];

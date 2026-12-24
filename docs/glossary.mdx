@@ -130,3 +130,28 @@ rules chained after it: `email().required()`. Each rule is one case. See
 
 A suite option that signs the browser in through the API before the page opens, by putting a token
 where the app keeps its session. See [Signing in](/web/signing-in).
+
+## Mobile testing
+
+### Identifier
+
+A name developers give an element of an app, which users don't see: `testID` in React Native, `Semantics(identifier:)`
+in Flutter, `android:id` in Android views. Tests find elements by it. See [Identifiers](/mobile/identifiers).
+
+### Deep link
+
+An address that opens one screen of an app: `myshop://app/orders/12`. See [Deep links](/mobile/deep-links).
+
+### APK
+
+An Android app as one file, ready to install. Tests need a **release** build. See
+[Which APK](/mobile/app-and-device#which-apk).
+
+### Emulator
+
+An Android phone that runs in a window on a computer. See [Emulators](/mobile/app-and-device#emulators).
+
+### Appium
+
+The program that taps, types and reads the screen for the tests. You install it and leave it running. See
+[Your first mobile test](/mobile/getting-started).

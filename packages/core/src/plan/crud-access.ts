@@ -18,6 +18,7 @@ import {
   type Params,
   resolveTarget,
   tagged,
+  withVersion,
 } from "./shared.js";
 
 /** Unauthenticated, permission and persona tests. */
@@ -71,12 +72,16 @@ export async function perform(
     await context.step(`${what} ${name} ${acting.as}`, () => client[what](options));
     return;
   }
-  const { id, params } = await resolveTarget(context, resource, what);
+  const { id, params, record } = await resolveTarget(context, resource, what);
   // A change sends what the happy path sends: a payload built for this operation, never the
   // stored record, whose id and read-only fields the API may refuse.
   const body =
     what === "update" || what === "patch"
-      ? (await context.build(resource, undefined, { operation: what })).body
+      ? withVersion(
+          resource,
+          record,
+          (await context.build(resource, undefined, { operation: what })).body,
+        )
       : undefined;
   const client = acting.client(params);
   await context.step(`${what} ${name} ${id} ${acting.as}`, (): Promise<HttpResponse> => {

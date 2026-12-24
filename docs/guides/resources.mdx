@@ -4,6 +4,11 @@ icon: "box"
 description: "Describe an API resource once, one key per operation, and get a typed client."
 ---
 
+<Info>
+  Does your API have an OpenAPI document? `npx spectarum import` writes its resources for you, to read
+  over and finish. See [Command line](/guides/command-line#import-an-openapi-document).
+</Info>
+
 ## What a resource is
 
 A **resource** is one kind of record your API manages, at one address: categories at
@@ -18,7 +23,7 @@ A description says what the API **has**, never what to test. It is made of three
 | Key        | What it is                                                                                         |
 | ---------- | -------------------------------------------------------------------------------------------------- |
 | `platform` | Which API it is on: a name from the config's `platforms`                                           |
-| `path`     | Where the collection lives, after the platform's `baseUrl` and `prefix`: `/products`. A nested one names its parent: `/orders/:orderId/items` |
+| `path`     | Where the collection lives, after the platform's `baseUrl` and `prefix`: `/products`. A nested one names its parent: `/orders/:orderId/items`. When the API's addresses end in a slash (Django's do), end it in one: `/products/` |
 | `idField`  | The field that holds a record's id, when it isn't `id`: `"uuid"`, `"slug"`                         |
 
 ### What you can do with it: the operations

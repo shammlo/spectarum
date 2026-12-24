@@ -4,7 +4,9 @@
 //   file, whose first line is the same name as a comment (`// spectarum.config.ts`).
 // - the QA walkthrough's pages (docs/qa-walkthrough*), docs/web/example.mdx, docs/web/react-example.mdx,
 //   docs/web/first-table.mdx, docs/web/getting-started.mdx and docs/web/forms.mdx show excerpts
-//   of examples/demo-qa and examples/demo-web: each line of a block must appear in its file, in
+//   of examples/demo-qa and examples/demo-web, docs/mobile/getting-started.mdx of
+//   examples/mobile-first-test, docs/mobile/flutter-example.mdx of examples/demo-mobile-flutter, and the other pages
+//   of docs/mobile listed below of examples/demo-mobile-rn: each line of a block must appear in its file, in
 //   order. Comments, blank lines and doc comments are not compared, and an import on one line
 //   passes when the file imports those names, so a block can explain itself and leave parts of
 //   the file out.
@@ -31,12 +33,44 @@ const guides = [
     root: "examples/demo-qa/",
     mode: "excerpt",
   },
+  {
+    guide: "docs/qa-walkthrough/customers-and-app.mdx",
+    root: "examples/demo-qa/",
+    mode: "excerpt",
+  },
   { guide: "docs/web/getting-started.mdx", root: "examples/demo-web/", mode: "excerpt" },
   { guide: "docs/web/forms.mdx", root: "examples/demo-web/", mode: "excerpt" },
   { guide: "docs/web/example.mdx", root: "examples/demo-qa/", mode: "excerpt" },
   { guide: "docs/web/react-example.mdx", root: "examples/demo-qa/", mode: "excerpt" },
   { guide: "docs/web/first-table.mdx", root: "examples/demo-qa/", mode: "excerpt" },
   { guide: "docs/api-and-web.mdx", root: "examples/demo-qa/", mode: "excerpt" },
+  {
+    guide: "docs/mobile/getting-started.mdx",
+    root: "examples/mobile-first-test/",
+    mode: "excerpt",
+  },
+  { guide: "docs/mobile/first-list.mdx", root: "examples/demo-mobile-rn/", mode: "excerpt" },
+  { guide: "docs/mobile/forms.mdx", root: "examples/demo-mobile-rn/", mode: "excerpt" },
+  { guide: "docs/mobile/fields.mdx", root: "examples/demo-mobile-rn/", mode: "excerpt" },
+  { guide: "docs/mobile/forms-and-the-api.mdx", root: "examples/demo-mobile-rn/", mode: "excerpt" },
+  { guide: "docs/mobile/signing-in.mdx", root: "examples/demo-mobile-rn/", mode: "excerpt" },
+  {
+    guide: "docs/mobile/lists-and-detail-screens.mdx",
+    root: "examples/demo-mobile-rn/",
+    mode: "excerpt",
+  },
+  { guide: "docs/mobile/device-checks.mdx", root: "examples/demo-mobile-rn/", mode: "excerpt" },
+  { guide: "docs/mobile/own-tests.mdx", root: "examples/demo-mobile-rn/", mode: "excerpt" },
+  {
+    guide: "docs/mobile/react-native-example.mdx",
+    root: "examples/demo-mobile-rn/",
+    mode: "excerpt",
+  },
+  {
+    guide: "docs/mobile/flutter-example.mdx",
+    root: "examples/demo-mobile-flutter/",
+    mode: "excerpt",
+  },
 ];
 
 /** A line as compared: no comment, no indentation; doc comment lines count as blank. */

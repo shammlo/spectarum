@@ -327,11 +327,22 @@ export interface TableOptions extends ListOptions {
   readonly response?: StandardSchemaV1;
 }
 
+/** Where a record's version is, and what a change to an old one answers. */
+export interface VersionedOptions {
+  /** The record's field that holds it, such as `version` or `updatedAt`. Defaults to the `ETag`. */
+  readonly field?: string;
+  /** What a change to an old version answers. Defaults to 412, and with `field` to 409 or 412. */
+  readonly refused?: number | readonly number[];
+}
+
 /** What `defineResource` takes: where the resource lives, its operations, and what its records need. */
 export interface ResourceDefinition {
   /** A platform from the config; typed when `Register` is augmented. */
   readonly platform: PlatformName;
-  /** Collection path relative to the platform prefix, e.g. `/products` or `/orders/:orderId/items`. */
+  /**
+   * Collection path relative to the platform prefix, e.g. `/products` or `/orders/:orderId/items`.
+   * With a slash at its end (`/products/`), its records have one too: `/products/7/`.
+   */
   readonly path: string;
   /**
    * The lighter list, `GET /list`: records with a few fields, for dropdowns and for picking existing
@@ -366,6 +377,14 @@ export interface ResourceDefinition {
    * else. Bodies that hold a file are sent as multipart either way.
    */
   readonly multipart?: boolean;
+  /**
+   * The API refuses an update or patch made from an old version of the record, so two people who
+   * edit it at once cannot overwrite each other. `true`: the version is the `ETag` header, sent
+   * back in `If-Match`. `{ field: "version" }`: it is a field of the record, sent in the body; the
+   * bodies generated for update and patch then hold the current one. Each of the two gets the case
+   * "refuses a change to an old version".
+   */
+  readonly versioned?: boolean | VersionedOptions;
   /**
    * One valid create payload. Use `unique()` for fields with unique constraints so parallel
    * workers never collide. Fields filled by `dependsOn` can be left out. Without it, payloads
@@ -416,6 +435,11 @@ export interface CleanupContext {
   readonly record: unknown;
   /** The platform's client; paths are relative to its prefix. */
   readonly http: HttpClient;
+  /**
+   * Another platform's client: `platform("admin").delete(`/orders/${id}`)`, when a customer places
+   * an order and only the staff may delete it.
+   */
+  readonly platform: (name: string) => HttpClient;
   /**
    * Calls an action, e.g. a refund before deleting a paid order. Name an action of this
    * resource, `call("refund", { id })`, so the resource needs no import of its actions file;

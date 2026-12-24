@@ -1,0 +1,170 @@
+---
+title: "A React Native app"
+icon: "atom"
+description: "A real app and all of its tests: a sign-up with a dropdown, a form with every kind of field, a list, deep links and signing in."
+---
+
+import { TestOutput } from "/snippets/test-output.jsx";
+
+[`examples/demo-mobile-rn`](https://github.com/shammlo/spectarum/tree/main/examples/demo-mobile-rn) is a small Expo app
+with its tests beside it. It is the app most of these pages take their code from: more than 50 tests, about 15 minutes on an emulator.
+
+| Screen                     | What is special about it                                           | Its suite                |
+| -------------------------- | ------------------------------------------------------------------ | ------------------------ |
+| Sign-up                    | A field that shows only on the Team plan, a dropdown of the app's own | `signup.test.ts`      |
+| Book a visit               | Every kind of field: calendar, clock, files, photos, a switch      | `visit.test.ts`          |
+| New category               | Saves through an API, asks before you leave                        | `category.test.ts`       |
+| Edit a category            | Opened by a deep link                                              | `edit-category.test.ts`  |
+| Categories, and one of them | Search, open, delete with a question                              | `categories.test.ts`     |
+| Products                   | A filter, and a Delete that a long press shows                     | `products.test.ts`       |
+| Sign in                    | A real account, and a wrong password                               | `sign-in.test.ts`        |
+| Two tests by hand          | Steps no suite has                                                 | `by-hand.test.ts`        |
+
+## The folders
+
+```
+demo-mobile-rn/
+  app/                    the Expo app
+  forms/                  a spec for each form
+  screens/                a spec for each list and detail screen
+  mobile/                 app.ts, and a test file for each screen
+  resources/              the API's categories and products
+  spectarum.config.ts     where the API is
+  spectarum.setup.ts      gives both to the tests
+  vitest.config.ts
+```
+
+A spec is in a folder of its own, not in the test file, so that something else can use it too. The
+[Flutter example](/mobile/flutter-example) runs these same specs on another app.
+
+## In the app: a field
+
+Every field of the app is one component, so identifiers are in one place:
+
+```tsx
+export function Field(props) {
+  return (
+    <View>
+      <Text>{props.label}</Text>
+      <TextInput
+        testID={props.id}
+        accessibilityLabel={props.label}
+        value={props.value}
+        onChangeText={props.onChange}
+      />
+      {props.error ? <Text testID={`${props.id}-error`}>{props.error}</Text> : null}
+    </View>
+  );
+}
+```
+
+`<Field id="email" label="Email" … />` is then found as `email`, and its error as `email-error`. **This is the change to
+suggest to your developers.** One component, and every form of the app is ready.
+
+### A dropdown with no library
+
+The control says what is chosen in its label, and each option has a name of its own:
+
+```tsx
+<Pressable testID="seats" accessibilityRole="button" accessibilityLabel={chosen} onPress={open}>
+  <Text>{chosen}</Text>
+</Pressable>
+…
+<Pressable testID="seats-up-to-5" accessibilityRole="button" onPress={() => choose("Up to 5")}>
+```
+
+In the spec, it is an ordinary dropdown: `seats: select().options(["1", "Up to 5", "Up to 20"])`.
+
+## A form with everything
+
+```ts mobile/visit.test.ts
+register([
+  formSuite(visitForm, {
+    app,
+    a11y: true,
+    afterAccepted: expectBooked,
+    cases: [
+      {
+        title: "books an afternoon, with a reminder just after midnight",
+        async run(form) {
+          await form.fill({
+            time: "15:05",
+            reminder: "2027-02-28T00:30",
+            topics: ["Press", "Sales"],
+            newsletter: true,
+          });
+          await form.submit();
+          await form.expectAccepted();
+          await expectBooked(form);
+        },
+      },
+    ],
+  }),
+]);
+```
+
+<TestOutput>{`✓ visit form › submits a valid form
+✓ visit form › rejects missing day
+✓ visit form › rejects day of "2023-12-31"
+✓ visit form › rejects day of "2031-01-01"
+✓ visit form › rejects missing time
+✓ visit form › rejects reminder of "2023-12-31T23:59"
+✓ visit form › rejects reminder of "2031-01-01T00:00"
+✓ visit form › rejects missing guests
+✓ visit form › rejects guests of 0
+✓ visit form › rejects guests of 21
+✓ visit form › rejects brief of type text/plain
+✓ visit form › rejects photo of type text/plain
+✓ visit form › books an afternoon, with a reminder just after midnight
+✓ visit form › has no accessibility problems`}</TestOutput>
+
+- **15:05 and 00:30** are chosen on purpose: afternoon and midnight are where a clock with AM and PM goes wrong.
+- **`expectBooked`** reads the "Visit booked" screen, which lists every value, and compares it with what was filled. A form
+  can say "booked" and have booked another day. It is in
+  [`forms/visit-booked.ts`](https://github.com/shammlo/spectarum/tree/main/examples/demo-mobile-rn/forms/visit-booked.ts).
+
+## A list whose Delete is hidden
+
+```ts mobile/products.test.ts
+register([
+  tableSuite(productsTable, {
+    app,
+    link: "spectarum-demo://app",
+    reveal: "long-press",
+    a11y: true,
+  }),
+]);
+```
+
+<TestOutput>{`✓ products table › shows a record in its row
+✓ products table › filters by status
+✓ products table › deletes a record after confirming
+✓ products table › keeps a record when deleting is cancelled
+✓ products table › has no accessibility problems`}</TestOutput>
+
+A product belongs to a category. The resource says so (`dependsOn`), so each test makes a category first, and deletes both.
+
+## Run it yourself
+
+From a clone of the repository, one command builds the app, starts an emulator and runs the tests:
+
+```bash
+pnpm install
+pnpm build
+pnpm mobile rn
+```
+
+It checks what your computer needs first, and says how to get what is missing. It is a shell
+script, for macOS and Linux. While you try things, keep the emulator and
+run one file:
+
+```bash
+pnpm mobile rn --only signup --keep-emulator
+```
+
+**Try breaking it.** Take the length check out of `app/src/SignupScreen.tsx`, run with `--rebuild`, and see which test finds it.
+
+## Next
+
+- [A Flutter app](/mobile/flutter-example), tested by the same specs.
+- [The customers and their app](/qa-walkthrough/customers-and-app): a store's app, dashboard and API in one project.

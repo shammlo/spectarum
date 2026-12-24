@@ -136,4 +136,4 @@ jobs:
         working-directory: docs
         run: |
           npx --yes mint@4.3.156 validate
-          npx --yes mint@4.3.156 broken-links
+          npx --yes mint@4.3.156 broken-links --check-anchors

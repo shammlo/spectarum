@@ -1,6 +1,10 @@
 import { defineConfig } from "@playwright/test";
 import { spectarum } from "@spectarum/playwright";
-import { DEMO_PARTNER_KEY, DEMO_USERS } from "@spectarum-examples/demo-api/credentials";
+import {
+  DEMO_CUSTOMERS,
+  DEMO_PARTNER_KEY,
+  DEMO_USERS,
+} from "@spectarum-examples/demo-api/credentials";
 import * as resources from "./resources.ts";
 import config from "./spectarum.config.ts";
 
@@ -13,6 +17,10 @@ const port = 4013;
 process.env.API_URL ??= `http://localhost:${port}`;
 process.env.ADMIN_EMAIL ??= DEMO_USERS.admin.email;
 process.env.ADMIN_PASSWORD ??= DEMO_USERS.admin.password;
+process.env.CUSTOMER_EMAIL ??= DEMO_CUSTOMERS.lena.email;
+process.env.CUSTOMER_PASSWORD ??= DEMO_CUSTOMERS.lena.password;
+process.env.OTHER_CUSTOMER_EMAIL ??= DEMO_CUSTOMERS.omar.email;
+process.env.OTHER_CUSTOMER_PASSWORD ??= DEMO_CUSTOMERS.omar.password;
 process.env.PARTNER_API_KEY ??= DEMO_PARTNER_KEY;
 // Specs that differ between the two apps read this (the React app's row actions menu).
 process.env.DEMO_WEB_KIT = "react";

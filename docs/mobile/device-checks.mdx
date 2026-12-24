@@ -1,0 +1,135 @@
+---
+title: "Checks for real life"
+icon: "signal"
+description: "No network, turning the phone, leaving the app, unsaved changes and accessibility: one line each on a form's suite."
+---
+
+import { ErrorOutput, TestOutput } from "/snippets/test-output.jsx";
+
+A form that works on a desk can still fail on a train. Each of these lines adds one test to a `formSuite`:
+
+```ts mobile/category.test.ts
+register([
+  formSuite(categoryForm, {
+    app,
+    createdBy: ["name"],
+    offline: { text: /the api cannot be reached/i },
+    rotate: true,
+    background: true,
+    unsavedChanges: true,
+    a11y: true,
+  }),
+]);
+```
+
+<TestOutput>{`✓ category form › shows an error when offline
+✓ category form › keeps its values when rotated
+✓ category form › keeps its values in the background
+✓ category form › warns before leaving with unsaved changes
+✓ category form › has no accessibility problems`}</TestOutput>
+
+Start with the form people use most. You don't need all five on every form.
+
+## No network
+
+**`offline: { text: "No connection" }`** fills the form, turns off Wi-Fi and mobile data, and sends it.
+
+- The app must show your text, on the screen or in a toast.
+- It must **not** show success.
+- Back online, sending the same form again must work, without filling it again.
+
+What it finds: a button that spins forever, a crash, a form that is emptied when sending fails, and the worst one:
+"Saved", when nothing was.
+
+| Write                                                | When                                                   |
+| ---------------------------------------------------- | ------------------------------------------------------ |
+| `offline: { text: /no connection/i }`                | A pattern, for words that change                       |
+| `offline: { text: "No connection", retry: false }`   | Sending it again isn't expected to work                |
+
+The network comes back on after the test, also when it fails.
+
+<Warning>
+  Leave it out on a phone that is connected to Appium over **Wi-Fi**: the test would cut its own connection. A cable
+  and an emulator are fine. Device farms often don't allow it.
+</Warning>
+
+An app that saves offline and sends later is right to show success. This check isn't for it.
+
+## Turning the phone
+
+**`rotate: true`** fills the form, turns the phone on its side, and compares every field with what it held. Then it turns
+it back and sends the form.
+
+What it finds: Android starts a screen again when it turns, and a form that doesn't save its state is empty after.
+
+An app that is locked to portrait can't turn. Leave the line out; the test says so otherwise.
+
+## Leaving the app
+
+**`background: true`** fills the form, leaves the app for 3 seconds, and comes back. Every field must hold what it
+held, and the form must still send.
+
+What it finds: a form that loses its text when you answer a call or copy a code from a message.
+
+`background: { seconds: 30 }` stays away for longer, for an app that locks itself or reloads after a while.
+
+## Unsaved changes
+
+**`unsavedChanges: true`** fills the form and presses Back. The app must ask first.
+
+What it finds: one wrong tap that loses ten minutes of typing.
+
+| Write                                                       | When                                                       |
+| ----------------------------------------------------------- | ---------------------------------------------------------- |
+| `unsavedChanges: true`                                      | The app asks in one of Android's own dialogs. React Native's `Alert` is one |
+| `unsavedChanges: { text: "Discard changes?" }`              | It asks in a dialog of its own, as Flutter does            |
+| `unsavedChanges: { text: "…", leave: { testId: "close" } }` | People leave with a button, not with Back                  |
+
+## Accessibility
+
+**`a11y: true`** looks at everything on the screen that can be tapped or typed in, from top to bottom:
+
+- **Does it have a name?** A screen reader says it aloud. A picture of a bin with no name is only "button".
+- **Is it big enough for a finger?** At least 48 × 48 dp, as Android's guide says.
+
+It works on `formSuite`, `tableSuite` and `detailSuite`. The message lists every problem at once:
+
+<ErrorOutput>{`FormError: category form: 2 accessibility problems:
+\x20\x20- ImageView with the id "delete" has no name: a screen reader has nothing to say. Give it a text or an accessibility label.
+\x20\x20- Button with the id "help" is 32×32 dp, smaller than 48×48 dp.`}</ErrorOutput>
+
+For the developers:
+
+| Problem   | React Native                                 | Flutter                                        | Android views                    |
+| --------- | -------------------------------------------- | ---------------------------------------------- | -------------------------------- |
+| No name   | `accessibilityLabel="Delete"`                | `Semantics(label: 'Delete')`, or a `tooltip`   | `android:contentDescription`     |
+| Too small | A bigger `minHeight` and `minWidth`          | `IconButton`, or a bigger `SizedBox`           | `android:minHeight="48dp"`       |
+
+| Write                                   | When                                              |
+| --------------------------------------- | ------------------------------------------------- |
+| `a11y: { minSize: 44 }`                 | Your team agreed on another size                  |
+| `a11y: { minSize: false }`              | Names only                                        |
+| `a11y: { ignore: ["terms-link"] }`      | One element is excused, by its identifier or text |
+
+<Note>
+  It finds the most common mistakes, and it isn't a full audit. Colours, contrast and the reading order still need a
+  person, with TalkBack turned on.
+</Note>
+
+## What was compared
+
+Turning and leaving compare what each field **shows** before and after, so an app may write a phone number its own way.
+Passwords and files can't be read, so sending the form at the end is what tests those.
+
+## When it fails and the app is right
+
+Give the reason, and the test stays in the report as skipped:
+
+```ts
+skip: { "keeps its values when rotated": "tablet layout comes in 3.2" },
+```
+
+## Next
+
+- [Slow phones, other languages, dark mode](/mobile/own-tests#change-the-phone): with steps of your own.
+- [Running and failures](/mobile/running)

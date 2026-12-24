@@ -1,0 +1,144 @@
+---
+title: "Finding fields"
+icon: "scan-search"
+description: "How a field, its error, a button and a row are found on a phone's screen, and what to do when one isn't."
+---
+
+import { ErrorOutput } from "/snippets/test-output.jsx";
+
+With [identifiers](/mobile/identifiers) in the app, everything is found on its own, and you can skip this page.
+Read it when a field isn't found, or when the app has no identifiers.
+
+## How a field is found
+
+<Frame caption="How the field email is found">
+  <img className="diagram block dark:hidden" src="/assets/diagrams/mobile-find.svg" alt="The field is looked for by its identifier, then by its label or hint, then as the text field after its label; when nothing is found the screen is scrolled and searched again until the timeout" />
+  <img className="diagram hidden dark:block" src="/assets/diagrams/mobile-find-dark.svg" alt="The field is looked for by its identifier, then by its label or hint, then as the text field after its label; when nothing is found the screen is scrolled and searched again until the timeout" />
+</Frame>
+
+The ways are tried in order, and the first that finds something is used:
+
+| Part              | By identifier             | Else                                                                 |
+| ----------------- | ------------------------- | -------------------------------------------------------------------- |
+| A field           | `email`                   | Its label or hint; the field just after a text like its label         |
+| An option         | `plan-team`               | Its text, first inside the field, then anywhere                       |
+| A field's error   | `email-error`             | A new text just below the field                                       |
+| The submit button | `submit`                  | A button with the text in `submit.name`                               |
+| Success           | `success`, if the spec says nothing | What the spec's `success` says                              |
+| A row of a list   | `row-12` (the record's id) | The row around the text of the spec's `row` value                    |
+| A value in a row  | `name`                    | The row's whole text                                                  |
+| The search box    | `search`                  | A field or button that says "Search"                                  |
+| A value of an item | `name`                   | The text beside or below its label                                    |
+
+**An identifier around a field**, instead of on it, is fine. The text field or box inside it is used.
+
+## The label
+
+The label is made from the field's name: `firstName` is looked for as "First name". Upper and lower case don't
+matter, and neither does a `*` or "(required)" after it. When the app says it another way:
+
+```ts
+firstName: text({ label: "Given name" }).required(),
+phone: phone({ label: /mobile|phone/i }), // a pattern, for more than one wording
+```
+
+In an app without identifiers, a label is often all a spec needs.
+
+## Point at a field yourself
+
+`locate` replaces all the ways above:
+
+| Write                                                  | Finds                                                                |
+| ------------------------------------------------------ | -------------------------------------------------------------------- |
+| `locate: { testId: "login_input_1" }`                  | An identifier with another name                                      |
+| `locate: { label: "Company name" }`                    | A field with this label or hint, or an element a screen reader calls this |
+| `locate: { placeholder: "you@example.com" }`           | A text field with this hint                                          |
+| `locate: { text: "Choose a file" }`                    | An element with this text                                            |
+| `locate: { role: "textbox", nth: 1 }`                  | The second text field on the screen. `nth` counts from 0             |
+| `locate: { testId: "city", within: { testId: "billing" } }` | The one inside another element                                  |
+| `locate: "~login"`                                     | A [WebdriverIO selector](https://webdriver.io/docs/selectors#mobile-selectors) |
+| `locate: [{ testId: "email" }, { label: "Email" }]`    | The first of these that is there                                     |
+
+The same works for `error`, `submit.locate`, `open.locate`, `success.element`, `success.gone`, `ready` and `scope`.
+
+Roles an app has: `button`, `textbox`, `checkbox`, `switch`, `radio` and `text`.
+
+When nothing else works, Android's own selector finds anything:
+
+```ts
+notes: text({
+  locate: 'android=new UiSelector().className("android.widget.EditText").instance(2)',
+}),
+```
+
+It breaks when the screen changes, so keep it for last, and ask for an identifier.
+
+## What is on the screen
+
+A phone reports only what it shows now. A field further down, or behind the keyboard, doesn't exist for a test.
+So before each search the keyboard is hidden, and while nothing is found the screen is scrolled: down to the end,
+then back up.
+
+This has two consequences:
+
+- **A long form is slower**, because its last fields are scrolled to.
+- **A field inside a second scrolling area** may not be reached. The first one on the screen is scrolled. Scroll
+  the other yourself, in the field's `beforeFill`:
+
+```ts
+size: text({
+  beforeFill: async (field) => {
+    await field.scrollIntoView();
+  },
+}),
+```
+
+## How an error is found
+
+The identifier `email-error` is looked at first. Without it, a text counts as the field's error when it:
+
+- is just below the field, before the next one;
+- wasn't there when the form opened;
+- isn't part of the form: a label, an option, the button, or a counter such as `7/50`.
+
+**A text that appears while typing**, such as "Use at least one number", can be mistaken for an error. Give the
+error an identifier, or its words in the spec: `email({ message: /valid email/i })`.
+
+## When a field is not found
+
+The message lists each way that was tried:
+
+<ErrorOutput>{`FormError: signup form › nickname: not found within 20000 ms. Ways tried:
+\x20\x20- id "nickname": nothing
+\x20\x20- label /^\\s*Nickname\\s*(?:\\*|\\(required\\))?\\s*$/i: nothing
+\x20\x20- the text field after the text /^\\s*Nickname\\s*(?:\\*|\\(required\\))?\\s*$/i: nothing`}</ErrorOutput>
+
+Open the screenshot the message names, and ask:
+
+<Steps>
+  <Step title="Is this the right screen?">
+    If not, the test never reached the form. Add `open`, or [`beforeOpen`](/mobile/own-tests#steps-before-a-suite).
+  </Step>
+  <Step title="Is the field on it?">
+    If it shows only after another choice, add [`when`](/mobile/forms#fields-that-come-and-go).
+  </Step>
+  <Step title="What does the app call it?">
+    Search the `.xml` file for the field's label. Its `resource-id` or `content-desc` is the identifier. Put it in
+    the spec: `nickname: text({ locate: { testId: "nick_input" } })`.
+  </Step>
+  <Step title="It has no name there?">
+    Send the developers [Identifiers](/mobile/identifiers), and use `label` or `locate` until they are in.
+  </Step>
+</Steps>
+
+## Web pages inside the app
+
+Some apps show a web page in a screen (a WebView), often for payment or help. Android reports what it can of the
+page, so labels and texts may be found. It is not something Spectarum has been tested on.
+
+If a whole screen is a web page, test it as one, on [Playwright](/web/overview). It is faster and more reliable.
+
+## Next
+
+- [When a test fails](/mobile/troubleshooting)
+- [Kinds of field](/mobile/fields)

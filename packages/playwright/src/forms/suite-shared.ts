@@ -5,7 +5,9 @@ import {
   slug,
   type TestCase,
   testCase,
+  type WebSuiteDefaults,
 } from "@spectarum/core";
+import { rejectUnknown } from "@spectarum/core/internal";
 import { type BrowserSession, signIn } from "./sign-in.js";
 
 /** How `formSuite` signs the browser in through the API. */
@@ -63,4 +65,20 @@ export function pageOf(context: CaseContext, where: string): Page {
   const page = context.fixtures.page;
   if (!page) throw new Error(`${where}: this runner gives no page; run form suites on Playwright.`);
   return page;
+}
+
+const WEB_KEYS = { a11y: 1, boundaries: 1, keyboard: 1 } satisfies Record<
+  keyof WebSuiteDefaults,
+  1
+>;
+
+/** The config's `suites.web` settings a kind of suite takes: a table has no boundaries to try. */
+export function webDefaults<K extends keyof WebSuiteDefaults>(
+  web: WebSuiteDefaults,
+  takes: readonly K[],
+): Pick<WebSuiteDefaults, K> {
+  rejectUnknown("suites.web", web, WEB_KEYS);
+  return Object.fromEntries(
+    takes.flatMap((key) => (web[key] === undefined ? [] : [[key, web[key]]])),
+  ) as Pick<WebSuiteDefaults, K>;
 }

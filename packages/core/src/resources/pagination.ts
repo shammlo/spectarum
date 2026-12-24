@@ -28,6 +28,13 @@ export interface PaginationOptions {
   readonly prev?: ResponseLocator;
   /** Where the number of rows across every page is: `"count"`, `"meta.total"`. Stated, it is checked. */
   readonly total?: ResponseLocator;
+  /** The most rows the API puts on one page. Stated, a request for one more is checked. */
+  readonly maxSize?: number;
+  /**
+   * Where the page's size is: `"meta.page_size"`. Read by the `maxSize` check, which otherwise needs
+   * more than `maxSize` rows in the table to tell a held page from a short table.
+   */
+  readonly size?: ResponseLocator;
 }
 
 /** `true` (pages by number), a style, or its options. */
@@ -67,12 +74,21 @@ export interface Paging {
   prevOf(raw: unknown): unknown;
   /** The response's total, when `total` is stated. */
   totalOf(raw: unknown): unknown;
+  /** The response's page size, when `size` is stated. */
+  sizeOf(raw: unknown): unknown;
+  /** The most rows a page holds, when stated. */
+  readonly maxSize: number | undefined;
   /** Which of `next`, `prev` and `total` were stated, and so are checked. */
-  readonly states: { readonly next: boolean; readonly prev: boolean; readonly total: boolean };
+  readonly states: {
+    readonly next: boolean;
+    readonly prev: boolean;
+    readonly total: boolean;
+    readonly size: boolean;
+  };
 }
 
 const STYLES = new Set<string>(["page", "offset", "cursor"]);
-const OPTION_KEYS = new Set(["style", "next", "prev", "total"]);
+const OPTION_KEYS = new Set(["style", "next", "prev", "total", "maxSize", "size"]);
 
 /** Where a cursor list's next cursor usually is, when `next` is not stated. */
 const CURSOR_PATHS = [
@@ -92,16 +108,20 @@ export function paginationProblem(pagination: unknown): string | undefined {
   if (typeof pagination === "string") {
     return STYLES.has(pagination)
       ? undefined
-      : `pagination must be true, "page", "offset", "cursor" or { style, next, prev, total }, got ${JSON.stringify(pagination)}`;
+      : `pagination must be true, "page", "offset", "cursor" or { style, next, prev, total, maxSize, size }, got ${JSON.stringify(pagination)}`;
   }
   if (typeof pagination !== "object" || pagination === null) {
-    return "pagination must be true, a style or { style, next, prev, total }";
+    return "pagination must be true, a style or { style, next, prev, total, maxSize, size }";
   }
   for (const [key, value] of Object.entries(pagination)) {
     if (!OPTION_KEYS.has(key))
-      return `pagination.${key}: unknown option (expected one of: style, next, prev, total)`;
+      return `pagination.${key}: unknown option (expected one of: style, next, prev, total, maxSize, size)`;
     if (key === "style" && !STYLES.has(String(value))) {
       return `pagination.style must be "page", "offset" or "cursor", got ${JSON.stringify(value)}`;
+    }
+    if (key === "maxSize") {
+      if (Number.isInteger(value) && Number(value) > 0) continue;
+      return `pagination.maxSize must be a whole number above 0, got ${JSON.stringify(value)}`;
     }
     if (key !== "style" && typeof value !== "string" && typeof value !== "function") {
       return `pagination.${key} must be a dotted path or a function`;
@@ -168,10 +188,13 @@ export function pagingOf(
     nextOf,
     prevOf: (raw) => read(options.prev, raw),
     totalOf: (raw) => read(options.total, raw),
+    sizeOf: (raw) => read(options.size, raw),
+    maxSize: options.maxSize,
     states: {
       next: options.next !== undefined,
       prev: options.prev !== undefined,
       total: options.total !== undefined,
+      size: options.size !== undefined,
     },
   };
 }

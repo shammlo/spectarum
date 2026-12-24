@@ -23,6 +23,8 @@ includes the things that make real APIs hard to test:
 | Django-style permissions per method (`products.view/add/change/delete`), some operations needing two → 403    | all `/api/v1` resources                  |
 | Roles and users that tests can create, to test "only what it needs" and "everything except P"                 | `/api/v1/roles`, `/api/v1/users`         |
 | A staff page: table rows and a richer detail record, actions with permissions of their own, suspended sign-in | `/api/v1/staff`                          |
+| A second API with users of its own: customers, apart from the staff, each seeing their own orders alone       | `/api/customer/v1`                       |
+| An app told to update when its user agent says it is too old (`426`)                                          | `/api/customer/v1`                       |
 | API-key auth                                                                                                  | `/api/partner/v1/products` (`X-Api-Key`) |
 | Unique constraints, foreign keys, patterns, enums, min values, blank vs. missing vs. null                     | categories, products                     |
 | Every invalid field reported at once; nested per-item errors                                                  | products, orders                         |
@@ -38,6 +40,7 @@ includes the things that make real APIs hard to test:
 | Optimistic locking: `ETag` on every record, `If-Match` on `PUT`/`PATCH`, `412` when it is stale               | every CRUD resource                      |
 | A bulk import, all rows or none, errors per row and column (`rows.3.price`)                                   | `POST /api/v1/products/import` (CSV)     |
 | A background job: `202` + `Location`, polled with `Retry-After`, then a file download                         | `POST /api/v1/products/export`, `/jobs`  |
+| Records private to their owner: `404` to anyone else, an admin too                                            | `/api/v1/saved-views`                    |
 | Date range filters (`created_after`, `created_before`) and list fields (tags, channels)                       | orders, activity, products               |
 | Rate limiting: five failed sign-ins lock the account for 30 seconds (`429` + `Retry-After`)                   | `/api/v1/auth/login`                     |
 | A password reset by email, the email kept in an outbox instead of sent                                        | `/api/v1/auth/password-reset`            |
@@ -49,6 +52,13 @@ includes the things that make real APIs hard to test:
 | ------ | ------------------------ | ------------------ | -------------- |
 | admin  | `admin@spectarum.store`  | `spectarum-admin`  | all            |
 | viewer | `viewer@spectarum.store` | `spectarum-viewer` | every `*.view` |
+
+The shop's customers sign in to an API of their own, `/api/customer/v1`, as its app does:
+
+| Customer     | Email              | Password         |
+| ------------ | ------------------ | ---------------- |
+| Lena Fischer | `lena@example.com` | `spectarum-lena` |
+| Omar Haddad  | `omar@example.com` | `spectarum-omar` |
 
 Partner API key: `demo-partner-key`. These exist only in this demo's in-memory store.
 
@@ -98,6 +108,8 @@ GET    /api/v1/products/trash             POST /api/v1/products/:id/restore   DE
 POST   /api/v1/products/import            (multipart: file, a CSV)
 POST   /api/v1/products/export            202, Location: /api/v1/jobs/:id
 GET    /api/v1/jobs/:id                   GET /api/v1/jobs/:id/download (409 not_ready until done)
+GET|POST /api/v1/saved-views              GET|PUT|PATCH|DELETE /api/v1/saved-views/:id   { name, section, query }   (your own only)
+POST   /api/v1/saved-views/:id/pin
 GET|POST /api/v1/customers                GET|PUT|PATCH|DELETE /api/v1/customers/:id   { name, email, phone, city }
 GET    /api/v1/activity  /meta            ?actor_id&resource&created_after&created_before
 POST   /api/v1/auth/password-reset        { email }   POST /api/v1/auth/password-reset/confirm { token, password }
@@ -109,6 +121,10 @@ GET|POST /api/v1/users                    GET|DELETE /api/v1/users/:id          
 GET    /api/v1/staff  /all  /meta  /:id   POST /api/v1/staff   PUT|PATCH|DELETE /api/v1/staff/:id
 POST   /api/v1/staff/:id/{change-password,assign-role,change-status}
 GET    /api/partner/v1/products           (X-Api-Key)
+POST   /api/customer/v1/auth/sign-up      { name, email, password }   POST /api/customer/v1/auth/login
+GET|PATCH /api/customer/v1/me             { name, phone, city }
+GET    /api/customer/v1/products  /:id    what is on sale, to anyone   ?search&category_id&ordering
+GET|POST /api/customer/v1/orders          GET /api/customer/v1/orders/:id   POST …/:id/cancel   (your own only)
 POST   /__reset                           GET /health
 GET|DELETE /__outbox                      the emails the API "sent" (where /__reset is allowed)
 ```

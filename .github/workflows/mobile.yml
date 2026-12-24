@@ -1,0 +1,176 @@
+name: Mobile
+
+# An Android emulator is slow to start and the APKs slow to build, so this runs on pull requests
+# labelled `mobile` (and on their later pushes while the label is on) and by hand, never on a
+# schedule: on a private repository every run spends paid minutes.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, labeled]
+  workflow_dispatch:
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  react-native:
+    name: ${{ matrix.app.name }} on an Android emulator
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'mobile')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        app:
+          - name: React Native app
+            key: rn
+            source: examples/demo-mobile-rn/app
+            suites: examples/demo-mobile-rn
+            run: examples/demo-mobile-rn/scripts/e2e.sh
+          - name: Store's app for its customers
+            key: shop
+            source: examples/demo-shop-app/app
+            suites: examples/demo-qa
+            run: examples/demo-qa/mobile/e2e.sh
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      # A build starts cold here, so an app that has not changed keeps its APK. This file is in the
+      # key for the tools' versions and the build's flags.
+      - name: Reuse the APK while the app is the same
+        id: apk
+        uses: actions/cache@v6
+        with:
+          path: ${{ matrix.app.source }}/android/app/build/outputs/apk/release/app-release.apk
+          key: apk-${{ matrix.app.key }}-${{ hashFiles(format('{0}/**', matrix.app.source), '.nvmrc', '.github/workflows/mobile.yml') }}
+      - name: Build the release APK, for the emulator's CPU type only
+        if: steps.apk.outputs.cache-hit != 'true'
+        working-directory: ${{ matrix.app.source }}
+        run: |
+          npm ci --no-audit --no-fund
+          npx expo prebuild --platform android --no-install
+          cd android && ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64
+      - name: Install Appium and the UiAutomator2 driver
+        run: |
+          npm install -g appium@4.0.2
+          appium driver install uiautomator2@10.4.1
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: The suites, through Appium
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          # With the 2 cores it gets by default, a screen this large leaves Android itself behind.
+          cores: 4
+          ram-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          disable-animations: true
+          # Android's "Pixel Launcher isn't responding" would stay over the app for the whole run: show
+          # none from here on, and close one that is open already.
+          script: |
+            adb shell settings put global hide_error_dialogs 1
+            adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS
+            ${{ matrix.app.run }}
+      - name: Keep Appium's log, and the screens of the cases that failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: appium-${{ matrix.app.key }}
+          path: |
+            ${{ matrix.app.suites }}/appium.log
+            ${{ matrix.app.suites }}/test-results/appium/
+          if-no-files-found: ignore
+
+  flutter:
+    name: Flutter app on an Android emulator
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'mobile')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.1
+          channel: stable
+          cache: true
+      # A build starts cold here, so an app that has not changed keeps its APK. This file is in the
+      # key for the tools' versions and the build's flags.
+      - name: Reuse the APK while the app is the same
+        id: apk
+        uses: actions/cache@v6
+        with:
+          path: examples/demo-mobile-flutter/app/build/app/outputs/flutter-apk/app-release.apk
+          key: apk-flutter-${{ hashFiles('examples/demo-mobile-flutter/app/**', '.nvmrc', '.github/workflows/mobile.yml') }}
+      - name: The app's own widget tests (its ids, and where Flutter loses one)
+        working-directory: examples/demo-mobile-flutter/app
+        run: flutter test
+      - name: Build the release APK, for the emulator's CPU type only
+        if: steps.apk.outputs.cache-hit != 'true'
+        working-directory: examples/demo-mobile-flutter/app
+        run: flutter build apk --release --target-platform android-x64
+      - name: Install Appium and the UiAutomator2 driver
+        run: |
+          npm install -g appium@4.0.2
+          appium driver install uiautomator2@10.4.1
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: The same signup and category specs, through Appium
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          # With the 2 cores it gets by default, a screen this large leaves Android itself behind.
+          cores: 4
+          ram-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          disable-animations: true
+          # Android's "Pixel Launcher isn't responding" would stay over the app for the whole run: show
+          # none from here on, and close one that is open already.
+          script: |
+            adb shell settings put global hide_error_dialogs 1
+            adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS
+            examples/demo-mobile-flutter/scripts/e2e.sh
+      - name: Keep Appium's log, and the screens of the cases that failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: appium-flutter
+          path: |
+            examples/demo-mobile-flutter/appium.log
+            examples/demo-mobile-flutter/test-results/appium/
+          if-no-files-found: ignore

@@ -17,6 +17,9 @@ record of the case's own in it, the detail page of one. It fails with each viola
 element it found and a link to the fix. It needs `@axe-core/playwright` installed
 (`npm install --save-dev @axe-core/playwright`, or your package manager's equivalent).
 
+To check every page without saying so in each suite, set `suites: { web: { a11y: true } }`
+[in the config](/guides/configuration#checks-for-every-suite); `a11y: false` leaves one out.
+
 axe reads colours as they are, so the check first waits, up to five seconds, for the page's
 animations to finish: a dialog still fading in has too little contrast. An animation that never
 ends, such as a spinner, is not waited for.

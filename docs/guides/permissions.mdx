@@ -1,8 +1,10 @@
 ---
 title: "Permissions"
 icon: "shield-check"
-description: "Test who may do what: users with exact permissions, fixed accounts, and requests without credentials."
+description: "Test who may do what: users with exact permissions, records that belong to one user, fields a request must not set, fixed accounts, and requests without credentials."
 ---
+
+import { ErrorOutput } from "/snippets/test-output.jsx";
 
 Most APIs check permissions: a viewer may list products but not delete them. A permission bug is
 easy to miss, since tests usually run as an admin who may do everything. Spectarum tests each
@@ -17,6 +19,8 @@ permissions, and turn the tests on.
 
   - Give each operation its `permission`, tell the config how to make users in `access`, and turn on `permissions: true` in the suite.
   - Each operation is then tested as a user with exactly its permissions, and as one missing each.
+  - When a record belongs to whoever made it, `ownership: true` checks another user can't reach it.
+  - `protectedFields: true` checks a request can't set fields such as `role` or `createdAt` by adding them to its body.
   - When users can't be created through the API, use fixed accounts (`personas`) instead.
 </Callout>
 
@@ -133,6 +137,9 @@ Two kinds of test, each catching a different bug:
 The record and the payload are made with the default credentials first, so each test's outcome
 depends only on who sends the request.
 
+To test them in every suite without saying so in each, turn them on
+[in the config](/guides/configuration#checks-for-every-suite): `suites: { api: { permissions: true } }`.
+
 To choose the operations, or the status a refusal answers (403 by default):
 
 ```ts
@@ -143,6 +150,154 @@ crudSuite(products, {
 ```
 
 Operations and actions named here are sent with a valid body, on a fresh record.
+
+## Records that belong to one user
+
+A permission says what a user may do. It does not say **whose** records they may do it to. When an
+API checks the permission and forgets the owner, changing the id in the address is enough to read
+someone else's order. This is one of the most common security holes in APIs (OWASP lists it first,
+as "broken object level authorization"), and permission tests can't see it: both users have the
+permission.
+
+For a resource whose records belong to whoever made them, turn on `ownership`:
+
+```ts
+crudSuite(savedViews, { actions: [pin], ownership: true });
+```
+
+```
+Saved views › ownership › retrieve denied to another user
+Saved views › ownership › table hides it from another user
+Saved views › ownership › update denied to another user
+Saved views › ownership › patch denied to another user
+Saved views › ownership › delete denied to another user
+Saved views › ownership › pin denied to another user
+```
+
+In each test, one user makes a record. A second user, with **the same permissions**, then tries the
+operation on it. Both are made with [`access`](#2-tell-spectarum-how-to-make-users), and have every
+permission the resource's operations state. Each test checks that:
+
+- **The owner can read the record.** Otherwise an API that answers 404 to everyone would pass.
+- **The other user is refused**, with 403 or 404.
+- **Nothing changed.** After a refused update, patch, delete or action, the owner reads the record
+  again: some APIs answer an error after saving. An update's fields are compared; after an action,
+  only that the record is still there.
+- **The lists don't show it.** The owner must find the record in the list, and the other user must
+  not, on any page.
+
+When another user gets through, the test says so, with the request to send yourself:
+
+<ErrorOutput>{`SpectarumAssertionError: Saved views › ownership › retrieve denied to another user
+
+\x20\x20A user who does not own saved-views 12 could retrieve it.
+
+\x20\x20GET https://api.example.com/api/v1/saved-views/12  →  200 OK  (4 ms)
+\x20\x20Response: {"id":12,"name":"Drafts","query":"status=draft"}`}</ErrorOutput>
+
+<Warning>
+  Turn it on only where records are private to a user. On records everyone may see, such as a
+  shop's products, these tests fail, and rightly so.
+</Warning>
+
+### Teams, tenants and fixed accounts
+
+By default both users are made the same way, so in an API where a team shares its records, the
+second user may be allowed in. Name an account from outside the team instead:
+
+```ts
+crudSuite(invoices, {
+  ownership: { owner: "acmeClerk", other: "globexClerk" }, // two personas, two companies
+});
+```
+
+| Option       | What it does                                                                  | Default |
+| ------------ | ----------------------------------------------------------------------------- | ------- |
+| `operations` | Which operations and actions to try                                           | all in the suite but `create` |
+| `owner`      | Who makes the record: a persona, or a list of permissions                     | a user with every permission the resource states |
+| `other`      | Who must not reach it, the same way                                           | another user with the same permissions |
+| `denied`     | What a refusal answers                                                        | `[403, 404]` |
+| `record`     | Makes the record another way, and returns it                                  | the owner creates it |
+
+`record` is for records a user doesn't make, such as a task an admin assigns to them:
+
+```ts
+crudSuite(tasks, {
+  ownership: {
+    owner: "ada",
+    other: "ben",
+    record: async ({ create }) => create(tasks, { assignee: "ada@example.com" }),
+  },
+});
+```
+
+The owner deletes the record afterwards, since the default account may not be allowed to.
+
+## Fields a request must not set
+
+A sign-up form sends a name and an email. If the API stores whatever it is sent, adding
+`"role": "admin"` to the request makes an admin. The form never sends it, so nobody notices, and no
+validation test tries it. This is known as **mass assignment**.
+
+`protectedFields` tries it, for every field:
+
+```ts
+crudSuite(staff, { protectedFields: true });
+```
+
+```
+Staff › protected fields › create does not set id
+Staff › protected fields › create does not set status
+Staff › protected fields › create does not set createdAt
+Staff › protected fields › update does not set status
+…
+```
+
+The fields come from your schemas: those the `retrieve` response has and the request's `body` does
+not. Each is added to a valid create, update and patch, with a value it doesn't have yet. The test
+passes when the API **refuses** the request or **ignores** the field, and fails when the record,
+read again, holds the value sent:
+
+<ErrorOutput>{`SpectarumAssertionError: Staff › protected fields › update does not set status
+
+\x20\x20update let the request set status to "suspended", which is not in its body's schema.`}</ErrorOutput>
+
+Two kinds of refusal don't count, since they prove nothing:
+
+- **The request fails without the field too.** The test sends it without the field as well, to see.
+- **The API refused the value, not the field**, such as "not a valid choice". It read the field, so
+  a better value may be stored. The test fails and asks for one: give it in `fields`.
+
+Lists and objects are not tried unless you name them.
+
+### Fields the tests can't guess
+
+| Option       | What it does                                                                         |
+| ------------ | ------------------------------------------------------------------------------------ |
+| `fields`     | More fields to try, with their values, or better values for the ones found: `{ role: "admin" }`. A function makes one: `{ ownerId: async ({ create }) => (await create(users)).id }` |
+| `except`     | Fields a request may set after all, though its schema doesn't say so                  |
+| `operations` | Only some of `create`, `update` and `patch`                                          |
+| `as`         | Who sends the requests: a persona, or a list of permissions. Default: the platform's own account |
+| `refused`    | What a refusal answers. Default: `[400, 403, 409, 422]`                              |
+| `read`       | Reads a field no response shows, and returns it                                      |
+
+- **Name ids of other records in `fields`.** For `ownerId`, the made-up value is an id that doesn't
+  exist. An API may refuse that with an error these tests can't tell from "you may not set this", so
+  give it a real one.
+- **Use `as` when your test account is an admin** who may set the fields. The question is whether
+  someone who may not still can. It must be allowed the write itself: an account that may not create
+  users can't show that a create is safe, so leave create out with `operations`.
+- **Use `read` for a hidden field**, such as `isAdmin`, which the API stores and never returns:
+
+```ts
+crudSuite(users, {
+  protectedFields: {
+    fields: { isAdmin: true },
+    read: async ({ http }, user) =>
+      (await http("admin").get(`/admin/users/${user.id}/flags`, { expect: 200 })).body,
+  },
+});
+```
 
 ## Fixed accounts instead
 
@@ -170,6 +325,29 @@ crudSuite(products, {
 });
 ```
 
+### Accounts of another platform
+
+A shop's staff and its customers sign in to two APIs. `access` makes users on one of them; a persona can
+belong to the other, with `platform`:
+
+```ts
+access: defineAccess({
+  platform: "admin",
+  // permissions, provision and login, for the staff
+  personas: {
+    lena: { platform: "customer", auth: customer("LENA_EMAIL", "LENA_PASSWORD") },
+    omar: { platform: "customer", auth: customer("OMAR_EMAIL", "OMAR_PASSWORD") },
+  },
+}),
+```
+
+```ts
+crudSuite(myOrders, { ownership: { owner: "lena", other: "omar" } });
+```
+
+A suite on one platform refuses a persona of another: its requests would go out with the default
+credentials and prove nothing.
+
 ## Requests without credentials
 
 `unauthenticated: true` checks that every operation and action in the suite answers 401 when sent
@@ -185,6 +363,41 @@ crudSuite(products, { unauthenticated: { operations: ["list", "create"], status:
 To send one request without credentials in your own test, pass `{ auth: false }`:
 `api.products.create(body, { auth: false, expect: 401 })`.
 
+## Too many requests
+
+A sign-in that takes any number of wrong passwords can be guessed. `rateLimitCase` sends one request
+again and again until the API refuses it, and fails when it never does:
+
+```ts suites/sign-in.suite.ts
+import { rateLimitCase, suite } from "@spectarum/core";
+
+export default suite("Sign-in", [
+  rateLimitCase({
+    platform: "admin",
+    path: "/auth/login",
+    limit: 5, // the sixth must be refused, if none was before
+    auth: false,
+    body: ({ run }) => ({ email: `${run.unique("nobody")}@example.com`, password: "wrong" }),
+  }),
+]);
+```
+
+```
+Sign-in › refuses POST /auth/login after 5 requests
+```
+
+- The body is made once, so every request is about the same account. Use one no other test needs:
+  the limit may lock it.
+- A refusal is a 429, or what `refused` says. A `Retry-After` header must hold seconds or a date;
+  `retryAfter: true` requires one.
+- Any request works, not only a sign-in: give its `method`, `path`, `query` and `body`. Leave
+  `auth: false` out to send it signed in.
+
+<Warning>
+  A limit per IP address or per user, rather than per account, also refuses the requests of tests
+  running at the same time. Give such a case `tags: ["rate-limit"]` and run it on its own.
+</Warning>
+
 ## In your own tests
 
 `as` acts as another user. It is a fixture in Playwright and Vitest tests, on a suite case's
@@ -196,8 +409,12 @@ await viewer.client(products).table({ expect: 200 });
 await viewer.client(products).create(body, { expect: 403 });
 
 const admin = await scope.allPermissions(); // every permission there is
+const other = await as(["products.view"], { user: "ben" }); // a second user, same permissions
 const fixed = await as("viewer"); // a persona
 ```
+
+The same permissions give the same user, so tests can share it. `{ user: "ben" }` makes one of its
+own: use it to test what two users see of each other's records.
 
 A user whose credentials you have, such as one a test just created, signs in through
 `access.login`. Whether they can sign in at all is `signsIn()`, which is `false` when the login is

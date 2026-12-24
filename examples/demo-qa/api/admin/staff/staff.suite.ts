@@ -11,4 +11,6 @@ export default crudSuite(staff, {
   actions: [changePassword, assignRole, changeStatus],
   unauthenticated: true,
   permissions: true,
+  // A status changes with `changeStatus`, which has a permission of its own: no update may set it.
+  protectedFields: true,
 });

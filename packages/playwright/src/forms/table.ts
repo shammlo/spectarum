@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { type CaseContext, type TestCase, type TestSuite, testCase } from "@spectarum/core";
-import { rejectUnknown } from "@spectarum/core/internal";
+import { rebuildable, rejectUnknown } from "@spectarum/core/internal";
 import {
   type ColumnDef,
   type DetailSpec,
@@ -22,6 +22,7 @@ import {
   pageOf,
   type SuiteSignIn,
   signInAt,
+  webDefaults,
   withSkips,
 } from "./suite-shared.js";
 import {
@@ -93,6 +94,12 @@ const KEYS = {
  *   **refuses a user without** the table's own permission.
  */
 export function tableSuite(spec: TableSpec, options: PageSuiteOptions): TestSuite {
+  return rebuildable(tableCasesSuite(spec, options), ({ web }) =>
+    tableCasesSuite(spec, { ...webDefaults(web, ["a11y"]), ...options }),
+  );
+}
+
+function tableCasesSuite(spec: TableSpec, options: PageSuiteOptions): TestSuite {
   const where = `tableSuite(${spec.name})`;
   rejectUnknown(where, options, KEYS);
   const cases: TestCase[] = [];
@@ -556,6 +563,12 @@ function addExtraCases(
  * values**, each under its label, and **refuses a user without** `retrieve`'s permission.
  */
 export function detailSuite(spec: DetailSpec, options: PageSuiteOptions): TestSuite {
+  return rebuildable(detailCasesSuite(spec, options), ({ web }) =>
+    detailCasesSuite(spec, { ...webDefaults(web, ["a11y"]), ...options }),
+  );
+}
+
+function detailCasesSuite(spec: DetailSpec, options: PageSuiteOptions): TestSuite {
   const where = `detailSuite(${spec.name})`;
   rejectUnknown(where, options, KEYS);
   const open = async (context: CaseContext, as?: readonly string[]) => {

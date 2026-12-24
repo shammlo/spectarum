@@ -1,4 +1,4 @@
-// The QA walkthrough's five parts, in order. <WalkthroughParts part={2} /> goes at the top of a
+// The QA walkthrough's six parts, in order. <WalkthroughParts part={2} /> goes at the top of a
 // part, <WalkthroughNext part={2} /> at its end.
 const parts = [
   { href: "/qa-walkthrough", title: "Setup and the API", icon: "route" },
@@ -9,6 +9,11 @@ const parts = [
     href: "/qa-walkthrough/own-tests-and-web",
     title: "Own tests, permissions and web pages",
     icon: "users",
+  },
+  {
+    href: "/qa-walkthrough/customers-and-app",
+    title: "The customers and their app",
+    icon: "smartphone",
   },
 ];
 

@@ -1,0 +1,6 @@
+[
+  {
+    "pattern": "\"text\":\"(?:[^\"\\\\]|\\\\.)*\"",
+    "replacer": "\"text\":\"<typed text>\""
+  }
+]

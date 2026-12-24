@@ -1,10 +1,17 @@
 {
   "$schema": "https://mintlify.com/docs.json",
   "theme": "maple",
-  "icons": { "library": "lucide" },
+  "icons": {
+    "library": "lucide"
+  },
   "fonts": {
-    "heading": { "family": "Inter", "weight": 650 },
-    "body": { "family": "Inter" }
+    "heading": {
+      "family": "Inter",
+      "weight": 650
+    },
+    "body": {
+      "family": "Inter"
+    }
   },
   "version": 2,
   "name": "Spectarum",
@@ -53,7 +60,13 @@
           {
             "group": "Run",
             "icon": "/assets/icons/run.svg",
-            "pages": ["runners/playwright", "runners/vitest", "guides/cleanup", "guides/ci"]
+            "pages": [
+              "runners/playwright",
+              "runners/vitest",
+              "guides/command-line",
+              "guides/cleanup",
+              "guides/ci"
+            ]
           },
           {
             "group": "How do I…",
@@ -76,13 +89,20 @@
               "qa-walkthrough/whole-page",
               "qa-walkthrough/runs-and-failures",
               "qa-walkthrough/own-tests-and-web",
+              "qa-walkthrough/customers-and-app",
               "api-and-web"
             ]
           },
           {
             "group": "Help",
             "icon": "/assets/icons/help.svg",
-            "pages": ["guides/troubleshooting", "guides/faq", "roadmap", "changelog"]
+            "pages": [
+              "guides/troubleshooting",
+              "guides/faq",
+              "guides/ai-assistants",
+              "roadmap",
+              "changelog"
+            ]
           },
           {
             "group": "Reference",
@@ -106,7 +126,8 @@
                   "reference/packages/data",
                   "reference/packages/ui",
                   "reference/packages/playwright",
-                  "reference/packages/vitest"
+                  "reference/packages/vitest",
+                  "reference/packages/appium"
                 ]
               }
             ]
@@ -165,7 +186,13 @@
           {
             "group": "Help",
             "icon": "/assets/icons/help.svg",
-            "pages": ["web/troubleshooting", "web/faq", "roadmap", "changelog"]
+            "pages": [
+              "web/troubleshooting",
+              "web/faq",
+              "guides/ai-assistants",
+              "roadmap",
+              "changelog"
+            ]
           },
           {
             "group": "Reference",
@@ -177,6 +204,86 @@
                 "group": "Generated API",
                 "icon": "/assets/icons/reference.svg",
                 "pages": ["reference/packages/ui", "reference/packages/playwright"]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "product": "Mobile testing",
+        "icon": "/assets/icons/appium.svg",
+        "description": "Forms, lists and screens in Android apps",
+        "groups": [
+          {
+            "group": "Get started",
+            "icon": "/assets/icons/start.svg",
+            "pages": [
+              "mobile/getting-started",
+              "mobile/overview",
+              "mobile/first-list",
+              "mobile/existing-project"
+            ]
+          },
+          {
+            "group": "Set up",
+            "icon": "/assets/icons/setup.svg",
+            "pages": ["mobile/app-and-device", "mobile/identifiers", "mobile/deep-links"]
+          },
+          {
+            "group": "Write tests",
+            "icon": "/assets/icons/write.svg",
+            "pages": [
+              "mobile/forms",
+              "mobile/fields",
+              "mobile/finding-fields",
+              "mobile/forms-and-the-api",
+              "mobile/signing-in",
+              "mobile/lists-and-detail-screens",
+              "mobile/device-checks",
+              "mobile/own-tests"
+            ]
+          },
+          {
+            "group": "Run",
+            "icon": "/assets/icons/run.svg",
+            "pages": ["mobile/running", "mobile/several-devices", "mobile/ci"]
+          },
+          {
+            "group": "How do I…",
+            "icon": "/assets/icons/howto.svg",
+            "pages": ["how-to/mobile"]
+          },
+          {
+            "group": "Examples",
+            "icon": "/assets/icons/examples.svg",
+            "pages": [
+              "mobile/react-native-example",
+              "mobile/flutter-example",
+              "qa-walkthrough/customers-and-app"
+            ]
+          },
+          {
+            "group": "Help",
+            "icon": "/assets/icons/help.svg",
+            "pages": [
+              "mobile/troubleshooting",
+              "mobile/support",
+              "mobile/faq",
+              "guides/ai-assistants",
+              "roadmap",
+              "changelog"
+            ]
+          },
+          {
+            "group": "Reference",
+            "icon": "/assets/icons/reference.svg",
+            "pages": [
+              "mobile/options",
+              "glossary",
+              {
+                "group": "Generated API",
+                "icon": "/assets/icons/reference.svg",
+                "pages": ["reference/packages/appium", "reference/packages/ui"]
               }
             ]
           }
@@ -199,7 +306,7 @@
     },
     {
       "source": "/mobile/appium",
-      "destination": "/roadmap"
+      "destination": "/mobile/getting-started"
     },
     {
       "source": "/runners/cypress",
@@ -208,6 +315,18 @@
     {
       "source": "/web/cypress",
       "destination": "/roadmap"
+    },
+    {
+      "source": "/web/mobile-apps",
+      "destination": "/mobile/getting-started"
+    },
+    {
+      "source": "/mobile/examples",
+      "destination": "/mobile/forms"
+    },
+    {
+      "source": "/mobile/advanced",
+      "destination": "/mobile/app-and-device"
     }
   ],
   "navbar": {

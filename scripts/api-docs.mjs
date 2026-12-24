@@ -142,6 +142,15 @@ const PAGES = [
       { model: "vitest-config", import: "@spectarum/vitest/config" },
     ],
   },
+  {
+    file: "appium",
+    title: "@spectarum/appium",
+    sidebar: "appium",
+    description: "Every export of @spectarum/appium, from its doc comments.",
+    intro:
+      "Form specs on Android apps through Appium and WebdriverIO: the suite, the form driver and the session. See [Your first mobile test](/mobile/getting-started).",
+    entries: [{ model: "appium-index", import: "@spectarum/appium" }],
+  },
 ];
 
 const SECTIONS = [

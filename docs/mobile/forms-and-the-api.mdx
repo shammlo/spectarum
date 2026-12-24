@@ -1,0 +1,166 @@
+---
+title: "Forms that save"
+icon: "database"
+description: "Forms that create or change a record: values and rules from your API, what was saved checked, and everything deleted after."
+---
+
+import { TestOutput } from "/snippets/test-output.jsx";
+
+A form that creates a category leaves a category behind, in every run. Connect the form to **your API**, and:
+
+- **values** are made the way the API wants them;
+- **rules** come from the API too, so you write them once;
+- **what was saved** is read back and checked, for an edit form;
+- **everything is deleted** after each test.
+
+You need `spectarum.config.ts`, a [resource](/guides/resources) and `spectarum.setup.ts`.
+[Your first list](/mobile/first-list) makes all three.
+
+<Warning>
+  Run these against a test server, never the real one.
+</Warning>
+
+## A form that creates
+
+```ts forms/category.form.ts
+import { formSpec, text, textarea } from "@spectarum/ui";
+import { categories } from "../resources/index.ts";
+
+export const categoryForm = formSpec({
+  name: "category form",
+  resource: categories,
+  fields: {
+    name: text(),
+    description: textarea(),
+  },
+  open: { name: "New category" },
+  submit: { name: "Save category" },
+  success: { text: "Category saved" },
+});
+```
+
+```ts
+register([formSuite(categoryForm, { app, createdBy: ["name"] })]);
+```
+
+<TestOutput>{`✓ category form › submits a valid form
+✓ category form › rejects missing name
+✓ category form › rejects name of 101 characters
+✓ category form › rejects description of 501 characters`}</TestOutput>
+
+**The fields have no rules here.** The resource says a name has 1 to 100 characters, and the form is held to
+the same. When the API's rule changes, the app's tests change with it.
+
+Does the app have a rule the API doesn't? Add it to the field as usual: `text().minLength(3)`.
+
+### How the record is found and deleted
+
+Appium can't see what the app sends to the server. So after success shows, the test looks for the new record in
+the API, by the fields in **`createdBy`**, and deletes it after the test.
+
+- **Pick a field that is different every time**: a name marked `unique` in the resource, or an email. Without
+  `createdBy`, the fields marked `unique` in the spec are used, else the emails.
+- **Your own data is safe.** The test looks before it sends the form, too. A record that was already there is
+  never deleted.
+- **No record in the API?** Then the test fails: the app said "saved", and nothing was.
+
+### Names that differ
+
+The form says `category`, and the API `category_id`? Say so with `property`:
+
+```ts
+category: select({ property: "category_id" }).options(["Books", "Games"]),
+```
+
+## A form that edits
+
+An edit form needs a record to edit. Each test makes one through the API, and opens its screen with a
+[deep link](/mobile/deep-links):
+
+```ts forms/edit-category.form.ts
+export const editCategoryForm = formSpec({
+  name: "edit category form",
+  resource: categories,
+  url: "/categories/:id/edit",
+  fields: {
+    name: text(),
+    description: textarea(),
+  },
+  submit: { name: "Save category" },
+  success: { text: "Category saved" },
+});
+```
+
+```ts mobile/edit-category.test.ts
+register([formSuite(editCategoryForm, { app, link: "spectarum-demo://app" })]);
+```
+
+The `:id` in the `url` makes it an edit form. A test for the record 12 opens
+`spectarum-demo://app/categories/12/edit`, replaces what is in the fields, and saves. No `createdBy` here: the
+test made the record, so it knows which one to delete.
+
+### Check what was saved
+
+"Category saved" on the screen doesn't prove it was. So after a correct edit, the record is read from the API
+and compared with what was typed.
+
+- Compared: texts, numbers, boxes and switches. Upper and lower case, and spaces around a text, don't matter.
+- Not compared: choices, dates, files, and passwords.
+
+An API that stores a value in another form, such as a phone number without spaces, makes this fail. Turn it off
+with `checkSaved: false`, and check what matters in `afterAccepted`.
+
+For a form that **creates**, do the same yourself:
+
+```ts
+formSuite(categoryForm, {
+  app,
+  createdBy: ["name"],
+  afterAccepted: async (form, { client }) => {
+    const filled = form.values.find((item) => item.field === "description")?.value;
+    const name = String(form.values.find((item) => item.field === "name")?.value);
+    const { body } = await client(categories).list({ query: { search: name } });
+    expect(body[0]?.description).toBe(filled);
+  },
+});
+```
+
+## A form that needs other records
+
+An order needs a product, and a product a category. If the resource says so with
+[`dependsOn`](/guides/test-data), they are made first, and deleted after, children before parents.
+
+To make something yourself, use `beforeOpen`. Its second argument is the test's `context`:
+
+```ts
+formSuite(checkoutForm, {
+  app,
+  beforeOpen: async (driver, context) => {
+    const product = await context.create(products); // deleted after the test
+    await openLink(driver, `spectarum-shop://app/products/${product.id}`);
+    await tap(driver, "add-to-basket");
+    await tap(driver, "tab-basket");
+  },
+});
+```
+
+| `context` has…              | For                                                          |
+| --------------------------- | ------------------------------------------------------------ |
+| `create(resource, values?)` | Making a record, deleted after the test                      |
+| `client(resource)`          | Reading, listing, changing: `client(orders).retrieve(12)`    |
+| `call(action, …)`           | An [action](/guides/actions), such as paying an order        |
+| `record`                    | The record an edit form edits                                |
+| `cleanup({ label, remove })` | Deleting something in your own way                          |
+| `step(title, …)`            | A named step in the report                                   |
+| `driver`                    | The phone                                                    |
+
+## Forms without an API
+
+A sign-up form that saves, with no resource in the spec, leaves its accounts behind. If the API can't be reached
+from the tests, delete them yourself, or point the app at a server that is emptied every night.
+
+## Next
+
+- [Lists and detail screens](/mobile/lists-and-detail-screens): the same resource, shown in a list.
+- [Test data](/guides/test-data): how values are made.
+- [Cleanup](/guides/cleanup): what is deleted, and what to do about a run that was stopped halfway.

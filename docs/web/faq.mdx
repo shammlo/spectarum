@@ -32,8 +32,12 @@ description: "Short answers to what people ask about testing web pages with Spec
   a Cypress driver exists.
   </Accordion>
   <Accordion title="What about mobile apps?">
-  Mobile apps (iOS and Android, through Appium) are coming. Responsive web pages on a phone-sized
-  screen work today: `matrix: ["mobile"]` on a suite.
+  Android apps, yes: `@spectarum/appium` runs the same kind of form, table and detail spec against an app through
+  Appium, whether it is built with native views, React Native or Flutter. Give fields, errors and
+  buttons an identifier (`testID`, a resource id, or Flutter's `Semantics(identifier:)`) and the
+  spec needs nothing else. iOS is not tested yet. See [How mobile testing works](/mobile/overview).
+  Responsive web pages on a phone-sized screen are a different thing, and work on Playwright:
+  `matrix: ["mobile"]` on a suite.
   </Accordion>
   <Accordion title="Does it test my API too?">
   Only when you ask. A spec with `resource` takes its rules and test values from your API, and the

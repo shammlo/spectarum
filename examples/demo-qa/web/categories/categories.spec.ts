@@ -9,6 +9,7 @@ const twoRequests = "the page creates the category before the API checks the ima
 
 register([
   formSuite(categoryForm, {
+    boundaries: true,
     signIn,
     tags: ["forms"],
     a11y: true,

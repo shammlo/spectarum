@@ -1,0 +1,42 @@
+---
+title: "AI coding assistants"
+icon: "bot"
+description: "A skill that teaches coding agents to write Spectarum tests, and these docs as plain text."
+---
+
+Coding agents can write Spectarum tests for you, and write them well when they know how Spectarum
+wants things described. Two things help them.
+
+## The Spectarum skill
+
+The repository has a skill, [`skills/spectarum/SKILL.md`](https://github.com/shammlo/spectarum/blob/main/skills/spectarum/SKILL.md):
+a short guide in the format agents load on their own when a task matches. It teaches an agent to
+read your config, resources and suites first, to describe an API or a form instead of hand-writing
+the tests Spectarum generates, to take test data from schemas and dependencies from `dependsOn`,
+and to run only the tests it changed.
+
+To use it with Claude Code, copy the folder into your project's skills:
+
+```bash
+mkdir -p .claude/skills
+curl -fsSL https://raw.githubusercontent.com/shammlo/spectarum/main/skills/spectarum/SKILL.md \
+  --create-dirs -o .claude/skills/spectarum/SKILL.md
+```
+
+Other agents that read `SKILL.md` skills take the same file; put it where your agent looks for
+skills. Commit it, so everyone working on the tests gets it.
+
+## These docs as plain text
+
+Every page of this site is also served as plain text, which agents read more reliably than HTML:
+
+- [`/llms.txt`](https://spectarum.shamlo.dev/llms.txt): every page, with a line on each.
+- [`/llms-full.txt`](https://spectarum.shamlo.dev/llms-full.txt): every page in full, in one file.
+
+Point an agent at them when it needs an option the skill does not cover, or start from the
+[cheat sheet](/cheat-sheet), every key on one page.
+
+<Note>
+  An agent can be wrong about an option. When a test fails over a key that does not exist, check
+  the [options](/reference/options): if it isn't there, it doesn't exist.
+</Note>

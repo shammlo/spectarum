@@ -12,12 +12,14 @@ import { orders } from "./resources/orders.ts";
 import { priceList } from "./resources/price-list.ts";
 import { pricingProfiles } from "./resources/pricing-profiles.ts";
 import { products } from "./resources/products.ts";
+import { savedViews } from "./resources/saved-views.ts";
+import { shop } from "./resources/shop.ts";
 import { staff } from "./resources/staff.ts";
 import { DEMO_PARTNER_KEY, Store } from "./store.ts";
 
 export type { DemoApiOptions } from "./context.ts";
 export type { ErrorFormat } from "./errors.ts";
-export { DEMO_PARTNER_KEY, DEMO_USERS } from "./store.ts";
+export { DEMO_CUSTOMERS, DEMO_PARTNER_KEY, DEMO_USERS } from "./store.ts";
 
 /**
  * Spectarum Store demo API.
@@ -34,6 +36,8 @@ export { DEMO_PARTNER_KEY, DEMO_USERS } from "./store.ts";
  *                        DELETE /trash/:id (for good) · POST /import (CSV, all or none) ·
  *                        POST /export → 202 + a job
  *   /api/v1/jobs/:id     a job's status · GET /:id/download once it is done (your own jobs)
+ *   /api/v1/saved-views  list · retrieve · create · update · patch · delete · POST /:id/pin
+ *                        your own only: someone else's is a 404, even to an admin
  *   Records carry an ETag; PUT/PATCH with If-Match → 412 when someone saved since.
  *   /api/v1/customers    list · all · meta · CRUD
  *   /api/v1/orders       list · meta · retrieve · create · delete · POST /:id/{pay,cancel,refund}
@@ -57,6 +61,11 @@ export { DEMO_PARTNER_KEY, DEMO_USERS } from "./store.ts";
  * `products.view`, a user `roles.view`. Staff actions have their own: `staff.change_password`,
  * `staff.assign_role` (with `roles.view`) and `staff.change_status`. A suspended member cannot sign in. The admin has every permission, the viewer every `.view`.
  *   GET  /api/partner/v1/products             (X-Api-Key) published catalog
+ *   /api/customer/v1     the shop's own API, for its mobile app; customers sign in apart from staff
+ *                        POST /auth/sign-up { name, email, password } · POST /auth/login
+ *                        GET /me · PATCH /me · GET /products · GET /products/:id (what is on sale, to anyone)
+ *                        /orders: list · retrieve · create · POST /:id/cancel, your own only
+ *                        An app whose user agent is older than SpectarumStore-App/2 → 426
  *   POST /__reset                             restore seed data
  *   GET  /__outbox · DELETE /__outbox         the emails the API sent (demo only)
  *   GET  /health
@@ -93,6 +102,7 @@ export function createApp(options: DemoApiOptions = {}) {
     .use("/activity/*", requireAuth(), requirePermissions("activity"))
     // Your own jobs: no permission beyond having started them.
     .use("/jobs/*", requireAuth())
+    .use("/saved-views/*", requireAuth())
     .use("/roles/*", requireAuth(), requirePermissions("roles"))
     .use("/users/*", requireAuth(), requirePermissions("users", { POST: ["roles.view"] }))
     // Staff need roles to pick from; each staff action has a permission of its own.
@@ -118,6 +128,7 @@ export function createApp(options: DemoApiOptions = {}) {
     .route("/customers", customers)
     .route("/activity", activity)
     .route("/jobs", jobs)
+    .route("/saved-views", savedViews)
     .route("/roles", roles)
     .route("/users", users)
     .route("/staff", staff)
@@ -170,6 +181,7 @@ export function createApp(options: DemoApiOptions = {}) {
     })
     .route("/api/v1", v1)
     .route("/api/partner/v1", partner)
+    .route("/api/customer/v1", shop)
     .route("/media", media);
 
   app.notFound((c) =>

@@ -1,7 +1,7 @@
 ---
 title: "Roadmap"
 icon: "map"
-description: "What Spectarum supports today, and what comes next: Cypress and mobile apps."
+description: "What Spectarum supports today, and what comes next: Cypress and iOS apps."
 ---
 
 <Note>
@@ -16,6 +16,7 @@ description: "What Spectarum supports today, and what comes next: Cypress and mo
 | API tests from resources     | Playwright and Vitest | [Getting started](/getting-started)               |
 | Test data from schemas       | Playwright and Vitest | [Generated data](/guides/generated-data)          |
 | Web forms, tables and detail pages | Playwright      | [Web: Getting started](/web/getting-started)      |
+| Forms, lists and detail screens in Android apps (native, React Native, Flutter) | Appium, on Vitest | [Your first mobile test](/mobile/getting-started) |
 
 ## Next
 
@@ -27,11 +28,11 @@ description: "What Spectarum supports today, and what comes next: Cypress and mo
     will run on it unchanged. Until then, run them on [Playwright](/runners/playwright) or
     [Vitest](/runners/vitest).
   </Card>
-  <Card title="Mobile apps" icon="/assets/icons/appium.svg">
+  <Card title="iOS apps" icon="/assets/icons/appium.svg">
     <Badge>Soon</Badge>
 
-    iOS and Android apps through Appium, from the same kind of specs web forms use. Until then,
-    see [Web testing](/web/overview).
+    Android apps run on Appium today. iOS takes the same WebdriverIO calls and is written, but not
+    yet tested on an iOS app. See [what is tested](/mobile/support).
   </Card>
 </Columns>
 
@@ -40,7 +41,7 @@ description: "What Spectarum supports today, and what comes next: Cypress and mo
 | Version | Brings                                                        |
 | ------- | ------------------------------------------------------------- |
 | `0.1`   | API testing (core, data, Playwright and Vitest runners) and web forms, tables and detail pages (`@spectarum/ui`) |
-| `0.2`   | Mobile apps on Appium                                         |
+| `0.2`   | Android apps on Appium (`@spectarum/appium`); iOS once it is tested |
 | `0.3`   | The Cypress runner                                            |
 
 The phases behind each are in the repository's

@@ -32,6 +32,33 @@ function fakeApi(status: (method: string, path: string) => number = () => 200) {
 }
 
 describe("endpoints", () => {
+  it("ends every address in a slash when the resource's path does", async () => {
+    const { seen, transport, config } = fakeApi();
+    const orders = defineResource({
+      platform: "admin",
+      path: "/orders/",
+      retrieve: true,
+      create: true,
+      update: true,
+      delete: { endpoint: "DELETE /:id/remove" },
+    });
+    const ship = defineAction(orders, "ship", { endpoint: "POST /:id/ship/" });
+    const session = createSession(config, { orders }, { transport });
+    const test = session.test();
+    await test.api.orders.create({});
+    await test.api.orders.retrieve(1);
+    await test.api.orders.update(1, {});
+    await test.call(ship, { id: 1 });
+    await test.close();
+    expect(seen).toEqual([
+      "POST /api/orders/",
+      "GET /api/orders/1/",
+      "PUT /api/orders/1/",
+      "POST /api/orders/1/ship/",
+      "DELETE /api/orders/1/remove",
+    ]);
+  });
+
   it("sends each operation to its overridden method and path", async () => {
     const { seen, transport, config } = fakeApi();
     const products = defineResource({

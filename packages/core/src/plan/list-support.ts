@@ -3,6 +3,7 @@ import { toSnakeCase } from "../http/case.js";
 import type { HttpMethod } from "../http/transport.js";
 import type { ItemOf } from "../resources/client.js";
 import type { ListMeta, ListParams } from "../resources/options.js";
+import { joinPath } from "../resources/path.js";
 import type {
   FilterKind,
   FilterOptions,
@@ -105,7 +106,7 @@ export async function readMeta(
   const source =
     typeof options.meta === "string" ? { endpoint: `GET ${options.meta}` } : options.meta;
   const [method, route] = (source?.endpoint ?? "GET /meta").split(" ") as [HttpMethod, string];
-  const path = `${resource.path}${route === "/" ? "" : route}`;
+  const path = joinPath(resource.path, route === "/" ? "" : route);
   const response = await context.step(`read the list meta of ${nameOf(resource)}`, () =>
     context.http(resource.platform).request(method, path, { expect: OK }),
   );

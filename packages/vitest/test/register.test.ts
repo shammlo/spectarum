@@ -30,6 +30,9 @@ const categories = defineResource({
   sample: ({ unique }) => ({ name: unique("category") }),
 });
 
+/** The requests the API refused for want of credentials. */
+const refused: string[] = [];
+
 configure({
   config: defineConfig({
     platforms: {
@@ -41,9 +44,16 @@ configure({
         response: { unwrap: "data", keys: "camel" },
       },
     },
+    suites: { api: { unauthenticated: true } },
   }),
   resources: { categories },
-  transport: fetchTransport({ fetch: (request) => Promise.resolve(app.fetch(request)) }),
+  transport: fetchTransport({
+    fetch: async (request) => {
+      const response = await app.fetch(request);
+      if (response.status === 401) refused.push(request.method);
+      return response;
+    },
+  }),
 });
 
 const steps: string[] = [];
@@ -82,6 +92,10 @@ test("hand-written tests get the same fixtures", async ({ scope, create, session
 test("generated cases ran, skipped ones did not, and test records are gone", () => {
   expect(steps).toEqual(["stepped"]);
   expect([...app.store.categories.values()].filter((c) => c.name.startsWith("sp-"))).toEqual([]);
+});
+
+test("the config's suites defaults reach every crudSuite", () => {
+  expect(refused.length).toBeGreaterThanOrEqual(6);
 });
 
 afterAll(() => {

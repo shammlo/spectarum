@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { type CaseContext, type TestCase, type TestSuite, testCase } from "@spectarum/core";
-import { rejectUnknown } from "@spectarum/core/internal";
+import { rebuildable, rejectUnknown } from "@spectarum/core/internal";
 import type { FakerLike } from "@spectarum/data";
 import {
   type CaseOptions,
@@ -28,6 +28,7 @@ import {
   type VisualOptions,
   visualCase,
 } from "./extra-cases.js";
+import { FormError } from "./locate.js";
 import { PAGE_SETUP_KEYS, type PageSetupOptions, pageSuite, setUpPage } from "./page-setup.js";
 import { adoptCreated, prepare, prepareAction } from "./resource-form.js";
 import {
@@ -35,6 +36,7 @@ import {
   pageOf,
   type SuiteSignIn,
   signInAt,
+  webDefaults,
   withSkips,
 } from "./suite-shared.js";
 
@@ -58,6 +60,11 @@ export interface FormSuiteOptions extends PageSetupOptions {
   readonly except?: readonly string[];
   /** Include the valid submission. Defaults to `true`. */
   readonly valid?: boolean;
+  /**
+   * Adds a valid case for each limit of a field: `accepts name of 100 characters`, `accepts quantity
+   * of 1`. It also fails when the input itself is too short for the limit (its `maxlength`).
+   */
+  readonly boundaries?: boolean;
   /** `false` runs only the cases written by hand: no valid submission, no invalid cases. */
   readonly generated?: false;
   /** Cases written by hand, after the derived ones: values and the expected error, or code. */
@@ -132,6 +139,7 @@ const SUITE_KEYS = {
   fields: 1,
   except: 1,
   valid: 1,
+  boundaries: 1,
   generated: 1,
   cases: 1,
   skip: 1,
@@ -180,6 +188,12 @@ const SUITE_KEYS = {
  * // signup form › rejects password of 7 characters …
  */
 export function formSuite(spec: FormSpec, options: FormSuiteOptions = {}): TestSuite {
+  return rebuildable(formCasesSuite(spec, options), ({ web }) =>
+    formCasesSuite(spec, { ...webDefaults(web, ["a11y", "boundaries", "keyboard"]), ...options }),
+  );
+}
+
+function formCasesSuite(spec: FormSpec, options: FormSuiteOptions): TestSuite {
   const where = `formSuite(${spec.name})`;
   rejectUnknown(where, options, SUITE_KEYS);
   if (spec.url === undefined) {
@@ -284,13 +298,14 @@ async function runCase(
   const page = pageOf(context, `formSuite(${spec.name})`);
   const full: FormCaseContext = { ...context, page };
   const form = await open(spec, options, full, c.title);
-  await context.step("fill", () => form.fill(c.set));
+  await context.step("fill", () => form.fill(limitSet(c, context)));
   const refused = await refusedAsTyped(spec, c, form);
   if (refused !== undefined) {
     // The input dropped the keystrokes: the form cannot be given the value, which is the rule.
     await context.step(refused, async () => {});
     return;
   }
+  await fitsInput(c, form, spec);
   try {
     // Inside the try: a submit that fails after the form sent its request may still have created
     // a record, which is cleaned up all the same.
@@ -319,6 +334,38 @@ async function refusedAsTyped(
   const number = held.replace(/[\s,]/g, "");
   if (number !== "" && Number(number) === typed) return undefined;
   return `${c.field} refused ${typed} as it was typed: it holds ${JSON.stringify(held)}`;
+}
+
+/**
+ * What a case sets, with a long text at its limit made this test's own: it starts with a `unique()`
+ * value, so a field the app keeps unique takes it, and what a stopped run leaves can be found.
+ */
+function limitSet(c: FormCase, context: CaseContext): FormCase["set"] {
+  const value = c.kind === "valid" && c.field !== undefined ? c.set[c.field] : undefined;
+  if (c.field === undefined || c.custom || typeof value !== "string" || !/^x+$/.test(value)) {
+    return c.set;
+  }
+  const unique = context.run.unique();
+  return unique.length > value.length
+    ? c.set
+    : { ...c.set, [c.field]: unique.padEnd(value.length, "x") };
+}
+
+/**
+ * For a limit's case (`accepts name of 100 characters`): that a person could type it. A script sets
+ * a value past an input's `maxlength`; the keyboard stops there.
+ */
+async function fitsInput(c: FormCase, form: FormDriver, spec: FormSpec): Promise<void> {
+  const typed = c.kind === "valid" && !c.custom && c.field ? c.set[c.field] : undefined;
+  if (typeof typed !== "string" || c.field === undefined) return;
+  const most = await (await form.field(c.field)).evaluate((el) =>
+    el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.maxLength : -1,
+  );
+  if (most >= 0 && most < typed.length) {
+    throw new FormError(
+      `${spec.name} › ${c.field}: its input takes ${most} characters (maxlength), so nobody can type the ${typed.length} the spec allows.`,
+    );
+  }
 }
 
 async function checkCase(
@@ -391,6 +438,7 @@ function caseOptions(options: FormSuiteOptions, cases: readonly CustomCase[]): C
     ...(options.fields && { fields: options.fields }),
     ...(options.except && { except: options.except }),
     ...(options.valid !== undefined && { valid: options.valid }),
+    ...(options.boundaries !== undefined && { boundaries: options.boundaries }),
     ...(options.generated === false && { generated: false as const }),
     ...(cases.length > 0 && { cases }),
   };

@@ -1,6 +1,6 @@
 {
   "name": "@spectarum/core",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Runner-agnostic engine for declarative API and UI testing.",
   "license": "MIT",
   "author": "zoth",

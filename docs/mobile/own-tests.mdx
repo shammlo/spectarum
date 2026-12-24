@@ -1,0 +1,222 @@
+---
+title: "A test of your own"
+icon: "hand"
+description: "Steps for what no suite covers: tapping, reading, deep links, one form step by step, and changing the phone itself."
+---
+
+Use a suite when one fits: it follows from the description, and nobody has to keep it up to date. For the rest, write
+the steps.
+
+```ts mobile/by-hand.test.ts
+import { openForm, tap, textOf } from "@spectarum/appium";
+import { expect, test } from "@spectarum/vitest";
+import { signupForm } from "../forms/signup.form.ts";
+import { app } from "./app.ts";
+
+test("asks for the email first", async () => {
+  const driver = await app.open();
+  await tap(driver, "submit");
+  expect(await textOf(driver, "email-error")).toBe("Enter your email");
+});
+```
+
+- **`test`** and **`expect`** come from `@spectarum/vitest`, so the app is closed at the end of the file.
+- **`app.open()`** starts the app fresh, and gives you the phone: `driver`.
+
+## The steps
+
+| Step                       | What it does                                                                                  |
+| -------------------------- | --------------------------------------------------------------------------------------------- |
+| `tap(driver, "submit")`    | Taps something, once it shows                                                                 |
+| `textOf(driver, "total")`  | Reads what something says                                                                     |
+| `shown(driver, "photo")`   | Waits for something and gives it to you, for more than tapping and reading                    |
+| `openLink(driver, "…")`    | Opens a [deep link](/mobile/deep-links)                                                       |
+| `openForm(driver, spec)`   | Finds a form you described, to fill and check it                                              |
+| `signIn(spec, account)`    | Makes a step that [signs in](#in-a-suite-of-your-own)                                         |
+
+All of them wait up to 20 seconds, and scroll to what they look for. **You never write "wait 2 seconds".**
+
+What to look for is an identifier, or one of these:
+
+```ts
+await tap(driver, "tab-account"); // the identifier
+await tap(driver, { text: "Edit profile" }); // the text on it
+await tap(driver, { label: "Close" }); // what a screen reader says
+await tap(driver, { text: "Edit", within: { testId: "row-12" } }); // the one in this row
+```
+
+## Everything else a phone can do
+
+`shown` gives a [WebdriverIO](https://webdriver.io/docs/api) element, and `driver` is WebdriverIO's too:
+
+```ts
+const photo = await shown(driver, "product-photo");
+await photo.longPress();
+
+const notes = await shown(driver, "notes");
+await notes.setValue("Leave it at the door");
+
+await driver.back(); // Android's Back
+await driver.hideKeyboard();
+await driver.swipe({ direction: "up" }); // further down the page
+```
+
+**Pull to refresh** is a swipe down on the list:
+
+```ts
+const list = await shown(driver, "orders");
+await driver.swipe({ direction: "down", scrollableElement: list });
+```
+
+**Something must not be there.** Wait for it to go away, so you don't look too early:
+
+```ts
+const spinner = driver.$("~loading");
+await spinner.waitForDisplayed({ reverse: true, timeout: 10_000 });
+```
+
+## Steps before a suite
+
+`beforeOpen` runs before every test of a suite, after the app has started and before the screen is looked for:
+
+```ts
+formSuite(profileForm, {
+  app,
+  beforeOpen: async (driver) => {
+    await tap(driver, "tab-account");
+    await tap(driver, { text: "Edit profile" });
+  },
+});
+```
+
+**A welcome tour, or "Rate this app?"** in the way? With `reset: "clear"` it comes back for each test, so close it here:
+`await tap(driver, { text: "Skip" })`.
+
+## One form, step by step
+
+`openForm` uses a form you described, in a test you write:
+
+```ts mobile/by-hand.test.ts
+test("signs up on the Team plan", async () => {
+  const driver = await app.open();
+  const form = await openForm(driver, signupForm);
+  await form.fill({ plan: "Team", company: "Acme" });
+  await form.submit();
+  await form.expectAccepted();
+});
+```
+
+| Step                                      | What it does                                                              |
+| ----------------------------------------- | ------------------------------------------------------------------------- |
+| `form.fill()`                             | Fills every field with a correct value                                    |
+| `form.fill({ plan: "Team" })`             | The same, with these values instead. `null` leaves a field empty          |
+| `form.submit()`                           | Hides the keyboard and taps the button                                    |
+| `form.expectAccepted()`                   | Waits for success                                                         |
+| `form.expectError("email", /valid/)`      | Waits for a field's error, with these words if you give them              |
+| `form.expectRejected("email")`            | The same, and fails at once if the form was accepted                      |
+| `form.errorOf("email")`                   | Reads the error now, without waiting                                      |
+| `form.field("email")`                     | The field itself, for steps of your own                                   |
+| `form.heldValue("email")`                 | What a text field holds now                                               |
+| `form.values`                             | What was filled in each field                                             |
+
+## With your API
+
+The test gets the same helpers an [API test](/runners/vitest) has. What it makes is deleted at the end:
+
+```ts
+import { openLink, textOf } from "@spectarum/appium";
+import { expect, test } from "@spectarum/vitest";
+import { pay } from "../resources/actions.ts";
+import { orders } from "../resources/index.ts";
+import { app } from "./app.ts";
+
+test("shows an order as paid", async ({ create, call }) => {
+  const order = await create(orders);
+  await call(pay, { id: order.id }, { expect: 200 });
+
+  const driver = await app.open();
+  await openLink(driver, `myshop://app/orders/${order.id}`);
+  expect(await textOf(driver, "status")).toBe("paid");
+});
+```
+
+And the other way round: do something in the app, and ask the API whether it happened:
+
+```ts
+test("saves the new name", async ({ create, api }) => {
+  const category = await create(categories);
+  const driver = await app.open();
+  await openLink(driver, `spectarum-demo://app/categories/${category.id}/edit`);
+  const form = await openForm(driver, editCategoryForm);
+  await form.fill({ name: "Winter coats", description: null });
+  await form.submit();
+  await form.expectAccepted();
+  expect((await api.categories.retrieve(category.id)).body.name).toBe("Winter coats");
+});
+```
+
+## In a suite of your own
+
+`testCase` puts your steps in the same report as the others, with a suite's title:
+
+```ts
+import { suite, testCase } from "@spectarum/core";
+
+register([
+  tableSuite(myOrdersList, options),
+  suite("my orders by hand", [
+    testCase("shows an order the staff took payment for", async (context) => {
+      const driver = await app.open();
+      await signedIn(driver, context);
+      const order = await context.create(myOrders);
+      await context.step("open the order", () => openLink(driver, `${link}/orders/${order.id}`));
+      context.assert.equal(await textOf(driver, "status"), "pending");
+    }),
+  ]),
+]);
+```
+
+**Need to be signed in?** Write the test this way: `signedIn(driver, context)` takes the `context` that `testCase` gives.
+
+## Change the phone
+
+With steps of your own you can try the app in conditions people have:
+
+```ts
+// Android's settings, before the app starts
+await driver.execute("mobile: setUiMode", { mode: "night", value: "yes" }); // dark mode
+await driver.setOrientation("LANDSCAPE");
+
+// Interruptions
+await driver.execute("mobile: backgroundApp", { seconds: 10 });
+await driver.lock();
+await driver.unlock();
+await driver.openNotifications();
+```
+
+Put it back after, also when the test fails, or every later test runs in it:
+
+```ts
+test("the sign-up fits in dark mode", async ({ onTestFinished }) => {
+  const driver = await app.open();
+  await driver.execute("mobile: setUiMode", { mode: "night", value: "yes" });
+  onTestFinished(() => driver.execute("mobile: setUiMode", { mode: "night", value: "no" }));
+  await tap(driver, "submit");
+  expect(await textOf(driver, "email-error")).toBe("Enter your email");
+});
+```
+
+Every command is listed in the
+[UiAutomator2 driver's documentation](https://github.com/appium/appium-uiautomator2-driver#platform-specific-extensions).
+
+## Keep them readable
+
+- **One thing per test**, with a title that says it as a sentence.
+- **Put steps you repeat in a function**, such as `fillBasket(driver, context)`.
+- **Look for identifiers**, not for texts that may be reworded.
+- **Make what you need through the API**, not by tapping through five screens. The test is then about one screen.
+
+## Next
+
+- [The customers and their app](/qa-walkthrough/customers-and-app): a whole project with suites and tests of its own.
+- [Every step and option](/reference/packages/appium)

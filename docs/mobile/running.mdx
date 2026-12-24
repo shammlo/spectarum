@@ -1,0 +1,174 @@
+---
+title: "Running and failures"
+icon: "play"
+description: "Choose which tests run, watch them, and read a failure: the message, the screenshot, the screen's contents, the log and the video."
+---
+
+import { ErrorOutput } from "/snippets/test-output.jsx";
+
+Two things must be running first: a phone (`adb devices` lists it as `device`), and `appium` in another terminal.
+
+## Running
+
+<CodeGroup>
+```bash all
+npx vitest run
+```
+```bash one file
+npx vitest run mobile/signup.test.ts
+```
+```bash one form
+npx vitest run -t "signup form"
+```
+```bash one test
+npx vitest run -t "signup form > rejects missing email"
+```
+</CodeGroup>
+
+- **`-t`** filters by title: the suite's, then ` > `, then the test's, as Vitest prints them. Either alone works too.
+- **`--reporter=verbose`** prints every test as it finishes.
+- **`--bail 1`** stops at the first failure.
+- **`npx vitest`**, without `run`, stays open and runs a file again when you save it. Handy while you write one.
+
+### Tags
+
+Give a suite `tags`, and name them in `vitest.config.ts`:
+
+```ts
+formSuite(signupForm, { app, tags: ["smoke"] });
+```
+
+```ts
+...spectarum({ mobile: true, tags: ["smoke"] }),
+```
+
+```bash
+npx vitest run --tags-filter smoke
+```
+
+**A quick check of every form**, without the tests for its rules: `npx vitest run -t "submits a valid form"`.
+
+### How long it takes
+
+About 15 seconds for a test, so a form with ten rules takes two to three minutes. To make it faster:
+
+| Do this                                                        | Why                                                       |
+| -------------------------------------------------------------- | --------------------------------------------------------- |
+| Add [identifiers](/mobile/identifiers)                         | Finding by label looks through more of the screen         |
+| Turn [animations](/mobile/app-and-device#emulators) off        | Every screen change waits for them                        |
+| Use [several emulators](/mobile/several-devices)               | Files run side by side                                    |
+| Open screens by [deep link](/mobile/deep-links)                | Fewer taps                                                |
+| Run only `-t "submits a valid form"` while you work, and all of it at night | You seldom need every rule                |
+
+## Reading a failure
+
+Ask one question: **is the app wrong, or did the test not find something?** The message usually tells.
+
+### The app accepted a wrong value
+
+<ErrorOutput>{`FormAcceptedError: signup form › password: expected an error after filling [redacted], but the form accepted it: text "Account created" showed.
+Filled:
+\x20\x20- email: "basil.ember816@example.test"
+\x20\x20- password: [redacted]
+\x20\x20- plan: "Free"
+\x20\x20- company: (not shown, left alone)
+Screenshot: test-results/appium/signup-form/rejects-password-of-7-characters.png
+Page source: test-results/appium/signup-form/rejects-password-of-7-characters.xml
+Device log: test-results/appium/signup-form/rejects-password-of-7-characters.log`}</ErrorOutput>
+
+This is the bug these tests look for. The title says which value: a password of 7 characters. Report it, or correct the
+rule in the spec.
+
+### A correct form was refused
+
+The opposite: "the form was not accepted". The message lists the fields that show an error, and what was filled. Often it is
+the password, because the app wants a digit: see [Passwords](/mobile/fields#passwords).
+
+### No error showed
+
+<ErrorOutput>{`FormError: signup form › email: expected an error after filling null. Rules tried:
+\x20\x20- id "email-error": nothing
+\x20\x20- text near the field: nothing`}</ErrorOutput>
+
+`null` means the field was left empty. The app didn't accept the form, and showed no error the test could find. Look at
+the screenshot: is there one, somewhere else?
+
+### A field is not found
+
+The message lists each way it was looked for. See
+[When a field is not found](/mobile/finding-fields#when-a-field-is-not-found).
+
+### The app crashed
+
+<ErrorOutput>{`FormError: visit form › day: not found within 20000 ms. Ways tried:
+\x20\x20- id "day": nothing
+The app crashed: java.lang.NullPointerException: Attempt to invoke virtual method on a null object
+Screenshot: test-results/appium/visit-form/submits-a-valid-form.png`}</ErrorOutput>
+
+A field that is "not found" because the app is gone is a crash, not a missing identifier. So the phone's log is searched
+for one, and its first line is added. The same goes for an app that stopped responding, and an error Flutter didn't
+handle.
+
+Every other message is in [When a test fails](/mobile/troubleshooting).
+
+## The three files
+
+Each failure saves these in `test-results/appium/<suite>/<test>`:
+
+| File   | What it shows                                                            | Who needs it              |
+| ------ | ------------------------------------------------------------------------ | ------------------------- |
+| `.png` | The screen when the test failed                                          | You. Always look first    |
+| `.xml` | Everything Appium could see: each element's identifier, text and place   | You, for a missing field  |
+| `.log` | What the phone wrote during this test only                               | A developer, for a crash  |
+
+Attach all three to a bug report. They say more than a description.
+
+Another folder: `artifacts: "results"` on the suite. `artifacts: false` saves nothing. Add `test-results` to
+`.gitignore`.
+
+### A video too
+
+`video: true` on a suite films every test, and keeps the film of those that fail, as `.mp4`:
+
+```ts
+formSuite(checkoutForm, { app, video: true });
+```
+
+It slows the phone down a little, so turn it on for the suite you are looking into. Not every device can record. The test
+then goes on, and the message says there is no video.
+
+## Watching a test
+
+The emulator's window shows everything. To stop in the middle and look around, add a pause to a
+[test of your own](/mobile/own-tests):
+
+```ts
+await tap(driver, "tab-account");
+await driver.pause(60_000); // a minute to look around; take it out again after
+```
+
+To see every command sent to the phone, look at the terminal where `appium` runs.
+
+## Failing now and then
+
+- **Run it again by hand first**, alone: `-t "…"`. If it passes alone and fails with the others, something is left from an
+  earlier test. Try [`reset: "clear"`](/mobile/app-and-device#a-fresh-app-for-each-test).
+- **Is it the data?** The message lists what was filled. Try those values by hand. With the variable `SPECTARUM_SEED`
+  set to `1`, every run fills the same ones. [How to set a variable](/mobile/app-and-device#a-variable-for-one-run).
+- **More time**: `timeout: 40_000` on the suite, for a slow computer.
+- **`npx vitest run --retry 1`** runs a failed test once more. It keeps CI green, and it hides an app that fails now and
+  then for your users too. Look at what was retried.
+
+## Reports
+
+```bash
+npx vitest run --reporter=default --reporter=junit --outputFile.junit=results.xml
+```
+
+`junit` is what most CI systems and test management tools read. `--reporter=html` makes a page to click through; it needs
+`@vitest/ui` installed.
+
+## Next
+
+- [When a test fails](/mobile/troubleshooting): the messages and their fixes.
+- [Running in CI](/mobile/ci)

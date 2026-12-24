@@ -1,0 +1,345 @@
+---
+title: "Mobile options"
+icon: "sliders-horizontal"
+description: "Every option of appium(), formSpec, tableSpec, detailSpec and their suites on mobile, with defaults."
+---
+
+Each section lists one object's options: its type, its default when left out, and whether it is required. Follow the
+links for examples. The options of a field are in [Kinds of field](/mobile/fields#what-fields-can-be-told). Every
+export's signature is in the package reference: [@spectarum/appium](/reference/packages/appium) for suites and steps,
+[@spectarum/ui](/reference/packages/ui) for specs and fields.
+
+## `appium`
+
+`appium(options)`: the app to test. See [The app and the device](/mobile/app-and-device).
+
+Give `apk`, `remote`, or both; or `connect` on its own.
+
+<ResponseField name="apk" type="string">
+  The app's `.apk`, from the folder the tests run in; or a device farm's id, such as `bs://…`
+</ResponseField>
+
+<ResponseField name="remote" type="RemoteOptions">
+  The Appium server and capabilities, as WebdriverIO's `remote()` takes them. With `apk`, only what differs. See [Change the connection](/mobile/app-and-device#change-the-connection)
+</ResponseField>
+
+<ResponseField name="reset" type="&quot;restart&quot; | &quot;clear&quot; | &quot;none&quot; | function" default="restart">
+  What happens to the app before each test after the first. See [A fresh app for each test](/mobile/app-and-device#a-fresh-app-for-each-test)
+</ResponseField>
+
+<ResponseField name="devices" type="object[]">
+  Capabilities for each phone, to run files side by side. See [Several phones](/mobile/several-devices)
+</ResponseField>
+
+<ResponseField name="appId" type="string">
+  The app's package, such as `com.example.app`. **Default:** what Appium reads from the APK
+</ResponseField>
+
+<ResponseField name="connect" type="function">
+  Makes the session yourself. You also end it. See [Beside Appium tests](/mobile/existing-project#beside-appium-tests)
+</ResponseField>
+
+The result has `open()`, which starts the app fresh and gives the phone, and `close()`. With `register` and `test` from
+`@spectarum/vitest`, it is closed for you.
+
+## `spectarum` in `vitest.config.ts`
+
+`spectarum(setupFile?, options?)`, from `@spectarum/vitest/config`.
+
+<ResponseField name="setupFile" type="string">
+  The file that calls `configure()`. Leave it out when no test uses your API
+</ResponseField>
+
+<ResponseField name="mobile" type="boolean" default="false">
+  One test file at a time, and two minutes for each test
+</ResponseField>
+
+<ResponseField name="tags" type="string[]">
+  The tags your suites use, for `--tags-filter`
+</ResponseField>
+
+## `formSpec`
+
+See [Forms](/mobile/forms).
+
+<ResponseField name="fields" type="object" required>
+  The fields, in the order they are filled
+</ResponseField>
+
+<ResponseField name="name" type="string">
+  The form's name in test titles: `"signup form"`. Without a `url`, give one
+</ResponseField>
+
+<ResponseField name="submit" type="SubmitSpec">
+  The button that sends it: `name` (its text), `locate`, `timeout`. **Default:** the identifier `submit`
+</ResponseField>
+
+<ResponseField name="success" type="SuccessSpec">
+  How success shows: `text`, `element`, `gone`, `check`, with `logic` and `timeout` (15 seconds). See [Success](/mobile/forms#success). **Default:** the identifier `success`
+</ResponseField>
+
+<ResponseField name="open" type="OpenSpec">
+  The button that leads to the form: `name` or `locate`
+</ResponseField>
+
+<ResponseField name="url" type="string">
+  For an edit form: `"/categories/:id/edit"`, added to the suite's `link`
+</ResponseField>
+
+<ResponseField name="resource" type="Resource">
+  What the form saves: rules, values and cleanup from your API. See [Forms that save](/mobile/forms-and-the-api)
+</ResponseField>
+
+<ResponseField name="scope" type="string | Locate">
+  The part of the screen the form is in, when there are several
+</ResponseField>
+
+<ResponseField name="ready" type="Where">
+  What shows once the screen has loaded
+</ResponseField>
+
+<ResponseField name="timeout" type="number">
+  How long to look for each field, in milliseconds. **Default:** the suite's
+</ResponseField>
+
+## `formSuite`
+
+`formSuite(spec, options)`.
+
+<ResponseField name="app" type="MobileApp" required>
+  What `appium()` returned
+</ResponseField>
+
+<ResponseField name="title" type="string">
+  The suite's title. **Default:** the spec's name
+</ResponseField>
+
+<ResponseField name="cases" type="array">
+  Your own cases: `{ title, set, error? }`, or `{ title, run }`. See [Cases of your own](/mobile/forms#cases-of-your-own)
+</ResponseField>
+
+<ResponseField name="fields" type="string[]" default="every field">
+  Rule tests only for these fields
+</ResponseField>
+
+<ResponseField name="except" type="string[]" default="none">
+  No rule tests for these fields
+</ResponseField>
+
+<ResponseField name="valid" type="boolean" default="true">
+  `false` leaves out the correct form
+</ResponseField>
+
+<ResponseField name="generated" type="false">
+  `false` runs only your own `cases`
+</ResponseField>
+
+<ResponseField name="skip" type="object">
+  `{ "<title>": "why" }`: left out, and still listed
+</ResponseField>
+
+<ResponseField name="tags" type="string[]">
+  Tags for every test. Name them in `vitest.config.ts` too
+</ResponseField>
+
+<ResponseField name="beforeOpen" type="function">
+  `(driver, context) => …`: before the form is looked for. See [Steps before a suite](/mobile/own-tests#steps-before-a-suite)
+</ResponseField>
+
+<ResponseField name="afterAccepted" type="function">
+  `(form, context) => …`: once a form was accepted. See [Checking more after success](/mobile/forms#checking-more-after-success)
+</ResponseField>
+
+<ResponseField name="link" type="string | function">
+  For an edit form: the start of its deep link. See [Deep links](/mobile/deep-links)
+</ResponseField>
+
+<ResponseField name="createdBy" type="string[]">
+  The fields that find the saved record again, to delete it. **Default:** fields marked `unique`, else emails
+</ResponseField>
+
+<ResponseField name="checkSaved" type="boolean" default="true">
+  For an edit form: compares the saved record with what was typed
+</ResponseField>
+
+<ResponseField name="offline" type="{ text, retry? }">
+  Adds a test with no network. See [No network](/mobile/device-checks#no-network)
+</ResponseField>
+
+<ResponseField name="rotate" type="boolean" default="false">
+  Adds a test that turns the phone
+</ResponseField>
+
+<ResponseField name="background" type="boolean | { seconds }" default="false">
+  Adds a test that leaves the app, for 3 seconds
+</ResponseField>
+
+<ResponseField name="unsavedChanges" type="boolean | { text?, leave? }" default="false">
+  Adds a test that leaves a filled form
+</ResponseField>
+
+<ResponseField name="a11y" type="boolean | { minSize?, ignore? }" default="false">
+  Adds an accessibility test. `minSize` is 48
+</ResponseField>
+
+<ResponseField name="timeout" type="number" default="20000">
+  How long to look for each field, in milliseconds
+</ResponseField>
+
+<ResponseField name="errorTimeout" type="number" default="5000">
+  How long to wait for an error, in milliseconds
+</ResponseField>
+
+<ResponseField name="artifacts" type="string | false" default="test-results/appium">
+  Where a failure is saved. `false` saves nothing
+</ResponseField>
+
+<ResponseField name="video" type="boolean" default="false">
+  Films every test, and keeps the film of those that fail
+</ResponseField>
+
+<ResponseField name="faker" type="FakerLike | false">
+  The faker for fields with a `faker` value. **Default:** `@faker-js/faker`, when it is installed
+</ResponseField>
+
+<ResponseField name="platform" type="&quot;android&quot; | &quot;ios&quot;">
+  **Default:** what the phone says. iOS isn't tested
+</ResponseField>
+
+## `signInSuite`
+
+`signInSuite(spec, options)`. See [Signing in](/mobile/signing-in).
+
+<ResponseField name="app" type="MobileApp" required>
+  What `appium()` returned
+</ResponseField>
+
+<ResponseField name="credentials" type="object" required>
+  What to type in which field: `{ email: env("API_EMAIL"), password: env.secret("API_PASSWORD") }`
+</ResponseField>
+
+<ResponseField name="wrongPassword" type="{ field, error }">
+  Adds the test for a wrong password: the field to get wrong, and the text the app must show
+</ResponseField>
+
+<ResponseField name="link" type="string">
+  The whole deep link of the sign-in screen
+</ResponseField>
+
+<ResponseField name="errorTimeout" type="number" default="10000">
+  How long to wait for the wrong password's error, in milliseconds
+</ResponseField>
+
+Also `title`, `skip`, `tags`, `beforeOpen`, `timeout`, `artifacts` and `platform`, as for `formSuite`. There is no `video`: it
+would show the password.
+
+`signIn(spec, credentials, { timeout?, platform? })` makes a step that signs in, for `beforeOpen`.
+
+## `tableSpec`
+
+See [Lists and detail screens](/mobile/lists-and-detail-screens).
+
+<ResponseField name="url" type="string" required>
+  The list's address, added to the suite's `link`
+</ResponseField>
+
+<ResponseField name="resource" type="Resource" required>
+  The records in the list
+</ResponseField>
+
+<ResponseField name="columns" type="object" required>
+  What each row shows: `{ name: "Name" }`, or `{ label, text }`
+</ResponseField>
+
+<ResponseField name="row" type="string">
+  The field that finds a record's row. It must be different for every record. **Default:** the first search field
+</ResponseField>
+
+<ResponseField name="empty" type="string | RegExp">
+  The text when nothing is found
+</ResponseField>
+
+<ResponseField name="search" type="Where | false">
+  The search box, or `false` when there is none. **Default:** the identifier `search`, when the resource can be searched
+</ResponseField>
+
+<ResponseField name="filters" type="object">
+  A field for each filter: `{ status: select().options([…]) }`
+</ResponseField>
+
+<ResponseField name="delete" type="DeleteSpec">
+  The row's Delete: `name` or `locate`, `confirm` (`{ confirm, cancel }`, or `false`), `success`. `{}` for "Delete" and "Cancel"
+</ResponseField>
+
+<ResponseField name="rowMenu" type="string | RegExp | Where">
+  The button of the menu that Delete is in
+</ResponseField>
+
+<ResponseField name="name" type="string">
+  The list's name in test titles. **Default:** from the resource: "categories table"
+</ResponseField>
+
+<ResponseField name="ready" type="Where">
+  What shows once the list has loaded
+</ResponseField>
+
+<ResponseField name="timeout" type="number">
+  How long to wait for rows, in milliseconds. **Default:** the suite's
+</ResponseField>
+
+## `tableSuite`
+
+`tableSuite(spec, options)`.
+
+<ResponseField name="app" type="MobileApp" required>
+  What `appium()` returned
+</ResponseField>
+
+<ResponseField name="link" type="string | function">
+  The start of the list's deep link. **Default:** the list is on the first screen, or where `beforeOpen` goes
+</ResponseField>
+
+<ResponseField name="detail" type="DetailSpec">
+  Adds a test that taps a row and checks the item's screen
+</ResponseField>
+
+<ResponseField name="reveal" type="&quot;swipe-left&quot; | &quot;swipe-right&quot; | &quot;long-press&quot;">
+  What shows a row's hidden buttons
+</ResponseField>
+
+Also `title`, `skip`, `tags`, `beforeOpen`, `a11y`, `timeout`, `artifacts`, `video` and `platform`, as for `formSuite`.
+
+## `detailSpec` and `detailSuite`
+
+<ResponseField name="url" type="string" required>
+  The screen's address: `"/categories/:id"`
+</ResponseField>
+
+<ResponseField name="resource" type="Resource" required>
+  The record
+</ResponseField>
+
+<ResponseField name="values" type="object" required>
+  What it shows: `{ name: "Name" }`, or `{ label, text, locate }`
+</ResponseField>
+
+<ResponseField name="name" type="string">
+  The screen's name in test titles
+</ResponseField>
+
+`detailSuite(spec, options)` takes the options of `tableSuite`, without `detail` and `reveal`. It needs `link`, or a
+`beforeOpen` that goes to the screen.
+
+## Steps for tests of your own
+
+See [A test of your own](/mobile/own-tests).
+
+| Step                             | Gives                                                                  |
+| -------------------------------- | ---------------------------------------------------------------------- |
+| `tap(driver, target)`            | Nothing                                                                |
+| `textOf(driver, target)`         | The text                                                               |
+| `shown(driver, target)`          | The WebdriverIO element                                                |
+| `openLink(driver, url)`          | Nothing                                                                |
+| `openForm(driver, spec, options?)` | A form to `fill`, `submit` and check. Options: `values`, `seed`, `timeout`, `faker`, `platform`, `api`, `unique` |
+
+A `target` is an identifier, or a [locate](/mobile/finding-fields#point-at-a-field-yourself) such as `{ text: "Edit" }`.

@@ -563,8 +563,8 @@ export class FormDriver {
   }
 }
 
-/** How many times `tabTo` presses Tab before giving up. */
-const MAX_TABS = 60;
+/** How many times `tabTo` presses Tab before giving up: a form may hold a hundred checkboxes. */
+const MAX_TABS = 300;
 
 /**
  * Presses Tab until `target` (or an element inside it) has the focus, as a keyboard user moves

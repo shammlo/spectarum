@@ -68,6 +68,7 @@ export type CaseExpectation = {
 //
 // @public
 export interface CaseOptions {
+    readonly boundaries?: boolean;
     readonly cases?: readonly CustomCase[];
     readonly except?: readonly string[];
     readonly fields?: readonly string[];

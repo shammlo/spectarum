@@ -184,7 +184,7 @@ test.describe("keyboard", () => {
     const [, status, why] = await run(page, "/trap", { keyboard: true });
     expect(status).toBe("failed");
     expect(why).toBe(
-      "save form › email: Tab never reached it in 60 presses, so a keyboard user cannot get there.",
+      "save form › email: Tab never reached it in 300 presses, so a keyboard user cannot get there.",
     );
   });
 });

@@ -1,0 +1,93 @@
+---
+title: "What is supported"
+icon: "list-checks"
+description: "Which platforms, frameworks and options work on mobile, which have been tested, and what to do about the rest."
+---
+
+Said plainly, so you don't find out late.
+
+## Platforms
+
+| Platform                                      | State                                                                    |
+| --------------------------------------------- | ------------------------------------------------------------------------ |
+| **React Native, on an Android 14 emulator**   | Tested: two real apps, one of them a store                               |
+| **Flutter, on an Android 14 emulator**        | Tested: a real app                                                       |
+| Android's own views                           | Should work. Tested only against a simulated phone                       |
+| Jetpack Compose                               | Should work. Not tested                                                  |
+| Other Android versions                        | Should work. Not tested. Calendars and file pickers may look different   |
+| Real phones                                   | Should work. Not tested                                                  |
+| Device farms                                  | Should work. Not tested. Some commands may be refused                    |
+| **iPhone**                                    | **Not ready.** Some of it is written, none of it is tested on a device   |
+
+Tested with Appium 4.0.2, its UiAutomator2 driver 10.4.1, and WebdriverIO 10.2. WebdriverIO has to be 10.2 or later.
+
+"Should work" means: it reads what Android reports, which is the same for all of these. If it doesn't,
+[tell us](https://github.com/shammlo/spectarum/issues), with the three files of the failure.
+
+## Screens
+
+| Screen or control                              | Supported?                                                              |
+| ---------------------------------------------- | ----------------------------------------------------------------------- |
+| Forms, with every [kind of field](/mobile/fields) | Yes                                                                  |
+| Lists: rows, search, filters, delete           | [Yes](/mobile/lists-and-detail-screens)                                 |
+| The screen of one item                         | [Yes](/mobile/lists-and-detail-screens#the-screen-of-one-item)          |
+| Signing in                                     | [Yes](/mobile/signing-in)                                               |
+| Toasts and Android's dialogs                   | Yes                                                                     |
+| Android's file and photo pickers               | Yes                                                                     |
+| Sliders, stars, signatures, maps               | With [steps of your own](/mobile/fields#anything-else)                  |
+| Sorting and pages of a list                    | No: a phone's list has no headers or page buttons                       |
+| The camera                                     | No                                                                      |
+| Web pages inside the app                       | Not tested                                                              |
+| Games, and anything drawn as a picture         | No: there are no elements to find                                       |
+
+## In a form spec
+
+These make the suite fail as soon as it is made, with an `UnsupportedError` that names the option:
+
+| Option                                  | Why, and what to use                                                            |
+| --------------------------------------- | ------------------------------------------------------------------------------- |
+| `success.url`                           | An app has no address. Use `text`, `element`, `gone` or `check`                 |
+| `success.response`, `readyResponse`     | Appium can't see the app's requests. Use what shows on the screen, or `ready`   |
+| `frame`                                 | An app has no iframes                                                           |
+| `open.row`, `open.menu`                 | Open an edit form by its [deep link](/mobile/forms-and-the-api#a-form-that-edits) |
+| `submit.press`                          | Tap the button: `submit.name` or `submit.locate`                                |
+| `action`                                | Forms for an [action](/guides/actions) aren't supported yet                     |
+| `container`, `listbox`, `option` of a field | They describe a web page. Use `error` and `locate`                          |
+
+A `multiselect()` needs its options listed in the spec, because each is found by its text.
+
+## In a suite
+
+| Option of the web's suites                | On mobile                                                                    |
+| ----------------------------------------- | ---------------------------------------------------------------------------- |
+| `signIn`                                  | `beforeOpen: signIn(signInForm, account)`. See [Signing in](/mobile/signing-in) |
+| `serverError`, `mock`                     | No: Appium can't answer the app's requests. `offline` cuts the network instead |
+| `visual`, `keyboard`, `unsafeText`, `boundaries` | Not supported                                                         |
+| `browser`, `matrix`, `clock`              | Not supported. For other phones, see [Several phones](/mobile/several-devices) |
+| `serial`                                  | Always so: a phone shows one screen at a time                                |
+| `afterLoad`                               | `beforeOpen`                                                                 |
+
+A misspelled option fails too, and the message lists the right ones.
+
+## In a table spec
+
+`export`, `bulk`, `columnToggle`, `summary`, `ranges`, `filterDialog`, `keepsState`, `permissions`, `readyResponse`, and
+`delete.success` with a `url` or `response`.
+
+Give the app's list [a spec of its own](/mobile/lists-and-detail-screens#the-same-table-on-the-web).
+
+To test that somebody without permission can't delete, use the [API's tests](/guides/permissions): that is where it has to
+be refused.
+
+## What a test cannot see
+
+Appium sees the screen, and nothing else:
+
+- **What the app sends to the server.** A form with a [resource](/mobile/forms-and-the-api) is checked through your API.
+- **Notifications**, unless a test of your own opens them with `driver.openNotifications()`.
+- **How it looks.** Overlapping texts and wrong colours need a person, or a tool that compares pictures.
+- **How fast it is.**
+
+## Coming
+
+iPhone support is next, once it has been tested on a real app. See the [roadmap](/roadmap).

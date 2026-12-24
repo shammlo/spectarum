@@ -62,6 +62,8 @@ export type ListCheck =
   | "pagination"
   /** The stated total counts every row of every page; the last page has no next. */
   | "pagination-meta"
+  /** Asked for more rows than the stated `maxSize`, a page is refused or holds no more than it. */
+  | "page-size"
   /** An unknown ordering, a filter value of the wrong type and a page past the end are rejected. */
   | "rejects"
   /** Search, filters and ordering in one request. */
@@ -75,6 +77,7 @@ const CHECKS: readonly ListCheck[] = [
   "default-ordering",
   "pagination",
   "pagination-meta",
+  "page-size",
   "rejects",
   "combined",
 ];
@@ -129,6 +132,7 @@ export function listCases<TDef extends ResourceDefinition>(
   const paging = pagingOf(options.pagination, options.params);
   if (paging) supported.add("pagination");
   if (paging?.states.total) supported.add("pagination-meta");
+  if (paging?.maxSize !== undefined) supported.add("page-size");
   if (options.rejects) supported.add("rejects");
   const kinds = [stated.search, stated.filters, stated.ordering].filter((f) => f.length > 0);
   if (meta || kinds.length >= 2) supported.add("combined");
@@ -503,7 +507,10 @@ export function listCases<TDef extends ResourceDefinition>(
         let rows = 0;
         let last: Page | undefined;
         for (let n = 0; query && n < MAX_COUNTED_PAGES; n++) {
-          last = await pageOf(prepared, query, describePage(query));
+          // Past the last page, many APIs answer 404 (Django's "Invalid page"), not an empty one.
+          const page = await prepared.list(query, describePage(query), n === 0 ? OK : [...OK, 404]);
+          if (page.status === 404) break;
+          last = { rows: (page.body ?? []) as Rows, raw: page.raw };
           totals.push(paging.totalOf(last.raw));
           if (last.rows.length === 0) break;
           rows += last.rows.length;
@@ -530,6 +537,47 @@ export function listCases<TDef extends ResourceDefinition>(
           );
         }
         context.assert.flush();
+      }),
+    );
+  }
+
+  if (wanted("page-size") && paging?.maxSize !== undefined) {
+    const max = paging.maxSize;
+    cases.push(
+      testCase(`holds a page to ${max} row${max === 1 ? "" : "s"}`, async (context) => {
+        const prepared = await prepare(context);
+        const full = paging.first(max);
+        const taken = await pageOf(prepared, full, `${describePage(full)}: the most it allows`);
+        const query = paging.first(max + 1);
+        const response = await prepared.list(query, `${describePage(query)}: one more`, null);
+        // Refusing is an answer too.
+        if (CLIENT_ERRORS.includes(response.status)) return;
+        context.assert.ok(
+          OK.includes(response.status),
+          `Asked for ${max + 1} rows, the ${operation} of ${name} answered ${response.status}; expected a page of at most ${max}, or a refusal (${CLIENT_ERRORS.join(", ")}).`,
+        );
+        const rows = ((response.body ?? []) as Rows).length;
+        context.assert.ok(
+          rows <= max && taken.rows.length <= max,
+          `Asked for ${max + 1} rows, the ${operation} of ${name} answered ${rows}; its stated \`maxSize\` is ${max}.`,
+        );
+        if (paging.states.size) {
+          const size = Number(paging.sizeOf(response.raw) ?? Number.NaN);
+          context.assert.ok(
+            size <= max,
+            Number.isNaN(size)
+              ? `The ${operation} of ${name} has no page size where \`pagination.size\` says.`
+              : `Asked for ${max + 1} rows, the ${operation} of ${name} says its page is of ${size}; its stated \`maxSize\` is ${max}.`,
+          );
+          return;
+        }
+        // A short table shows nothing: all of it fits on the page, held to a size or not.
+        const total = Number(paging.totalOf(response.raw) ?? Number.NaN);
+        const cut = total > rows || (paging.linked && present(paging.nextOf(response.raw)));
+        if (rows === max && cut) return;
+        throw new TypeError(
+          `${name}: asked for ${max + 1} rows, the ${operation} answered ${rows}, all of them or a page held to ${max}: it does not say which. State where the response has its page size (\`pagination: { maxSize: ${max}, size: "meta.page_size" }\`), or leave the check out with \`${operation}: { except: ["page-size"] }\`.`,
+        );
       }),
     );
   }
@@ -671,6 +719,7 @@ const NEEDS: Readonly<Record<ListCheck, string>> = {
   "default-ordering": "a `defaultOrdering`",
   pagination: "`pagination`",
   "pagination-meta": "a `pagination.total`",
+  "page-size": "a `pagination.maxSize`",
   rejects: "`rejects: true`",
   combined: "two of `search`, `filters` and `ordering`",
 };

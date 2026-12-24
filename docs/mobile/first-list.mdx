@@ -1,0 +1,222 @@
+---
+title: "Your first list"
+icon: "list"
+description: "Test a list and the screen of one item: connect your API, describe both screens, and get nine tests."
+---
+
+import { TestOutput } from "/snippets/test-output.jsx";
+
+A list is empty until somebody puts records in it. So these tests use **your API**: each one makes the
+records it needs, looks for them in the app, and deletes them.
+
+This page starts from the project of [Your first mobile test](/mobile/getting-started) and adds that. The
+code is from [`examples/demo-mobile-rn`](https://github.com/shammlo/spectarum/tree/main/examples/demo-mobile-rn),
+whose tests run on an emulator.
+
+<Note>
+  **Does your team already test its API with Spectarum?** Then the first two steps are done. Go to
+  [Give both to the mobile tests](#give-both-to-the-mobile-tests).
+</Note>
+
+## What to ask a developer
+
+| Question                                                | Example answer                               |
+| ------------------------------------------------------- | -------------------------------------------- |
+| What is the address of the **test** server's API?       | `https://staging.example.com/api/v1`         |
+| How do I sign in to it?                                 | `POST /auth/login` with an email and a password |
+| Which path makes and deletes the records of this list?  | `/categories`                                |
+| What must a new record have?                            | A name, up to 100 characters                 |
+| Does the app have deep links? Which one opens the list? | `spectarum-demo://app/categories`            |
+
+<Warning>
+  **Use a test server, never the real one.** The tests create and delete records.
+</Warning>
+
+<Steps titleSize="h2">
+<Step title="Say where the API is">
+
+```ts spectarum.config.ts
+import { auth, defineConfig, env } from "@spectarum/core";
+
+const config = defineConfig({
+  platforms: {
+    api: {
+      baseUrl: env.url("API_URL"),
+      prefix: "/api/v1",
+      auth: auth.login({
+        path: "/auth/login",
+        credentials: { email: env("API_EMAIL"), password: env.secret("API_PASSWORD") },
+      }),
+      response: { unwrap: "data" }, // records arrive as { data: … }
+    },
+  },
+});
+
+export default config;
+```
+
+`env("API_EMAIL")` reads a value from a file named `.env`, next to `package.json`. Don't commit that file:
+
+```bash .env
+API_URL=https://staging.example.com
+API_EMAIL=tester@example.com
+API_PASSWORD=your-test-password
+```
+
+Your API signs in another way, or answers in another shape? See [Configuration](/guides/configuration) and
+[HTTP and sign-in](/guides/http-and-sign-in).
+
+</Step>
+<Step title="Describe the records">
+
+A **resource** is one kind of record: where the API keeps it, and what it must have.
+
+```ts resources/categories.ts
+import { defineResource } from "@spectarum/core";
+import { zod } from "@spectarum/data/zod";
+
+export const categories = defineResource({
+  platform: "api",
+  path: "/categories",
+  list: { search: ["name", "description"] },
+  retrieve: {
+    response: zod.object({
+      id: zod.number(),
+      name: zod.string(),
+      description: zod.string().nullable(),
+    }),
+  },
+  create: {
+    body: zod.object({
+      name: zod.string({ unique: "category" }).min(1).max(100),
+      description: zod.string().max(500).nullable().optional(),
+    }),
+  },
+  update: true, // sends what create accepts
+  delete: true,
+});
+```
+
+- **`list.search`**: what the search box looks through. Each one becomes a test.
+- **`create.body`**: what a new record needs. The tests make their records from it.
+- **`unique`**: every record gets a name of its own, so a test always finds the right row.
+- **`delete`**: how the tests clean up.
+
+It needs `zod`: `npm install --save-dev zod`. [Resources](/guides/resources) has the rest, and
+[`npx spectarum import`](/guides/command-line) writes them for you when the API has an OpenAPI document.
+
+</Step>
+<Step title="Give both to the mobile tests">
+
+```ts spectarum.setup.ts
+import { configure } from "@spectarum/vitest";
+import * as resources from "./resources/index.ts";
+import config from "./spectarum.config.ts";
+
+configure({ config, resources });
+```
+
+`resources/index.ts` exports every resource: `export { categories } from "./categories.ts";`. Then
+`vitest.config.ts` names the setup file:
+
+```ts vitest.config.ts
+import { spectarum } from "@spectarum/vitest/config";
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  test: {
+    ...spectarum("./spectarum.setup.ts", { mobile: true }),
+    include: ["mobile/**/*.test.ts"],
+  },
+});
+```
+
+</Step>
+<Step title="Describe the two screens">
+
+```ts screens/categories.ts
+import { detailSpec, tableSpec } from "@spectarum/ui";
+import { categories } from "../resources/index.ts";
+
+export const categoriesTable = tableSpec({
+  url: "/categories",
+  resource: categories,
+  row: "name",
+  columns: { name: "Name", description: "Description" },
+  empty: "No categories found",
+  delete: {},
+});
+
+export const categoryDetail = detailSpec({
+  url: "/categories/:id",
+  resource: categories,
+  values: { name: "Name", description: "Description" },
+});
+```
+
+- **`row`**: the value that tells one row from another.
+- **`columns`**: what each row shows. **`values`**: what the item's own screen shows.
+- **`empty`**: the text when a search finds nothing.
+- **`delete: {}`**: rows can be deleted, and the app asks first. Leave it out if they can't.
+- **`url`**: the last part of the screen's deep link. `:id` becomes the record's id.
+
+</Step>
+<Step title="Turn them into tests">
+
+```ts mobile/categories.test.ts
+import { detailSuite, tableSuite } from "@spectarum/appium";
+import { register } from "@spectarum/vitest";
+import { categoriesTable, categoryDetail } from "../screens/categories.ts";
+import { app } from "./app.ts";
+
+const link = "spectarum-demo://app";
+
+register([
+  tableSuite(categoriesTable, { app, link, detail: categoryDetail, a11y: true }),
+  detailSuite(categoryDetail, { app, link }),
+]);
+```
+
+**`link`** is the first part of the deep link. With the spec's `url` after it, the list opens as
+`spectarum-demo://app/categories`. No deep links in your app? Tap your way to the list with
+[`beforeOpen`](/mobile/own-tests#steps-before-a-suite), and test the item's screen with `detail`, which
+taps the row.
+
+</Step>
+<Step title="Run it">
+
+With the emulator and Appium running:
+
+```bash
+npx vitest run --reporter=verbose
+```
+
+<TestOutput>{`✓ categories table › shows a record in its row
+✓ categories table › searches by name
+✓ categories table › searches by description
+✓ categories table › shows the empty state when nothing matches
+✓ categories table › opens a record's detail screen
+✓ categories table › deletes a record after confirming
+✓ categories table › keeps a record when deleting is cancelled
+✓ categories table › has no accessibility problems
+✓ categories detail page › shows a record's values`}</TestOutput>
+
+</Step>
+</Steps>
+
+## If it fails
+
+- **Every test fails before the app does anything**: the API's address or account is wrong. The message
+  shows the request that failed, and the answer.
+- **The app shows an empty list, or an error**: the app and the tests use different servers. The records
+  are made in the one from `API_URL`, so the app has to be built for that one too. On an emulator,
+  your own computer is `10.0.2.2`, not `localhost`: see
+  [Reaching your API from the app](/mobile/app-and-device#reaching-your-api-from-the-app).
+- **A row is not found**: give rows the identifier `row-` and the record's id, such as `row-12`. See
+  [Identifiers](/mobile/identifiers#a-list).
+
+## Next
+
+- [Lists and detail screens](/mobile/lists-and-detail-screens): filters, hidden Delete buttons, long lists.
+- [Forms that save](/mobile/forms-and-the-api): the same resource behind a form.
+- [Signing in](/mobile/signing-in): for a list only signed-in people see.

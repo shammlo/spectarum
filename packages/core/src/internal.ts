@@ -30,13 +30,14 @@ export { buildUrl } from "./http/url.js";
 export { actionTarget, validBody } from "./plan/action-cases.js";
 export { browserProblems } from "./plan/browser.js";
 export { declarePlan, rootsOf } from "./plan/declare.js";
+export { type Defaults, rebuildable, withDefaults } from "./plan/defaults.js";
 export { executeCase } from "./plan/execute.js";
 export { unknownIdFor } from "./plan/invalid.js";
 export { rejectUnknown } from "./plan/keys.js";
-export { isCase, isSuite, planCases } from "./plan/plan.js";
+export { isCase, isSuite, planCases, requestOf, type SuiteRequest } from "./plan/plan.js";
 export { actionNamed, isAction, sendAction } from "./resources/action.js";
 export { linkQuery, pagingOf } from "./resources/pagination.js";
-export { fillPath, pathParamNames } from "./resources/path.js";
+export { fillPath, joinPath, pathParamNames } from "./resources/path.js";
 export {
   endpointOf,
   hasOperation,
@@ -46,6 +47,7 @@ export {
   parseEndpoint,
 } from "./resources/resource.js";
 export { headerProblems } from "./resources/response-headers.js";
+export { closeAtEnd, closeOpened } from "./run/closing.js";
 export {
   compactUnique,
   createRunContext,

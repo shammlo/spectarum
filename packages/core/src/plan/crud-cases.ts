@@ -34,6 +34,7 @@ import {
 } from "./plan.js";
 import {
   type AnyRecord,
+  answered,
   CHANGED,
   CREATED,
   checkRejected,
@@ -50,9 +51,11 @@ import {
   resolveTarget,
   sameValue,
   sentFields,
+  statusList,
   tagged,
   toArray,
   withId,
+  withVersion,
 } from "./shared.js";
 
 /** A case that proves an operation works. */
@@ -222,25 +225,30 @@ export function casesFor<TDef extends ResourceDefinition>(
 
     case "update":
     case "patch": {
-      const { change, dependsOn, ignore, check } = settings;
+      const { change, dependsOn, check } = settings;
+      // A saved change makes a new version: the one sent is not the one that comes back.
+      const versioned =
+        typeof resource.versioned === "object" ? resource.versioned.field : undefined;
+      const ignore = [...(settings.ignore ?? []), ...(versioned === undefined ? [] : [versioned])];
       const title = operation === "update" ? "replaces the record" : "changes the record";
+      const bodyFor = async (context: CaseContext, record: AnyRecord): Promise<AnyRecord> => {
+        const own =
+          typeof change === "function" ? await change(context, record as ItemOf<TDef>) : change;
+        // The suite's own body may say its version; else the record's is the current one.
+        if (own !== undefined) return { ...withVersion(resource, record, {}), ...own };
+        const { body } = await context.build(resource, undefined, {
+          operation,
+          ...(dependsOn && { dependsOn }),
+        });
+        return withVersion(resource, record, body);
+      };
       const valid = happy
         ? [
             happyCase(title, async (context) => {
               const { record, client, id } = await resolveTarget(context, resource, operation, [
                 dependsOn,
               ]);
-              const body =
-                typeof change === "function"
-                  ? await change(context, record as ItemOf<TDef>)
-                  : change !== undefined
-                    ? change
-                    : (
-                        await context.build(resource, undefined, {
-                          operation,
-                          ...(dependsOn && { dependsOn }),
-                        })
-                      ).body;
+              const body = await bodyFor(context, record);
               const response = await context.step(`${operation} ${name} ${id}`, () =>
                 client[operation](id, body, { expect: CHANGED }),
               );
@@ -257,7 +265,9 @@ export function casesFor<TDef extends ResourceDefinition>(
             }),
           ]
         : [];
-      return [...valid, ...invalid, ...notFound];
+      const stale =
+        happy && resource.versioned ? [staleCase(resource, operation, bodyFor, dependsOn)] : [];
+      return [...valid, ...stale, ...invalid, ...notFound];
     }
 
     case "delete": {
@@ -386,6 +396,10 @@ function invalidTest<TDef extends ResourceDefinition>(
         body = { ...built.body };
         params = built.params;
       }
+      // Unless the case is about the version itself.
+      if (operation !== "create" && defaults !== false) {
+        body = { ...withVersion(resource, existing?.record, body), ...top };
+      }
       body = applyCase(body, paths, without, title);
 
       const client = existing?.client ?? loose(context, resource, params);
@@ -488,6 +502,74 @@ function idempotencyCases(resource: Resource): PlanNode[] {
       }
     }),
   ];
+}
+
+/**
+ * "refuses a change to an old version": two people read a record, one saves, and the other's save,
+ * made from what they read, must be refused and change nothing.
+ */
+function staleCase(
+  resource: Resource,
+  operation: "update" | "patch",
+  bodyFor: (context: CaseContext, record: AnyRecord) => Promise<AnyRecord>,
+  dependsOn: DependsOn | undefined,
+): PlanNode {
+  const versioned = typeof resource.versioned === "object" ? resource.versioned : {};
+  const { field } = versioned;
+  const refused = toArray(versioned.refused ?? (field === undefined ? 412 : [409, 412]));
+  const name = nameOf(resource);
+  const kept = field === undefined ? "ETag" : `\`${field}\``;
+  return tagged(
+    testCase("refuses a change to an old version", async (context) => {
+      const { client, id } = await resolveTarget(context, resource, operation, [dependsOn]);
+      const read = async (title: string) => {
+        const { body, headers } = await context.step(title, () =>
+          client.retrieve(id, { expect: OK }),
+        );
+        const version = field === undefined ? headers.etag : fieldOf(body, field);
+        context.assert.ok(
+          version !== undefined && version !== null,
+          `retrieve ${name} ${id} answered without ${field === undefined ? "an ETag" : kept}, so a change cannot say which version it is of.`,
+        );
+        return { body, version };
+      };
+      const loaded = await read(`read ${name} ${id}, as two people do`);
+      const headers =
+        field === undefined ? { headers: { "if-match": String(loaded.version) } } : {};
+      const first = await bodyFor(context, loaded.body);
+      const second = await bodyFor(context, loaded.body);
+      // Refusing every version would refuse the old one too.
+      await context.step(`${operation} ${name} ${id}, as the first`, () =>
+        client[operation](id, first, { ...headers, expect: CHANGED }),
+      );
+      const saved = await read(`read ${name} ${id} again`);
+      context.assert.ok(
+        String(saved.version) !== String(loaded.version),
+        `The ${kept} of ${name} ${id} is still ${String(saved.version)} after a change, so an old version cannot be told from the current one.`,
+      );
+      // Accepting it is the finding, whatever the answer looks like.
+      const response = await context.step(
+        `${operation} ${name} ${id}, as the second, from the old version`,
+        () => answered(() => client[operation](id, second, { ...headers, expect: refused })),
+      );
+      context.assert.status(
+        response,
+        refused,
+        response.ok
+          ? `${operation} accepted a change to an old version of ${name} ${id}, so the one saved in between is lost.`
+          : `${operation} from an old version of ${name} ${id} answered ${response.status}, not ${statusList(refused)}.`,
+      );
+      const after = await read(`read ${name} ${id} once more`);
+      const fields = sentFields(second, saved.body, field === undefined ? [] : [field]);
+      const pick = (record: AnyRecord) =>
+        JSON.stringify(Object.keys(fields).map((key) => record[key]));
+      context.assert.ok(
+        pick(after.body) === pick(saved.body),
+        `${operation} answered ${response.status}, but changed ${name} ${id} anyway: the change saved in between is lost.`,
+      );
+    }),
+    "validation",
+  );
 }
 
 /**

@@ -329,6 +329,7 @@ Which cases `formCases` derives, and the cases written by hand to add.
 
 | Member | Type | What it is |
 | --- | --- | --- |
+| `boundaries?` | `boolean` | Adds a valid case for each limit: `accepts name of 100 characters`, `accepts quantity of 1`. The invalid cases only show that one past a limit is refused. |
 | `cases?` | `readonly CustomCase[]` | Cases written by hand, after the derived ones. |
 | `except?` | `readonly string[]` | No invalid cases for these fields. |
 | `fields?` | `readonly string[]` | Invalid cases only for these fields. |
@@ -609,7 +610,7 @@ One test of a form: fill it, change what the case is about, submit, check.
 | `constraint?` | [`Constraint`](/reference/packages/ui#constraint) | The constraint the case breaks, for a derived invalid case. |
 | `custom?` | `true` | Written by hand in `cases`, not derived from a constraint. |
 | `expect` | [`CaseExpectation`](/reference/packages/ui#caseexpectation) | What the form must do: accept the values, or show an error on a field. |
-| `field?` | `string` | The field the case is about. |
+| `field?` | `string` | The field the case is about; a valid case has one when it tries the field's limit. |
 | `id` | `string` | Stable across runs: `rejects-name-of-151-characters`. |
 | `kind` | `"valid" \| "invalid"` | `"valid"`: the form must accept the values. `"invalid"`: it must show an error. |
 | `set` | `Readonly<Record<string, FieldValue>>` | Values set on top of a valid fill: the invalid value, and what other fields must hold for the field to show. `null` leaves a field empty. |

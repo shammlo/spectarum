@@ -16,7 +16,8 @@ function describe(
     .split("/")
     .filter(Boolean);
   const [resource, ...rest] = parts;
-  if (!resource || resource === "jobs") return null;
+  // Everyone who reads the log would see the names of other people's private views.
+  if (!resource || resource === "jobs" || resource === "saved-views") return null;
   if (resource === "auth") {
     // Only the profile's own changes; signing in is not a change.
     if (rest[0] !== "me") return null;
