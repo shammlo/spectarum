@@ -35,13 +35,13 @@
     "release:stage": "pnpm build && node scripts/publish.mjs --stage"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.10",
-    "@changesets/cli": "3.1.0",
-    "@microsoft/api-extractor": "7.60.2",
-    "@microsoft/api-extractor-model": "7.33.17",
-    "@types/node": "26.6.11",
+    "@biomejs/biome": "2.6.12",
+    "@changesets/cli": "3.2.0",
+    "@microsoft/api-extractor": "7.61.2",
+    "@microsoft/api-extractor-model": "7.33.20",
+    "@types/node": "26.6.12",
     "pele": "1.13.0",
-    "typescript": "7.0.2",
+    "typescript": "7.1.2",
     "vitest": "5.1.2"
   }
 }
